@@ -726,7 +726,7 @@ namespace AsteroidsGoneRogue.EditorTools
             }
 
             _barTaken = true;
-            return Push(sink, count, capacity, string.Empty, string.Empty, string.Empty, WorldFile(world, "bar"));
+            return Push(sink, count, capacity, string.Empty, string.Empty, string.Empty, WorldFile(world, "bar_phases"));
         }
 
         static bool BarVisible()
@@ -886,6 +886,7 @@ namespace AsteroidsGoneRogue.EditorTools
                 builder.Append(watch.StaggerStopped ? "yes" : "no");
             }
 
+            builder.Append("\n- HP gate rule: phase 2 clamps to 20% HP, phase 3 clamps to 1 HP");
             builder.Append("\n- Attacks started during stagger: ");
             builder.Append(watch.AttacksInStagger.ToString(CultureInfo.InvariantCulture));
             builder.Append("\n- Phase 3 attack order: ");
