@@ -504,6 +504,7 @@ namespace AsteroidsGoneRogue
                 return;
             }
 
+            RefreshMetaUnlocks();
             bool playing = _session.Phase == GamePhase.Playing;
             if (playing && _creditsVisible)
             {
@@ -983,6 +984,7 @@ namespace AsteroidsGoneRogue
             BuildDoctrine(display, body);
             BuildShop(display, body);
             BuildSinkOverlay(display, body);
+            BuildMetaUnlocks(display, body);
             BuildRunSetup(display, body);
             BuildSettingsGear(body);
             BuildDifficultyPicker(display, body);
@@ -1093,7 +1095,7 @@ namespace AsteroidsGoneRogue
 
         private void OnNewRunButton()
         {
-            if (_setupOpen || _confirmOpen || _settingsOpen || _sinkOpen)
+            if (_setupOpen || _confirmOpen || _settingsOpen || _sinkOpen || MetaUnlocksOpen())
             {
                 return;
             }
@@ -3100,6 +3102,7 @@ namespace AsteroidsGoneRogue
             string stats = RunSummary.StatsLine(_session.Score, wave, world)
                 + "  ·  "
                 + RunSummary.CreditsLine(_session.Credits, summaryPhase ? _session.LastCreditsAwarded : 0);
+            stats = AppendMetaSummary(stats);
             if (failed && summaryPhase && _session != null && !string.IsNullOrEmpty(_session.DeathCard))
             {
                 stats = _session.DeathCard.Replace("\n", "  ·  ") + "  ·  " + stats;
@@ -4850,6 +4853,7 @@ namespace AsteroidsGoneRogue
 
         private void ApplyLocalizedStaticLabels()
         {
+            RefreshMetaUnlocks();
             if (_abortLabel != null)
             {
                 _abortLabel.text = Loc.T("ui.abort", "Abort > Hangar");
@@ -5546,6 +5550,10 @@ namespace AsteroidsGoneRogue
                 {
                     TickSinkShop();
                 }
+                else if (MetaUnlocksOpen())
+                {
+                    TickMetaUnlocks();
+                }
                 else
                 {
                 SettingsInputFlags settingsFlags = ReadSettingsFlags();
@@ -6207,6 +6215,12 @@ namespace AsteroidsGoneRogue
 
         private Button ButtonFromSlot(int slot)
         {
+            Button metaButton = MetaButtonForSlot(slot);
+            if (metaButton != null)
+            {
+                return metaButton;
+            }
+
             if (slot == HangarPadNav.CreditsSlot)
             {
                 return ButtonIfActive(_creditsButton);
@@ -11934,6 +11948,7 @@ namespace AsteroidsGoneRogue
                 || _creditsVisible
                 || _setupOpen
                 || _sinkOpen
+                || MetaUnlocksOpen()
                 || RebindConsumesInput()
                 || BoonModalOpen()
                 || FirstStartOpen();

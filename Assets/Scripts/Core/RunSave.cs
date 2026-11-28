@@ -66,6 +66,12 @@ namespace AsteroidsGoneRogue
         public int MutatorMask;
 
         /// <summary>
+        /// Credits still owed for a start weapon. 0 on v1–v7 files and on a run
+        /// that began with Bolt. Continue keeps whatever is left.
+        /// </summary>
+        public int StartWeaponDebt;
+
+        /// <summary>
         /// Remaining shield charges when the save was written. -1 means full
         /// (version 1–3 files, or a field the file omitted).
         /// </summary>
@@ -76,7 +82,7 @@ namespace AsteroidsGoneRogue
 
     public static class RunSaveCodec
     {
-        public const int CurrentVersion = 7;
+        public const int CurrentVersion = 8;
         public const int MaxHullNow = 16;
 
         /// <summary>
@@ -121,7 +127,8 @@ namespace AsteroidsGoneRogue
             int shieldNow,
             int dailySeed,
             int dailyDate,
-            int mutatorMask)
+            int mutatorMask,
+            int startWeaponDebt = 0)
         {
             RunSaveData data = new RunSaveData();
             data.Version = CurrentVersion;
@@ -167,6 +174,7 @@ namespace AsteroidsGoneRogue
             data.DailySeed = dailySeed > 0 ? dailySeed : 0;
             data.DailyDate = dailyDate > 0 ? dailyDate : 0;
             data.MutatorMask = MutatorRules.Sanitize(mutatorMask);
+            data.StartWeaponDebt = startWeaponDebt < 0 ? 0 : startWeaponDebt;
             data.Difficulty = difficulty;
             data.RunId = runId;
             data.Timestamp = timestamp == null ? string.Empty : timestamp;
@@ -448,7 +456,12 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
-            return data.MutatorMask == MutatorRules.Sanitize(data.MutatorMask);
+            if (data.MutatorMask != MutatorRules.Sanitize(data.MutatorMask))
+            {
+                return false;
+            }
+
+            return data.StartWeaponDebt >= 0 && data.StartWeaponDebt <= MetaUnlocks.TwinDebt;
         }
 
         /// <summary>
@@ -550,6 +563,7 @@ namespace AsteroidsGoneRogue
                 && left.DailySeed == right.DailySeed
                 && left.DailyDate == right.DailyDate
                 && left.MutatorMask == right.MutatorMask
+                && left.StartWeaponDebt == right.StartWeaponDebt
                 && left.Timestamp == right.Timestamp;
         }
 
@@ -598,6 +612,7 @@ namespace AsteroidsGoneRogue
             AppendInt(builder, "DailySeed", data.DailySeed, false);
             AppendInt(builder, "DailyDate", data.DailyDate, false);
             AppendInt(builder, "MutatorMask", data.MutatorMask, false);
+            AppendInt(builder, "StartWeaponDebt", data.StartWeaponDebt, false);
             builder.Append(",\"Timestamp\":\"");
             builder.Append(Escape(data.Timestamp));
             builder.Append("\"}");
@@ -737,6 +752,11 @@ namespace AsteroidsGoneRogue
                 parsed.MutatorMask = MutatorRules.Sanitize(parsed.MutatorMask);
             }
 
+            if (parsed.Version < 8)
+            {
+                parsed.StartWeaponDebt = 0;
+            }
+
             SanitizeDailyCarry(parsed);
 
             if (!IsValid(parsed))
@@ -869,6 +889,9 @@ namespace AsteroidsGoneRogue
                     return true;
                 case "MutatorMask":
                     data.MutatorMask = number;
+                    return true;
+                case "StartWeaponDebt":
+                    data.StartWeaponDebt = number;
                     return true;
                 default:
                     return true;

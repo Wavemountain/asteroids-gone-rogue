@@ -41,6 +41,30 @@ namespace AsteroidsGoneRogue
         /// <summary>1 after Easy / Normal / Hard was chosen. Missing on v1 files.</summary>
         public int DifficultyChosen;
 
+        /// <summary>Colors, trails, start weapons, and the two new hulls. Missing key loads as 0.</summary>
+        public int UnlockMask;
+
+        /// <summary>World-guardian beats, bit = world number 1–7. Missing key loads as 0.</summary>
+        public int BossKillMask;
+
+        /// <summary>Wave milestones (5 / 10 / 15 / 20 / 35). Missing key loads as 0.</summary>
+        public int MilestoneMask;
+
+        /// <summary>Copy of the achievement mask so the meta file backs it up. PlayerPrefs stays the source.</summary>
+        public int AchievementMirror;
+
+        /// <summary>Meta paint id, or -1 to keep the sink profile color. Missing key loads as -1.</summary>
+        public int SelectedPaint = -1;
+
+        /// <summary>Meta trail id, or -1 to keep the sink profile trail. Missing key loads as -1.</summary>
+        public int SelectedTrail = -1;
+
+        /// <summary>Fire mode equipped at the next run start. 0 is Bolt. Missing key loads as 0.</summary>
+        public int StartWeapon;
+
+        /// <summary>0 Arrow, 1 Dart, 2 Anvil. Missing or locked loads as Arrow.</summary>
+        public int ShipVariant;
+
         public static MetaData Fresh()
         {
             MetaData data = new MetaData();
@@ -871,6 +895,21 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
+            if (data.UnlockMask < 0 || data.BossKillMask < 0 || data.MilestoneMask < 0 || data.AchievementMirror < 0)
+            {
+                return false;
+            }
+
+            if (data.SelectedPaint < -1 || data.SelectedTrail < -1)
+            {
+                return false;
+            }
+
+            if (data.StartWeapon < 0 || data.ShipVariant < 0)
+            {
+                return false;
+            }
+
             return true;
         }
 
@@ -901,6 +940,14 @@ namespace AsteroidsGoneRogue
             AppendInt(builder, "BestWorld2", data.BestWorld2, false);
             AppendInt(builder, "TutorialDone", data.TutorialDone, false);
             AppendInt(builder, "DifficultyChosen", data.DifficultyChosen, false);
+            AppendInt(builder, "UnlockMask", data.UnlockMask, false);
+            AppendInt(builder, "BossKillMask", data.BossKillMask, false);
+            AppendInt(builder, "MilestoneMask", data.MilestoneMask, false);
+            AppendInt(builder, "AchievementMirror", data.AchievementMirror, false);
+            AppendInt(builder, "SelectedPaint", data.SelectedPaint, false);
+            AppendInt(builder, "SelectedTrail", data.SelectedTrail, false);
+            AppendInt(builder, "StartWeapon", data.StartWeapon, false);
+            AppendInt(builder, "ShipVariant", data.ShipVariant, false);
             builder.Append(",\"Awarded\":\"");
             builder.Append(data.Awarded == null ? string.Empty : data.Awarded);
             builder.Append("\",\"BankedRuns\":\"");
@@ -1081,6 +1128,30 @@ namespace AsteroidsGoneRogue
                     return true;
                 case "DifficultyChosen":
                     data.DifficultyChosen = number;
+                    return true;
+                case "UnlockMask":
+                    data.UnlockMask = number;
+                    return true;
+                case "BossKillMask":
+                    data.BossKillMask = number;
+                    return true;
+                case "MilestoneMask":
+                    data.MilestoneMask = number;
+                    return true;
+                case "AchievementMirror":
+                    data.AchievementMirror = number;
+                    return true;
+                case "SelectedPaint":
+                    data.SelectedPaint = number;
+                    return true;
+                case "SelectedTrail":
+                    data.SelectedTrail = number;
+                    return true;
+                case "StartWeapon":
+                    data.StartWeapon = number;
+                    return true;
+                case "ShipVariant":
+                    data.ShipVariant = number;
                     return true;
                 default:
                     return true;

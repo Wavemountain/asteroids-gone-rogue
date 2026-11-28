@@ -23,6 +23,14 @@ namespace AsteroidsGoneRogue
         public const int ReachCap = 2;
         public const int ReachPercentPerRank = 5;
 
+        /// <summary>Meta paints. Ids sit above the sink bit range so <see cref="Count"/> stays 6.</summary>
+        public const int PaintCrimson = 16;
+        public const int PaintViolet = 17;
+        public const int PaintVerdant = 18;
+        public const int PaintChrome = 19;
+        public const int TrailMagenta = 20;
+        public const int TrailWhiteIon = 21;
+
         public static bool IsPaint(int sinkId)
         {
             return sinkId == PaintAmber || sinkId == PaintSteel;
@@ -36,6 +44,24 @@ namespace AsteroidsGoneRogue
         public static bool IsCosmetic(int sinkId)
         {
             return IsPaint(sinkId) || IsTrail(sinkId);
+        }
+
+        public static bool IsMetaPaint(int paintId)
+        {
+            return paintId == PaintCrimson
+                || paintId == PaintViolet
+                || paintId == PaintVerdant
+                || paintId == PaintChrome;
+        }
+
+        public static bool IsMetaTrail(int trailId)
+        {
+            return trailId == TrailMagenta || trailId == TrailWhiteIon;
+        }
+
+        public static bool IsAnyTrail(int trailId)
+        {
+            return IsTrail(trailId) || IsMetaTrail(trailId);
         }
 
         public static int Cap(int sinkId)
@@ -173,6 +199,38 @@ namespace AsteroidsGoneRogue
                 return;
             }
 
+            if (paintId == PaintCrimson)
+            {
+                red = 0.72f;
+                green = 0.12f;
+                blue = 0.16f;
+                return;
+            }
+
+            if (paintId == PaintViolet)
+            {
+                red = 0.48f;
+                green = 0.22f;
+                blue = 0.72f;
+                return;
+            }
+
+            if (paintId == PaintVerdant)
+            {
+                red = 0.18f;
+                green = 0.62f;
+                blue = 0.32f;
+                return;
+            }
+
+            if (paintId == PaintChrome)
+            {
+                red = 0.82f;
+                green = 0.84f;
+                blue = 0.86f;
+                return;
+            }
+
             red = 0.831f;
             green = 0.627f;
             blue = 0.290f;
@@ -185,6 +243,22 @@ namespace AsteroidsGoneRogue
                 red = 0.831f;
                 green = 0.627f;
                 blue = 0.290f;
+                return;
+            }
+
+            if (trailId == TrailMagenta)
+            {
+                red = 0.86f;
+                green = 0.18f;
+                blue = 0.62f;
+                return;
+            }
+
+            if (trailId == TrailWhiteIon)
+            {
+                red = 0.92f;
+                green = 0.94f;
+                blue = 0.96f;
                 return;
             }
 

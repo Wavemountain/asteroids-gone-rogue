@@ -61,6 +61,8 @@ BUTTON_KEYS = {
     "ui.unmute",
     "ui.sfx",
     "ui.music",
+    "meta.tab",
+    "meta.close",
 }
 
 BUTTON_LIMIT = 28

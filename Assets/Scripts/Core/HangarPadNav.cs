@@ -61,10 +61,15 @@ namespace AsteroidsGoneRogue
         /// <summary>Bay fittings. Empty hull cell, after the Mk II hull tiles.</summary>
         public static int SinkSlot { get { return FirstSkipSlot + 1; } }
 
+        /// <summary>Unlocks tab. One step past the credits control, off the shop grid.</summary>
+        public static int MetaEntrySlot { get { return SinkSlot + 1; } }
+
         public static int SlotCount
         {
-            get { return SinkSlot + 1; }
+            get { return MetaEntrySlot + 1; }
         }
+
+        public const int MetaCellCount = 13;
 
         public static int ShopSlot(int shopIndex)
         {
@@ -110,6 +115,20 @@ namespace AsteroidsGoneRogue
             int x;
             int y;
             Coord(from, out x, out y);
+            if (from == CreditsSlot && dx == 0 && dy > 0 && Accepts(MetaEntrySlot, selectable))
+            {
+                return MetaEntrySlot;
+            }
+
+            if (from == MetaEntrySlot)
+            {
+                if (dx == 0 && dy < 0 && Accepts(CreditsSlot, selectable))
+                {
+                    return CreditsSlot;
+                }
+
+                return from;
+            }
 
             int exact = FindAt(x + dx, y + dy, selectable);
             if (exact >= 0)
@@ -467,7 +486,134 @@ namespace AsteroidsGoneRogue
                 && DominantStep(1f, 0f, Flick) == 1
                 && NavIncludesPrimary()
                 && NextWaveScreenClear()
-                && SinkSlotFollowsFirstSkip();
+                && SinkSlotFollowsFirstSkip()
+                && Step(CreditsSlot, 0, 1) == MetaEntrySlot
+                && Step(MetaEntrySlot, 0, -1) == CreditsSlot
+                && MetaShipSelfCheck();
+        }
+
+        /// <summary>
+        /// Arrow, Dart, and Anvil sit on one row. Right of Anvil is Close.
+        /// Down from Arrow reaches the Bolt tile.
+        /// </summary>
+        public static bool MetaShipSelfCheck()
+        {
+            return MetaGridStep(0, 1, 0) == 1
+                && MetaGridStep(1, 1, 0) == 2
+                && MetaGridStep(2, 1, 0) == 3
+                && MetaGridStep(2, -1, 0) == 1
+                && MetaGridStep(1, -1, 0) == 0
+                && MetaGridStep(0, 0, -1) == 4
+                && MetaGridStep(3, -1, 0) == 2;
+        }
+
+        public static int MetaGridStep(int cell, int dx, int dy)
+        {
+            if (dx == 0 && dy == 0)
+            {
+                return ClampMeta(cell);
+            }
+
+            if (dx != 0 && dy != 0)
+            {
+                if (dx * dx >= dy * dy)
+                {
+                    dy = 0;
+                }
+                else
+                {
+                    dx = 0;
+                }
+            }
+
+            int from = ClampMeta(cell);
+            int x;
+            int y;
+            MetaCellCoord(from, out x, out y);
+            int best = -1;
+            int bestScore = int.MaxValue;
+            for (int other = 0; other < MetaCellCount; other++)
+            {
+                if (other == from)
+                {
+                    continue;
+                }
+
+                int ox;
+                int oy;
+                MetaCellCoord(other, out ox, out oy);
+                int delx = ox - x;
+                int dely = oy - y;
+                bool dirOk;
+                int score;
+                if (dx != 0)
+                {
+                    dirOk = (dx > 0 && delx > 0) || (dx < 0 && delx < 0);
+                    int yDist = dely < 0 ? -dely : dely;
+                    int xDist = dx > 0 ? delx : -delx;
+                    score = yDist * 20 + xDist;
+                }
+                else
+                {
+                    dirOk = (dy > 0 && dely > 0) || (dy < 0 && dely < 0);
+                    int xDist = delx < 0 ? -delx : delx;
+                    int yDist = dy > 0 ? dely : -dely;
+                    score = xDist * 20 + yDist;
+                }
+
+                if (!dirOk || score >= bestScore)
+                {
+                    continue;
+                }
+
+                bestScore = score;
+                best = other;
+            }
+
+            return best >= 0 ? best : from;
+        }
+
+        public static void MetaCellCoord(int cell, out int x, out int y)
+        {
+            int index = ClampMeta(cell);
+            if (index <= 3)
+            {
+                x = index;
+                y = 3;
+                return;
+            }
+
+            if (index <= 6)
+            {
+                x = index - 4;
+                y = 2;
+                return;
+            }
+
+            if (index <= 10)
+            {
+                x = index - 7;
+                y = 1;
+                return;
+            }
+
+            x = index - 11;
+            y = 0;
+        }
+
+        private static int ClampMeta(int cell)
+        {
+            if (cell < 0)
+            {
+                return 0;
+            }
+
+            if (cell >= MetaCellCount)
+            {
+                return MetaCellCount - 1;
+            }
+
+            return cell;
         }
 
         public static bool SinkSlotFollowsFirstSkip()
@@ -678,6 +824,13 @@ namespace AsteroidsGoneRogue
                 return;
             }
 
+            if (slot == MetaEntrySlot)
+            {
+                x = 0;
+                y = 9;
+                return;
+            }
+
             int hull = 0;
             int weapon = 0;
             int defense = 0;
@@ -734,7 +887,7 @@ namespace AsteroidsGoneRogue
         {
             for (int slot = 0; slot < SlotCount; slot++)
             {
-                if (!Accepts(slot, selectable))
+                if (slot == MetaEntrySlot || !Accepts(slot, selectable))
                 {
                     continue;
                 }
@@ -757,7 +910,7 @@ namespace AsteroidsGoneRogue
             int bestScore = int.MaxValue;
             for (int slot = 0; slot < SlotCount; slot++)
             {
-                if (slot == from || !Accepts(slot, selectable))
+                if (slot == from || slot == MetaEntrySlot || !Accepts(slot, selectable))
                 {
                     continue;
                 }

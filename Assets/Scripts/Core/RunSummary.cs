@@ -754,5 +754,76 @@ namespace AsteroidsGoneRogue
 
             names += label;
         }
+
+        public static string UnlockLine(int bits)
+        {
+            string names = JoinUnlocks(bits);
+            if (string.IsNullOrEmpty(names))
+            {
+                return string.Empty;
+            }
+
+            return Loc.Tf("meta.unlocked", "Unlocked: {0}", names);
+        }
+
+        public static string DebtLine(int debt)
+        {
+            if (debt <= 0)
+            {
+                return string.Empty;
+            }
+
+            return Loc.Tf("meta.debt", "Debt: {0}", debt);
+        }
+
+        public static string CallsignLine(int rank)
+        {
+            if (rank >= 3)
+            {
+                return Loc.T("meta.rank.ace", "Ace");
+            }
+
+            if (rank == 2)
+            {
+                return Loc.T("meta.rank.captain", "Captain");
+            }
+
+            if (rank == 1)
+            {
+                return Loc.T("meta.rank.wing", "Wing");
+            }
+
+            return Loc.T("meta.rank.cadet", "Cadet");
+        }
+
+        private static string JoinUnlocks(int bits)
+        {
+            if (bits == 0)
+            {
+                return string.Empty;
+            }
+
+            string names = string.Empty;
+            for (int index = 0; index < MetaUnlocks.NameCount; index++)
+            {
+                int bit;
+                string key;
+                string english;
+                MetaUnlocks.NameAt(index, out bit, out key, out english);
+                if ((bits & bit) == 0)
+                {
+                    continue;
+                }
+
+                if (names.Length > 0)
+                {
+                    names += ", ";
+                }
+
+                names += Loc.T(key, english);
+            }
+
+            return names;
+        }
     }
 }
