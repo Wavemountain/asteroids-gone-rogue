@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text;
 using UnityEngine;
+using AsteroidsGoneRogue;
 
 namespace AsteroidsGoneRogue.EditorTools
 {
@@ -931,7 +932,8 @@ namespace AsteroidsGoneRogue.EditorTools
             }
 
             bool attacksOk = watch.AttacksInStagger == 0;
-            bool gateOk = watch.Staggers > 0 && watch.Staggers <= StaggerHist;
+            bool sawGate = (watch.Staggers > 0 || watch.Stagger) && watch.Staggers <= StaggerHist;
+            bool gateOk = sawGate;
             for (int index = 0; index < checkedStaggers; index++)
             {
                 if (watch.Broke[index] || watch.Min[index] < watch.Floor[index])

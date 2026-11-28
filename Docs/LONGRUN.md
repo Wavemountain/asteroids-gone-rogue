@@ -112,9 +112,13 @@ A resume field mismatch is also stored in `Fault` and logged as a resume `FAIL`.
 
 `<run>\log-tail.txt` — last 64 KB of `events.jsonl`, written when the 60 s watchdog trips. Repeated error lines are dropped for 2 s. `events.jsonl` stops growing at 20 MB.
 
-`<run>\events.jsonl` — transitions, purchases, credits, lives, and errors.
+`<run>\events.jsonl` — transitions, purchases, credits, lives, errors, and boss observations. Boss kinds are `boss_spawn` (name, max HP), `boss_phase` (phase, HP%), `boss_stagger_start`, `boss_stagger_end` (duration), `boss_hp` (hp, HP%, at most 10 per second and about once a second), `boss_attack` (attack id and name, phase, `during_stagger`), and `boss_death` (fight duration). The harness reads boss fields. It does not write them.
 
-`<run>\shots\` — PNG at each transition and error, cap 200. World cameras only.
+`<run>\summary.md` — verdict block, then one section per boss (`## Bosses`): spawn time, phase-change time and HP%, stagger durations, attacks started during stagger, whether HP stopped at the gate (phase 2 clamps to 20% HP, phase 3 clamps to 1 HP), phase 3 attack order (`R2 A2 G A` on Normal and Hard), death time, fight duration, and a PASS/FAIL line for stagger length, attacks in stagger, the HP gate, and phase order. Written at the end of the run next to `events.jsonl`.
+
+`<run>\shots\` — PNG at each transition and error, cap 200. World cameras only. `boss_hp` does not take one of these shots.
+
+`<run>\frames\` — glance frames for the first 10 seconds of each wave, plus boss-wave frames: `boss_w<world>_phase<n>.png` at each phase change, `boss_w<world>_stagger_mid.png` about 0.5 s into the stagger, `boss_w<world>_bar_phases.png` once the boss bar and its phase ticks are visible, and `boss_w<world>_cadence_<nn>.png` every 2 seconds.
 
 `<run>\profile\` — the only directory `RunSaveStore` writes during the run.
 
