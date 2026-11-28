@@ -17,7 +17,7 @@ namespace AsteroidsGoneRogue
             green = 0f;
             blue = 0f;
             int trailId = SinkRuntime.TrailId;
-            if (!ShopSinkCatalog.IsTrail(trailId))
+            if (!ShopSinkCatalog.IsAnyTrail(trailId))
             {
                 return false;
             }

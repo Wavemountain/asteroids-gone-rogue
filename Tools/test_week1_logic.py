@@ -3957,7 +3957,7 @@ def test_hard_clear_world7_wave35() -> None:
     assert "CampaignCap.FinalWave + 1" in clear_case
     assert "CampaignCap.FinalWorld" in clear_case
 
-    assert "CurrentVersion = 7" in save
+    assert "CurrentVersion = 8" in save
     assert "MaxWave = 9999" in save
     base = {
         "Version": 7,
@@ -10153,6 +10153,8 @@ def main() -> int:
     test_boss_phases()
     test_contact_blob_physics_path_has_no_immediate_destroy()
     test_contact_blob_is_one_soft_disc()
+    test_meta_unlocks()
+    test_ship_catalog_fallback()
     print("Week 1 logic tests passed (Hangar → Play → Clear/Fail + shop persist)")
     return 0
 
@@ -10938,7 +10940,7 @@ def _daily_for_date(year: int, month: int, day: int) -> int:
 
 def _save_valid(data: dict) -> bool:
     version = data.get("Version")
-    if version not in (1, 2, 3, 4, 5, 6, 7):
+    if version not in (1, 2, 3, 4, 5, 6, 7, 8):
         return False
     if not 1 <= data.get("WaveIndex", 0) <= 9999:
         return False
@@ -11017,6 +11019,10 @@ def _save_valid(data: dict) -> bool:
             return False
         if daily_date != 0 and (daily_seed < 1 or not _daily_date_packed(daily_date)):
             return False
+    if version >= 8:
+        debt = data.get("StartWeaponDebt", 0)
+        if debt < 0 or debt > 330:
+            return False
     if not _boon_levels_valid(data.get("BoonLevels", 0)):
         return False
     pending = data.get("BoonPending", 0)
@@ -11067,6 +11073,7 @@ def _save_parse(text: str) -> dict | None:
         "DailySeed": 0,
         "DailyDate": 0,
         "MutatorMask": 0,
+        "StartWeaponDebt": 0,
         "Timestamp": "",
     }
     saw_version = False
@@ -11166,6 +11173,8 @@ def _save_parse(text: str) -> dict | None:
         parsed["MutatorMask"] = 0
     else:
         parsed["MutatorMask"] = _mutator_sanitize(parsed.get("MutatorMask", 0))
+    if parsed.get("Version", 0) < 8:
+        parsed["StartWeaponDebt"] = 0
     if not _save_valid(parsed):
         return None
     if parsed.get("Version", 0) < 6:
@@ -11173,6 +11182,8 @@ def _save_parse(text: str) -> dict | None:
         parsed.pop("DailyDate", None)
     if parsed.get("Version", 0) < 7:
         parsed.pop("MutatorMask", None)
+    if parsed.get("Version", 0) < 8:
+        parsed.pop("StartWeaponDebt", None)
     if not saw_lives_now:
         parsed.pop("LivesNow", None)
     return parsed
@@ -11199,7 +11210,7 @@ def test_save_continue_legacy() -> None:
     session = (root / "Assets/Scripts/Core/GameSession.cs").read_text(encoding="utf-8")
 
     assert "class RunSaveCodec" in save
-    assert "CurrentVersion = 7" in save
+    assert "CurrentVersion = 8" in save
     assert "data.Version < 1 || data.Version > CurrentVersion" in save
     assert "ShouldWrite" in save and "ShouldDelete" in save
     assert "return phase == GamePhase.Hangar || phase == GamePhase.WaveClear;" in save
@@ -12063,7 +12074,7 @@ def test_pr2_046() -> None:
     assert "WindupInBand" in boss
     assert "_aimedDir" in seeker and "FireAimedBurst(_aimedDir)" in seeker
     assert "SpawnTelegraphRing" in seeker
-    assert "CurrentVersion = 7" in save
+    assert "CurrentVersion = 8" in save
     assert "LivesAfterAbandonedWave" in save
     assert "ApplyAbandonedWave" in save
     assert "SaveFileChoice.Choose" in store
@@ -15444,7 +15455,7 @@ def test_daily_seed_047f() -> None:
     assert loaded is not None and loaded["DailySeed"] == first and loaded["DailyDate"] == 20261004
     broken = stamped.replace(f'"DailyDate":20261004', '"DailyDate":0')
     assert _save_parse(broken) is None
-    assert "CurrentVersion = 7" in save_src
+    assert "CurrentVersion = 8" in save_src
     assert "parsed.Version < 6" in save_src
     assert "parsed.DailySeed = 0" in save_src
     assert "parsed.DailyDate = 0" in save_src
@@ -15650,7 +15661,7 @@ def test_mutators_047f() -> None:
     waves = (root / "Assets/Scripts/Core/WaveManager.cs").read_text(encoding="utf-8")
     factory = (root / "Assets/Scripts/Content/ContentFactory.cs").read_text(encoding="utf-8")
 
-    assert "CurrentVersion = 7" in save
+    assert "CurrentVersion = 8" in save
     assert "parsed.Version < 7" in save
     assert "parsed.MutatorMask = 0" in save
     assert "MutatorRules.Sanitize(mutatorMask)" in save
@@ -16318,7 +16329,7 @@ def test_p4_tutorial_prompt_cards() -> None:
     assert "public const int Overlay = 150" in order_src
     order = rows.split("Order =")[1].split(";")[0]
     assert order.index("ChangeControls") < order.index("ResetTutorial") < order.index("SettingsRowId.Controls")
-    assert "get { return SinkSlot + 1; }" in pad
+    assert "get { return MetaEntrySlot + 1; }" in pad
     assert "RunRng" not in ui
     assert "sortingOrder = CanvasOrder.Overlay" in ui
     assert "blocksRaycasts = false" in ui
@@ -17293,7 +17304,7 @@ def test_p5_glass_risk_daily() -> None:
     assert "DailyRetryBlocked" in ui and "DailyCopy.Wait" in ui
     assert "UiTheme.BodyLine" in ui and "UiTheme.TitleLine" in ui and "BeginPanelIn" in ui
     assert "RunRng" not in ui and "RunRng" not in juice and "RunRng" not in burst
-    assert "CurrentVersion = 7" in save and "CurrentVersion = 7" in settings
+    assert "CurrentVersion = 8" in save and "CurrentVersion = 7" in settings
     assert "daily.wait" in daily_copy and "daily.wait.button" in daily_copy
     assert "HangarPadNav" in (root / "Assets/Scripts/Core/HangarPadNav.cs").read_text(encoding="utf-8")
 
@@ -18682,7 +18693,7 @@ def test_wave_summary_and_hangar_hud() -> None:
     for key in ("summary.kills", "summary.credits", "summary.time", "summary.damage", "hud.credits"):
         assert key in loc and key in partial
     assert 'Loc.T("ui.new_best", "NEW BEST")' in partial
-    assert "CurrentVersion = 7" in save
+    assert "CurrentVersion = 8" in save
     assert "Wave.Reset()" in session
     assert "PresentForCapture" in session
     assert "NoteWaveClock" in manager and "NoteKill" in manager
@@ -19832,6 +19843,275 @@ def test_contact_blob_is_one_soft_disc() -> None:
     assert "smoothstep(0.55" not in shader
     assert "tex2D(_MainTex" in shader
     assert "return fixed4(0.0, 0.0, 0.0, alpha);" in shader
+
+
+def test_meta_unlocks() -> None:
+    """Meta unlocks, start-weapon debt, and old-save round trip."""
+    import os
+    import shutil
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    tools = Path(__file__).resolve().parent
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    from roslyn_core_check import EDITOR_STUB, STUB, compiled_sources, find_dotnet
+
+    meta = (root / "Assets/Scripts/Core/LegacyProgress.cs").read_text(encoding="utf-8")
+    save = (root / "Assets/Scripts/Core/RunSave.cs").read_text(encoding="utf-8")
+    store = (root / "Assets/Scripts/Core/RunSaveStore.cs").read_text(encoding="utf-8")
+    policy = (root / "Assets/Scripts/Core/RunBonusPolicy.cs").read_text(encoding="utf-8")
+    unlocks = (root / "Assets/Scripts/Core/MetaUnlocks.cs").read_text(encoding="utf-8")
+    catalog = (root / "Assets/Scripts/Core/ShopCatalog.cs").read_text(encoding="utf-8")
+    pad = (root / "Assets/Scripts/Core/HangarPadNav.cs").read_text(encoding="utf-8")
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    meta_ui = (root / "Assets/Scripts/UI/GameUi.Meta.cs").read_text(encoding="utf-8")
+    assert "CurrentVersion = 2" in meta
+    assert "data.Version < 1 || data.Version > LegacyProgress.CurrentVersion" in meta
+    assert "UnlockMask" in meta and "StartWeaponDebt" in save
+    assert "CurrentVersion = 8" in save
+    assert "parsed.Version < 8" in save
+    assert "PreUnlockSuffix" in store and "File.Copy" in store
+    assert "AppliesStartWeapon" in policy and "EarnsUnlocks" in policy
+    assert "return dailySeed <= 0;" in policy
+    assert "SpreadDebt = 110" in unlocks and "TwinDebt = 330" in unlocks
+    assert "DiscountCapPercent = 40" in meta
+    twin = catalog.split("UpgradeId.TwinGuns")[1].split("ShopGroup.Weapons")[0]
+    assert "295" in twin
+    assert "MetaShipSelfCheck" in pad and "MetaShipSelfCheck()" in pad
+    assert "BuildMetaUnlocks" in ui and "AppendMetaSummary" in ui
+    assert "class GameUi" in meta_ui
+    old_run = (
+        '{"Version":7,"WaveIndex":3,"Score":100,"Credits":40,"Lives":3,"Hull":3,'
+        '"Shield":0,"Difficulty":1,"UpgradeMask":0,"Doctrine":0,"PrimaryMode":0,'
+        '"UtilityMode":0,"HasUtility":0,"RunId":2,"LastResolvedWave":2,"LastRunScore":100,'
+        '"LastCreditsAwarded":20,"ExtraLifeStreak":0,"LegacyHull":0,"FirstDiscount":0,'
+        '"FirstDiscountUsed":0,"BoonLevels":0,"BoonPending":0,"BoonOffer":0,'
+        '"WaveInProgress":0,"LivesAtWaveStart":3,"LivesNow":3,"Mk2Mask":0,"BankedLegacy":0,'
+        '"ExtraLifeWorld":0,"HullNow":-1,"ShieldNow":-1,"AssistUsed":0,"DailySeed":0,'
+        '"DailyDate":0,"MutatorMask":0,"Timestamp":"2026-01-01T00:00:00Z"}'
+    )
+    aged = _save_parse(old_run)
+    assert aged is not None and aged["Version"] == 7 and "StartWeaponDebt" not in aged
+    assert aged["Credits"] == 40 and aged["RunId"] == 2
+    fresh = _save_parse(old_run.replace('"Version":7', '"Version":8').replace(
+        '"Timestamp"', '"StartWeaponDebt":30,"Timestamp"'
+    ))
+    assert fresh is not None and fresh["StartWeaponDebt"] == 30 and fresh["Version"] == 8
+    assert fresh["Credits"] == 40
+
+    dotnet = find_dotnet()
+    assert dotnet, "meta unlock test needs dotnet"
+    work = Path(os.environ.get("TMPDIR", "/tmp")) / "agr-meta-unlocks"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    program = r"""
+using System;
+
+namespace AsteroidsGoneRogue
+{
+    public static class MetaUnlockProbe
+    {
+        public static void Main()
+        {
+            try
+            {
+                Run();
+                Console.WriteLine("meta-unlocks-ok");
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex);
+                Environment.Exit(1);
+            }
+        }
+
+        static void Run()
+        {
+            if (!MetaUnlocks.SelfCheck())
+            {
+                throw new Exception("meta self-check");
+            }
+
+            if (!ShipCatalog.SelfCheck())
+            {
+                throw new Exception("ship self-check");
+            }
+
+            if (!HangarPadNav.LayoutSelfCheck() || !HangarPadNav.MetaShipSelfCheck())
+            {
+                throw new Exception("pad self-check");
+            }
+
+            if (!RunBonusPolicy.AppliesStartWeapon(0) || RunBonusPolicy.AppliesStartWeapon(4))
+            {
+                throw new Exception("start weapon policy");
+            }
+
+            if (RunBonusPolicy.EarnsUnlocks(4, false, 0) || RunBonusPolicy.EarnsUnlocks(0, true, 0) || RunBonusPolicy.EarnsUnlocks(0, false, 1))
+            {
+                throw new Exception("earn policy");
+            }
+
+            if (!RunBonusPolicy.EarnsUnlocks(0, false, 0) || !RunBonusPolicy.AppliesShipLook(9))
+            {
+                throw new Exception("cosmetic policy");
+            }
+
+            string oldMeta = "{\"Version\":2,\"LegacyPoints\":4,\"CreditPerk\":1,\"DiscountPerk\":2,\"ShieldPerk\":0,\"HullPerk\":0,\"NextRunId\":3,\"BestScore0\":50,\"BestWave0\":6,\"BestWorld0\":2,\"BestScore1\":80,\"BestWave1\":12,\"BestWorld1\":3,\"BestScore2\":0,\"BestWave2\":0,\"BestWorld2\":0,\"TutorialDone\":1,\"DifficultyChosen\":1,\"Awarded\":\"2\",\"BankedRuns\":\"2:1\"}";
+            MetaData parsed;
+            if (!MetaCodec.TryParse(oldMeta, out parsed) || parsed == null)
+            {
+                throw new Exception("old meta rejected");
+            }
+
+            if (parsed.LegacyPoints != 4 || parsed.CreditPerk != 1 || parsed.DiscountPerk != 2 || parsed.Awarded != "2")
+            {
+                throw new Exception("old meta fields");
+            }
+
+            if (parsed.UnlockMask != 0 || parsed.BossKillMask != 0 || parsed.SelectedPaint != -1 || parsed.SelectedTrail != -1 || parsed.StartWeapon != 0 || parsed.ShipVariant != 0)
+            {
+                throw new Exception("old meta defaults");
+            }
+
+            string extra = oldMeta.Substring(0, oldMeta.Length - 1) + ",\"FutureKey\":9}";
+            MetaData ignored;
+            if (!MetaCodec.TryParse(extra, out ignored) || ignored.LegacyPoints != 4 || ignored.UnlockMask != 0)
+            {
+                throw new Exception("unknown meta key");
+            }
+
+            parsed.UnlockMask = MetaUnlocks.PaintCrimson | MetaUnlocks.WeaponSpread;
+            parsed.SelectedPaint = ShopSinkCatalog.PaintCrimson;
+            parsed.StartWeapon = MetaUnlocks.SpreadMode;
+            parsed.ShipVariant = ShipCatalog.Dart;
+            parsed.BossKillMask = 1 << 3;
+            string round = MetaCodec.ToJson(parsed);
+            MetaData again;
+            if (!MetaCodec.TryParse(round, out again) || again.UnlockMask != parsed.UnlockMask || again.SelectedPaint != ShopSinkCatalog.PaintCrimson || again.StartWeapon != MetaUnlocks.SpreadMode || again.ShipVariant != ShipCatalog.Dart || again.LegacyPoints != 4 || again.BossKillMask != (1 << 3))
+            {
+                throw new Exception("meta round trip");
+            }
+
+            string bad = "{";
+            string chosen = SaveFileChoice.Choose(bad, true, round, true, AcceptMeta);
+            if (chosen != round)
+            {
+                throw new Exception("bak fallback");
+            }
+
+            string oldRun = "{\"Version\":7,\"WaveIndex\":3,\"Score\":100,\"Credits\":40,\"Lives\":3,\"Hull\":3,\"Shield\":0,\"Difficulty\":1,\"UpgradeMask\":0,\"Doctrine\":0,\"PrimaryMode\":0,\"UtilityMode\":0,\"HasUtility\":0,\"RunId\":2,\"LastResolvedWave\":2,\"LastRunScore\":100,\"LastCreditsAwarded\":20,\"ExtraLifeStreak\":0,\"LegacyHull\":0,\"FirstDiscount\":0,\"FirstDiscountUsed\":0,\"BoonLevels\":0,\"BoonPending\":0,\"BoonOffer\":0,\"WaveInProgress\":0,\"LivesAtWaveStart\":3,\"LivesNow\":3,\"Mk2Mask\":0,\"BankedLegacy\":0,\"ExtraLifeWorld\":0,\"HullNow\":-1,\"ShieldNow\":-1,\"AssistUsed\":0,\"DailySeed\":0,\"DailyDate\":0,\"MutatorMask\":0,\"Timestamp\":\"2026-01-01T00:00:00Z\"}";
+            RunSaveData agedRun;
+            if (!RunSaveCodec.TryParse(oldRun, out agedRun) || agedRun == null || agedRun.StartWeaponDebt != 0 || agedRun.Version != 7 || agedRun.Credits != 40)
+            {
+                throw new Exception("old run " + oldRun);
+            }
+
+            agedRun.Version = RunSaveCodec.CurrentVersion;
+            agedRun.StartWeaponDebt = 30;
+            string modern = RunSaveCodec.ToJson(agedRun);
+            RunSaveData loaded;
+            if (!RunSaveCodec.TryParse(modern, out loaded) || loaded.StartWeaponDebt != 30 || loaded.Version != 8 || loaded.Credits != 40 || loaded.RunId != 2)
+            {
+                throw new Exception("run round trip");
+            }
+
+            int twinCost = -1;
+            for (int i = 0; i < ShopCatalog.Items.Length; i++)
+            {
+                if (ShopCatalog.Items[i].Id == UpgradeId.TwinGuns)
+                {
+                    twinCost = ShopCatalog.Items[i].Cost;
+                }
+            }
+
+            if (twinCost != 295 || MetaUnlocks.TwinDebt != 330 || MetaUnlocks.SpreadDebt != 110)
+            {
+                throw new Exception("prices " + twinCost);
+            }
+        }
+
+        static bool AcceptMeta(string text)
+        {
+            MetaData data;
+            return MetaCodec.TryParse(text, out data);
+        }
+    }
+}
+"""
+    (work / "Program.cs").write_text(program, encoding="utf-8")
+    includes = [
+        '    <Compile Include="UnityStub.cs" />',
+        '    <Compile Include="UnityEditorStub.cs" />',
+        '    <Compile Include="Program.cs" />',
+    ]
+    shutil.copyfile(STUB, work / "UnityStub.cs")
+    shutil.copyfile(EDITOR_STUB, work / "UnityEditorStub.cs")
+    for path in compiled_sources():
+        includes.append(f'    <Compile Include="{path.as_posix()}" />')
+    (work / "meta.csproj").write_text(
+        "\n".join(
+            (
+                '<Project Sdk="Microsoft.NET.Sdk">',
+                "  <PropertyGroup>",
+                "    <OutputType>Exe</OutputType>",
+                "    <TargetFramework>net8.0</TargetFramework>",
+                "    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>",
+                "    <Nullable>disable</Nullable>",
+                "    <ImplicitUsings>disable</ImplicitUsings>",
+                "    <LangVersion>latest</LangVersion>",
+                "    <DefineConstants>TRACE;DEBUG;UNITY_EDITOR</DefineConstants>",
+                "  </PropertyGroup>",
+                "  <ItemGroup>",
+                *includes,
+                "  </ItemGroup>",
+                "</Project>",
+                "",
+            )
+        ),
+        encoding="utf-8",
+    )
+    env = os.environ.copy()
+    env["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
+    env["DOTNET_NOLOGO"] = "1"
+    env["DOTNET_ROOT"] = str(Path(dotnet).resolve().parent)
+    env["PATH"] = str(Path(dotnet).resolve().parent) + os.pathsep + env.get("PATH", "")
+    result = subprocess.run(
+        [dotnet, "run", "--project", str(work / "meta.csproj"), "-v", "q"],
+        cwd=work,
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout
+    assert "meta-unlocks-ok" in result.stdout
+
+
+def test_ship_catalog_fallback() -> None:
+    """Missing Dart/Anvil meshes force Ship_Hero. Invalid ids collapse to Arrow."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    catalog = (root / "Assets/Scripts/Core/ShipCatalog.cs").read_text(encoding="utf-8")
+    factory = (root / "Assets/Scripts/Content/ContentFactory.cs").read_text(encoding="utf-8")
+    ship = (root / "Assets/Scripts/Player/ShipController.cs").read_text(encoding="utf-8")
+    preview = (root / "Assets/Scripts/Hangar/HangarShipPreview.cs").read_text(encoding="utf-8")
+    assert "HeroFile = \"Ship_Hero\"" in catalog
+    assert "TryVisualName" in catalog and "NoteMissing" in catalog
+    assert "Ship_Dart" in catalog and "Ship_Anvil" in catalog
+    assert 'TryVisual("Ship_Hero"' in factory or 'TryVisual("Ship_Hero",' in factory
+    assert "ShipCatalog.VisualName" in factory
+    assert "RefreshShipVariant" in factory
+    assert "Thrust = 28f" in ship and "MaxSpeed = 16f" in ship
+    assert "TurnDegreesPerSecond = 480f" in ship and "PlayHeight = 0.4f" in ship
+    assert "IsAnyTrail" in preview
+    assert 'Loc.T("meta.missing", "Model missing")' in (root / "Assets/Scripts/UI/GameUi.Meta.cs").read_text(encoding="utf-8")
 
 
 if __name__ == "__main__":

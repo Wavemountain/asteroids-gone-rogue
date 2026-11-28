@@ -1020,7 +1020,7 @@ namespace AsteroidsGoneRogue
                 ShipPaint.TintRenderer(markerRenderer, 0.831f, 0.627f, 0.29f, markerEmission);
             }
 
-            bool showTrail = ShopSinkCatalog.IsTrail(accent.TrailId);
+            bool showTrail = ShopSinkCatalog.IsAnyTrail(accent.TrailId);
             SetMarkerActive(_trailRibbon, showTrail);
             if (_trailRibbon != null && showTrail)
             {

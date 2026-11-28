@@ -14,6 +14,7 @@ namespace AsteroidsGoneRogue
         public const string RunFileName = "run_save.json";
         public const string MetaFileName = "meta_save.json";
         public const string TempSuffix = ".tmp";
+        public const string PreUnlockSuffix = ".pre-unlock";
 
         public static bool TryLoadRun(out RunSaveData data)
         {
@@ -113,6 +114,7 @@ namespace AsteroidsGoneRogue
                 string mainText = mainExists ? File.ReadAllText(path) : null;
                 bool backupExists = File.Exists(backupPath);
                 string backupText = backupExists ? File.ReadAllText(backupPath) : null;
+                BackupPreUnlock(path, mainText, mainExists);
                 string chosen = SaveFileChoice.Choose(mainText, mainExists, backupText, backupExists, MetaJsonOk);
                 if (chosen == null)
                 {
@@ -192,6 +194,38 @@ namespace AsteroidsGoneRogue
             catch (Exception)
             {
                 return false;
+            }
+        }
+
+        /// <summary>
+        /// One copy of a pre-unlock meta file. Never overwritten. Runs before the
+        /// first save in the new shape so a downgrade can still read the old body.
+        /// </summary>
+        private static void BackupPreUnlock(string path, string mainText, bool mainExists)
+        {
+            if (!mainExists || string.IsNullOrEmpty(path) || string.IsNullOrEmpty(mainText))
+            {
+                return;
+            }
+
+            if (mainText.IndexOf("\"UnlockMask\"", System.StringComparison.Ordinal) >= 0)
+            {
+                return;
+            }
+
+            string dest = path + PreUnlockSuffix;
+            if (File.Exists(dest))
+            {
+                return;
+            }
+
+            try
+            {
+                File.Copy(path, dest, false);
+            }
+            catch (Exception)
+            {
+                // The live file stays readable. A missed copy must not block the load.
             }
         }
 

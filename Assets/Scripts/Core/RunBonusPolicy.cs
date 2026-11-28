@@ -16,5 +16,31 @@ namespace AsteroidsGoneRogue
         {
             return dailySeed <= 0;
         }
+
+        /// <summary>Daily runs start on Bolt and take no start-weapon debt.</summary>
+        public static bool AppliesStartWeapon(int dailySeed)
+        {
+            return dailySeed <= 0;
+        }
+
+        /// <summary>
+        /// Daily, assist, and mutator runs do not earn milestones or boss bits.
+        /// Cosmetics already owned still apply.
+        /// </summary>
+        public static bool EarnsUnlocks(int dailySeed, bool assistUsed, int mutatorMask)
+        {
+            return dailySeed <= 0 && !assistUsed && mutatorMask == 0;
+        }
+
+        /// <summary>Paint, trails, and the chosen hull look stay on, including a daily run.</summary>
+        public static bool AppliesShipLook(int dailySeed)
+        {
+            if (dailySeed > 0)
+            {
+                return true;
+            }
+
+            return true;
+        }
     }
 }

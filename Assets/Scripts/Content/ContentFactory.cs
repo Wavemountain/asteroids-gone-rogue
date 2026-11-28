@@ -3660,10 +3660,25 @@ namespace AsteroidsGoneRogue
             bodyPart = null;
             nosePart = null;
             enginePart = null;
-            GameObject heroRoot;
-            if (!TryVisual("Ship_Hero", slots, _hull, out heroRoot) || heroRoot == null)
+            string visual = ShipCatalog.VisualName;
+            if (string.IsNullOrEmpty(visual))
             {
-                return false;
+                visual = "Ship_Hero";
+            }
+
+            GameObject heroRoot;
+            if (!TryVisual(visual, slots, _hull, out heroRoot) || heroRoot == null)
+            {
+                if (visual == "Ship_Hero")
+                {
+                    return false;
+                }
+
+                ShipCatalog.NoteMissing();
+                if (!TryVisual("Ship_Hero", slots, _hull, out heroRoot) || heroRoot == null)
+                {
+                    return false;
+                }
             }
 
             FitImportedExtent(heroRoot, WeaponSockets.HeroSpanMeters);
@@ -3685,6 +3700,54 @@ namespace AsteroidsGoneRogue
             heroRoot.SetActive(false);
             Destroy(heroRoot);
             return true;
+        }
+
+        /// <summary>
+        /// Swaps the hero meshes for the catalog hull. A missing variant stays on Ship_Hero.
+        /// </summary>
+        public bool RefreshShipVariant(Transform shipRoot)
+        {
+            if (shipRoot == null)
+            {
+                return false;
+            }
+
+            Transform slots = shipRoot.Find("Slots");
+            if (slots == null)
+            {
+                return false;
+            }
+
+            Transform bodySlot = slots.Find("Ship_Body");
+            Transform noseSlot = slots.Find("Ship_Nose");
+            Transform engineSlot = slots.Find("Ship_Engine");
+            if (bodySlot == null || noseSlot == null || engineSlot == null)
+            {
+                return false;
+            }
+
+            ClearSlotChildren(bodySlot);
+            ClearSlotChildren(noseSlot);
+            ClearSlotChildren(engineSlot);
+            GameObject bodyPart;
+            GameObject nosePart;
+            GameObject enginePart;
+            return TryAdoptHero(slots, bodySlot, noseSlot, engineSlot, out bodyPart, out nosePart, out enginePart);
+        }
+
+        private static void ClearSlotChildren(Transform slot)
+        {
+            for (int index = slot.childCount - 1; index >= 0; index--)
+            {
+                Transform child = slot.GetChild(index);
+                if (child == null)
+                {
+                    continue;
+                }
+
+                child.SetParent(null, false);
+                Destroy(child.gameObject);
+            }
         }
 
         private GameObject BuildLegacyBody(Transform bodySlot)

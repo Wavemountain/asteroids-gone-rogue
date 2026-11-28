@@ -25,6 +25,7 @@ namespace AsteroidsGoneRogue
         private bool _keepDailyOnReset;
         private int _grantedStartShield;
         private int _grantedStartCredits;
+        private int _startWeaponDebt;
 
         public static GameManager Live { get; private set; }
 
@@ -58,6 +59,18 @@ namespace AsteroidsGoneRogue
         public int ActiveDailyDate { get; private set; }
 
         public int ActiveMutatorMask { get; private set; }
+
+        public int StartWeaponDebt
+        {
+            get { return _startWeaponDebt; }
+        }
+
+        public int PendingUnlockBits { get; private set; }
+
+        public bool ShipModelMissing
+        {
+            get { return ShipCatalog.ModelMissing; }
+        }
 
         public bool WaveTimeBest { get; private set; }
 
@@ -179,6 +192,7 @@ namespace AsteroidsGoneRogue
             Daily = DailyBoardStore.Load();
             Achievements = AchievementPersist.Load();
             Meta = RunSaveStore.LoadMeta();
+            FoldMetaHistory();
             RunSaveData loaded;
             if (RunSaveStore.TryLoadRun(out loaded))
             {
@@ -214,10 +228,15 @@ namespace AsteroidsGoneRogue
                 EnsureRunId();
                 ApplyLegacyToNewRun();
             }
+            else
+            {
+                _startWeaponDebt = PendingContinue.StartWeaponDebt;
+            }
 
             _session.ReturnToHangar();
             _ship.SetInputEnabled(false);
             _ship.ResetForWave(_loadout.State);
+            SyncShipChoice();
             _factory.ApplyLoadoutVisuals(_ship, _loadout.State);
             PushPreviewFittings(_loadout != null ? _loadout.State : null);
             RaiseStateChanged();
@@ -232,8 +251,9 @@ namespace AsteroidsGoneRogue
 
             int upgradeMask = state != null ? RunSaveCodec.PackUpgrades(state) : 0;
             int mk2Mask = state != null ? state.Mk2Mask : 0;
-            int paintId = Sinks != null ? Sinks.Paint : -1;
-            int trailId = Sinks != null ? Sinks.Trail : -1;
+            int paintId;
+            int trailId;
+            ResolveCosmeticIds(out paintId, out trailId);
             _hangarPreview.SetFittings(upgradeMask, mk2Mask, paintId, trailId);
         }
 
@@ -320,7 +340,20 @@ namespace AsteroidsGoneRogue
 
             Sinks = next;
             SinkProfileStore.Save(Sinks);
+            if (Meta != null && ShopSinkCatalog.IsPaint(sinkId))
+            {
+                Meta.SelectedPaint = -1;
+                RunSaveStore.TrySaveMeta(Meta);
+            }
+
+            if (Meta != null && ShopSinkCatalog.IsTrail(sinkId))
+            {
+                Meta.SelectedTrail = -1;
+                RunSaveStore.TrySaveMeta(Meta);
+            }
+
             SinkRuntime.Apply(Sinks);
+            ApplyMetaCosmetics();
             if (AudioCues.Instance != null)
             {
                 AudioCues.Instance.PlayHangarPurchase();
@@ -1554,6 +1587,7 @@ namespace AsteroidsGoneRogue
                 _session.NoteAssist();
             }
             _loadout.State.SetMk2Mask(data.Mk2Mask);
+            _startWeaponDebt = data.StartWeaponDebt;
             _boonRun.ReadSave(data.BoonLevels, data.BoonPending, data.BoonOffer);
             BoonHooks.Sync(_boonRun);
             BindGameplaySeed();
@@ -1786,6 +1820,8 @@ namespace AsteroidsGoneRogue
 
             _runLaunched = false;
             _legacyApplied = false;
+            _startWeaponDebt = 0;
+            PendingUnlockBits = 0;
             ActiveRunId = 0;
             ActiveDailySeed = keptSeed;
             ActiveDailyDate = keptDate;
@@ -2031,7 +2067,7 @@ namespace AsteroidsGoneRogue
             int waveHull;
             int waveShield;
             ReadShipVitals(out waveHull, out waveShield);
-            RunSaveData waveData = RunSaveCodec.Capture(_session, _loadout.State, (int)DifficultySettings.Current, ActiveRunId, waveStamp, _boonRun, waveHull, waveShield, ActiveDailySeed, ActiveDailyDate, ActiveMutatorMask);
+            RunSaveData waveData = RunSaveCodec.Capture(_session, _loadout.State, (int)DifficultySettings.Current, ActiveRunId, waveStamp, _boonRun, waveHull, waveShield, ActiveDailySeed, ActiveDailyDate, ActiveMutatorMask, _startWeaponDebt);
             if (!RunSaveCodec.IsValid(waveData))
             {
                 return;
@@ -2120,6 +2156,7 @@ namespace AsteroidsGoneRogue
             int clearCredits = DifficultyCurve.ScaleCredits(DifficultySettings.WaveClearCredits, clearedWave);
             clearCredits = BoonHooks.ScaleCredits(clearCredits);
             clearCredits = MutatorRules.ScaleCredits(clearCredits, ActiveMutatorMask);
+            clearCredits = MetaUnlocks.PayDebt(ref _startWeaponDebt, clearCredits);
             int clearBonus = MutatorRules.ScaleScore(ScoreValues.WaveClearBonus, ActiveMutatorMask);
             _session.CompleteWave(clearBonus, clearCredits);
             if (_session.Wave != null)
@@ -2150,6 +2187,7 @@ namespace AsteroidsGoneRogue
 
             RecordBest(clearedWave);
             TryUnlockWaveAchievements(clearedWave, noHit);
+            TryGrantMetaUnlocks(clearedWave);
             MedalId waveMedal;
             bool awardedMedal = MedalCatalog.TryForClearedWave(clearedWave, out waveMedal)
                 && TryAwardMedal(waveMedal);
@@ -2397,6 +2435,248 @@ namespace AsteroidsGoneRogue
             }
         }
 
+        private void FoldMetaHistory()
+        {
+            if (Meta == null)
+            {
+                return;
+            }
+
+            int achievements = Achievements != null ? Achievements.Mask : 0;
+            ApplyMetaWave(0, EasyGrade(), false, 1, achievements, true);
+            FoldBestWave(Meta.BestWave0, 0);
+            FoldBestWave(Meta.BestWave1, 1);
+            FoldBestWave(Meta.BestWave2, 2);
+        }
+
+        private void FoldBestWave(int bestWave, int difficulty)
+        {
+            if (bestWave < 5 || Meta == null)
+            {
+                return;
+            }
+
+            int[] marks = { 5, 10, 15, 20, 35 };
+            for (int index = 0; index < marks.Length; index++)
+            {
+                int wave = marks[index];
+                if (bestWave < wave)
+                {
+                    continue;
+                }
+
+                int layout = WorldCatalog.LayoutForWave(wave);
+                bool boss = BossRules.IsBossWave(wave);
+                ApplyMetaWave(wave, difficulty, boss, layout, Achievements != null ? Achievements.Mask : 0, true);
+            }
+        }
+
+        private void TryGrantMetaUnlocks(int clearedWave)
+        {
+            if (Meta == null)
+            {
+                return;
+            }
+
+            bool assist = _session != null && _session.AssistUsed;
+            bool earns = RunBonusPolicy.EarnsUnlocks(ActiveDailySeed, assist, ActiveMutatorMask);
+            int achievements = Achievements != null ? Achievements.Mask : 0;
+            int layout = WorldCatalog.LayoutForWave(clearedWave);
+            bool boss = BossRules.IsBossWave(clearedWave);
+            int gained = ApplyMetaWave(clearedWave, (int)DifficultySettings.Current, boss, layout, achievements, earns);
+            if (gained != 0)
+            {
+                PendingUnlockBits = gained;
+                RunSaveStore.TrySaveMeta(Meta);
+            }
+        }
+
+        private int ApplyMetaWave(int clearedWave, int difficulty, bool bossWave, int layoutWorld, int achievements, bool earns)
+        {
+            int unlock = Meta.UnlockMask;
+            int bosses = Meta.BossKillMask;
+            int miles = Meta.MilestoneMask;
+            int mirror = Meta.AchievementMirror;
+            int gained = MetaUnlocks.ApplyWave(
+                ref unlock,
+                ref bosses,
+                ref miles,
+                ref mirror,
+                achievements,
+                clearedWave,
+                difficulty,
+                bossWave,
+                layoutWorld,
+                earns);
+            Meta.UnlockMask = unlock;
+            Meta.BossKillMask = bosses;
+            Meta.MilestoneMask = miles;
+            Meta.AchievementMirror = mirror;
+            return gained;
+        }
+
+        private static int EasyGrade()
+        {
+            return (int)DifficultyGrade.Easy;
+        }
+
+        private void EquipStartWeapon(LoadoutState state)
+        {
+            if (state == null || Meta == null)
+            {
+                return;
+            }
+
+            if (!RunBonusPolicy.AppliesStartWeapon(ActiveDailySeed) || TutorialActive || FirstRunRules.TutorialPending(Meta))
+            {
+                return;
+            }
+
+            int mode = MetaUnlocks.ResolvedStart(Meta.StartWeapon, Meta.UnlockMask);
+            if (mode == MetaUnlocks.SpreadMode)
+            {
+                state.Apply(UpgradeId.SpreadBolt);
+                state.AutoEquipAfterPurchase(UpgradeId.SpreadBolt);
+                _startWeaponDebt = MetaUnlocks.SpreadDebt;
+                return;
+            }
+
+            if (mode == MetaUnlocks.TwinMode)
+            {
+                state.Apply(UpgradeId.TwinGuns);
+                state.AutoEquipAfterPurchase(UpgradeId.TwinGuns);
+                _startWeaponDebt = MetaUnlocks.TwinDebt;
+            }
+        }
+
+        private void ResolveCosmeticIds(out int paintId, out int trailId)
+        {
+            int sinkPaint = Sinks != null ? Sinks.Paint : -1;
+            int sinkTrail = Sinks != null ? Sinks.Trail : -1;
+            int selectedPaint = Meta != null ? Meta.SelectedPaint : -1;
+            int selectedTrail = Meta != null ? Meta.SelectedTrail : -1;
+            int unlock = Meta != null ? Meta.UnlockMask : 0;
+            if (!RunBonusPolicy.AppliesShipLook(ActiveDailySeed))
+            {
+                paintId = sinkPaint;
+                trailId = sinkTrail;
+                return;
+            }
+
+            paintId = MetaUnlocks.ResolvedPaint(selectedPaint, unlock, sinkPaint);
+            trailId = MetaUnlocks.ResolvedTrail(selectedTrail, unlock, sinkTrail);
+            SinkRuntime.PaintId = paintId;
+            SinkRuntime.TrailId = trailId;
+        }
+
+        private void ApplyMetaCosmetics()
+        {
+            int paintId;
+            int trailId;
+            ResolveCosmeticIds(out paintId, out trailId);
+        }
+
+        private void SyncShipChoice()
+        {
+            int variant = Meta != null ? Meta.ShipVariant : 0;
+            int unlock = Meta != null ? Meta.UnlockMask : 0;
+            if (!RunBonusPolicy.AppliesShipLook(ActiveDailySeed))
+            {
+                variant = ShipCatalog.Arrow;
+            }
+
+            int resolved = ShipCatalog.ResolveId(variant, unlock);
+            string file = ShipCatalog.FileName(resolved);
+            bool present = resolved == ShipCatalog.Arrow || ArtImport.LoadPrefab(file) != null;
+            ShipCatalog.Prepare(variant, unlock, present);
+            if (_factory != null && _ship != null)
+            {
+                _factory.RefreshShipVariant(_ship.transform);
+            }
+        }
+
+        public bool TrySelectShip(int id)
+        {
+            if (Meta == null)
+            {
+                Meta = MetaData.Fresh();
+            }
+
+            int resolved = ShipCatalog.ResolveId(id, Meta.UnlockMask);
+            if (id != ShipCatalog.Arrow && resolved != id)
+            {
+                return false;
+            }
+
+            Meta.ShipVariant = resolved;
+            RunSaveStore.TrySaveMeta(Meta);
+            SyncShipChoice();
+            PushPreviewFittings(_loadout != null ? _loadout.State : null);
+            RaiseStateChanged();
+            return true;
+        }
+
+        public bool TrySelectPaint(int paintId)
+        {
+            if (Meta == null)
+            {
+                Meta = MetaData.Fresh();
+            }
+
+            if (!MetaUnlocks.PaintUnlocked(Meta.UnlockMask, paintId))
+            {
+                return false;
+            }
+
+            Meta.SelectedPaint = paintId;
+            RunSaveStore.TrySaveMeta(Meta);
+            ApplyMetaCosmetics();
+            PushPreviewFittings(_loadout != null ? _loadout.State : null);
+            RaiseStateChanged();
+            return true;
+        }
+
+        public bool TrySelectTrail(int trailId)
+        {
+            if (Meta == null)
+            {
+                Meta = MetaData.Fresh();
+            }
+
+            if (!MetaUnlocks.TrailUnlocked(Meta.UnlockMask, trailId))
+            {
+                return false;
+            }
+
+            Meta.SelectedTrail = trailId;
+            RunSaveStore.TrySaveMeta(Meta);
+            ApplyMetaCosmetics();
+            PushPreviewFittings(_loadout != null ? _loadout.State : null);
+            RaiseStateChanged();
+            return true;
+        }
+
+        public bool TrySelectStartWeapon(int fireMode)
+        {
+            if (Meta == null)
+            {
+                Meta = MetaData.Fresh();
+            }
+
+            int resolved = fireMode == MetaUnlocks.BoltMode
+                ? MetaUnlocks.BoltMode
+                : MetaUnlocks.ResolvedStart(fireMode, Meta.UnlockMask);
+            if (fireMode != MetaUnlocks.BoltMode && resolved != fireMode)
+            {
+                return false;
+            }
+
+            Meta.StartWeapon = resolved;
+            RunSaveStore.TrySaveMeta(Meta);
+            RaiseStateChanged();
+            return true;
+        }
+
         private void ApplyLegacyToNewRun()
         {
             if (_legacyApplied || Meta == null || _session == null || _loadout == null || _loadout.State == null)
@@ -2405,6 +2685,7 @@ namespace AsteroidsGoneRogue
             }
 
             _legacyApplied = true;
+            _startWeaponDebt = 0;
             bool legacy = RunBonusPolicy.AppliesLegacy(ActiveDailySeed);
             int bonusCredits = 0;
             if (legacy)
@@ -2429,6 +2710,7 @@ namespace AsteroidsGoneRogue
             }
 
             state.SetLegacyBonuses(hullBonus, discountPercent);
+            EquipStartWeapon(state);
         }
 
         private int GrantStartShield(LoadoutState state)
@@ -2701,7 +2983,7 @@ namespace AsteroidsGoneRogue
             int savedHull;
             int savedShield;
             ReadShipVitals(out savedHull, out savedShield);
-            RunSaveData data = RunSaveCodec.Capture(_session, _loadout.State, (int)DifficultySettings.Current, ActiveRunId, stamp, _boonRun, savedHull, savedShield, ActiveDailySeed, ActiveDailyDate, ActiveMutatorMask);
+            RunSaveData data = RunSaveCodec.Capture(_session, _loadout.State, (int)DifficultySettings.Current, ActiveRunId, stamp, _boonRun, savedHull, savedShield, ActiveDailySeed, ActiveDailyDate, ActiveMutatorMask, _startWeaponDebt);
             if (!RunSaveCodec.IsValid(data))
             {
                 return;
