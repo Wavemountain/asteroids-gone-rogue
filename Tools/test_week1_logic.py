@@ -19781,5 +19781,26 @@ class Program
 
 
 
+def test_contact_blob_physics_path_has_no_immediate_destroy() -> None:
+    """Split asteroids call CastFormShadow from a physics callback. That path must not DestroyImmediate."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    blob = (root / "Assets/Scripts/Content/ContactBlob.cs").read_text(encoding="utf-8")
+    factory = (root / "Assets/Scripts/Content/ContentFactory.cs").read_text(encoding="utf-8")
+    attach = blob.split("public static void Attach")[1].split("public static void AdoptFloor")[0]
+    shadow = factory.split("private static void CastFormShadow")[1].split("private Material MakeShipRim")[0]
+    create = factory.split("private Asteroid CreateAsteroid")[1].split("public GameObject CreatePickup")[0]
+    assert "DestroyImmediate" not in attach
+    assert "CreatePrimitive" not in attach
+    assert "SharedQuad()" in attach
+    assert "AddComponent<MeshFilter>" in attach
+    assert "AddComponent<MeshRenderer>" in attach
+    assert "new Vector3(-0.5f, -0.5f, 0f)" in blob
+    assert "DestroyImmediate" not in shadow
+    assert "ContactBlob.Attach" in shadow
+    assert "DestroyImmediate" not in create
+
+
 if __name__ == "__main__":
     sys.exit(main())
