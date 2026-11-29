@@ -21,6 +21,8 @@ namespace AsteroidsGoneRogue
         public static readonly string[] PlayModeAssets =
         {
             "Ship_Hero",
+            "Ship_Dart",
+            "Ship_Anvil",
             "Ship_Body",
             "Ship_Nose",
             "Ship_Engine",
@@ -169,6 +171,12 @@ namespace AsteroidsGoneRogue
                     return new[] { "AstroFloor_v2", "Arena_AstroFloor_v2", "Arena_AstroFloor", "Arena_Blockout" };
                 case "Arena_RockIsland_A":
                     return new[] { "Arena_RockIsland_A" };
+                case "Ship_Hero":
+                    return new[] { "Ship_Hero" };
+                case "Ship_Dart":
+                    return new[] { "Ship_Dart" };
+                case "Ship_Anvil":
+                    return new[] { "Ship_Anvil" };
                 case "Hangar_LaunchSign":
                     return new[] { "Hangar_LaunchSign", "Hangar_LaunchSign_Buffer_v2" };
                 case "Projectile_Bolt":

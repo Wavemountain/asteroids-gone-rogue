@@ -908,10 +908,12 @@ namespace AsteroidsGoneRogue
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             body.mass = 1.2f;
 
+            // Arrow, Dart, and Anvil share this capsule. Mesh size is checked
+            // against it; ShipHitbox.Derive does not change the footprint.
             CapsuleCollider hull = root.AddComponent<CapsuleCollider>();
-            hull.direction = 2;
-            hull.radius = 0.55f;
-            hull.height = ShipLengthMeters;
+            hull.direction = ShipHitbox.Direction;
+            hull.radius = ShipHitbox.Radius;
+            hull.height = ShipHitbox.Height;
             hull.center = Vector3.zero;
 
             Transform slots = new GameObject("Slots").transform;
@@ -3726,28 +3728,43 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
-            ClearSlotChildren(bodySlot);
-            ClearSlotChildren(noseSlot);
-            ClearSlotChildren(engineSlot);
             GameObject bodyPart;
             GameObject nosePart;
             GameObject enginePart;
-            return TryAdoptHero(slots, bodySlot, noseSlot, engineSlot, out bodyPart, out nosePart, out enginePart);
+            if (!TryAdoptHero(slots, bodySlot, noseSlot, engineSlot, out bodyPart, out nosePart, out enginePart))
+            {
+                return false;
+            }
+
+            // Replace only the catalog hull. Upgrade meshes and weapon mounts
+            // stay, and paint still keys off the Ship_Body node name.
+            ShipVisuals visuals = shipRoot.GetComponent<ShipVisuals>();
+            GameObject previousBody = visuals != null ? visuals.DefaultBody : null;
+            GameObject previousNose = visuals != null ? visuals.DefaultNose : null;
+            GameObject previousEngine = visuals != null ? visuals.DefaultEngine : null;
+            RetireDefaultPart(previousBody, bodyPart);
+            RetireDefaultPart(previousNose, nosePart);
+            RetireDefaultPart(previousEngine, enginePart);
+            if (visuals != null)
+            {
+                visuals.DefaultBody = bodyPart;
+                visuals.DefaultNose = nosePart;
+                visuals.DefaultEngine = enginePart;
+            }
+
+            return true;
         }
 
-        private static void ClearSlotChildren(Transform slot)
+        private static void RetireDefaultPart(GameObject previous, GameObject current)
         {
-            for (int index = slot.childCount - 1; index >= 0; index--)
+            if (previous == null || previous == current)
             {
-                Transform child = slot.GetChild(index);
-                if (child == null)
-                {
-                    continue;
-                }
-
-                child.SetParent(null, false);
-                Destroy(child.gameObject);
+                return;
             }
+
+            previous.SetActive(false);
+            previous.transform.SetParent(null, false);
+            Destroy(previous);
         }
 
         private GameObject BuildLegacyBody(Transform bodySlot)
