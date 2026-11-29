@@ -2496,7 +2496,7 @@ def test_monsters_arenas_040() -> None:
     assert "DressPulse" in hazard
 
     warm = art.split("PlayModeAssets")[1].split("};")[0]
-    assert warm.count("\n            \"") == 96
+    assert warm.count("\n            \"") == 98
     assert "Monster_Brute" in warm
     assert "Monster_Swarm" in warm
     assert "Arena_Hazard_Spike" in warm
@@ -2824,7 +2824,7 @@ def test_art_parity_040c() -> None:
     require_mesh = enemies.split("public static bool RequiresImportedMesh")[1].split("public static")[0]
     assert "EnemyKind.Bomber" in require_mesh
     warm = art.split("PlayModeAssets")[1].split("};")[0]
-    assert warm.count("\n            \"") == 96
+    assert warm.count("\n            \"") == 98
     assert "Ship_Complete" in warm and "Enemy_Bomber" in warm
     assert "Ship_Body_Upgrade02" not in warm
 
@@ -3136,7 +3136,7 @@ def test_astro_env_040() -> None:
     assert "Arena_AstroFloor_v2" in blockout
     assert "Arena_AstroFloor" in blockout
     warm = art.split("PlayModeAssets")[1].split("};")[0]
-    assert warm.count("\n            \"") == 96
+    assert warm.count("\n            \"") == 98
     assert "Arena_AstroFloor" not in warm
     assert "AstroFloor_v2" not in warm
     assert "Arena_AstroFloor_v2" not in warm
@@ -20147,6 +20147,8 @@ def test_ship_models_axes_and_hitbox() -> None:
     assert "ShipCatalog.VisualName" in factory
     assert "hull.radius = ShipHitbox.Radius" in factory
     assert "RetireDefaultPart" in factory
+    sync = (root / "Assets/Scripts/Core/GameManager.cs").read_text(encoding="utf-8").split("private void SyncShipChoice()")[1].split("public bool TrySelectShip")[0]
+    assert "RefreshShipVariant" in sync and "ApplyLoadoutVisuals" in sync
     assert 'NameHas(nodeName, "Ship_Body")' in (root / "Assets/Scripts/Hangar/HangarShipPreview.cs").read_text(encoding="utf-8")
     assert "Mat_Ship_Hull" in factory and "Mat_Ship_AccentHot_Hero" in factory
     assert "ShipPaint.TryTrail" in factory

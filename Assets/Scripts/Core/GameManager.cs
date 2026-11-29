@@ -2592,6 +2592,10 @@ namespace AsteroidsGoneRogue
             if (_factory != null && _ship != null)
             {
                 _factory.RefreshShipVariant(_ship.transform);
+                if (_loadout != null)
+                {
+                    _factory.ApplyLoadoutVisuals(_ship, _loadout.State);
+                }
             }
         }
 
