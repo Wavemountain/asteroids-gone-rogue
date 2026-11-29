@@ -10,6 +10,11 @@ namespace AsteroidsGoneRogue
         public const float ViewportTop = 0.86f;
         public const float ViewportBottom = 0.05f;
         public const float RowHeight = 0.076f;
+        /// <summary>
+        /// The reduce-effects label is the longest settings row. It keeps its
+        /// own band so a wrapped line cannot sit on the next row.
+        /// </summary>
+        public const float ReduceRowHeight = 0.118f;
         public const float SectionHeight = 0.26f;
         public const float RowGap = 0.008f;
         public const int RowFont = 18;
@@ -25,6 +30,11 @@ namespace AsteroidsGoneRogue
             if (SettingsRows.Role(id) == SettingsRowRole.Section)
             {
                 return SectionHeight;
+            }
+
+            if (id == SettingsRowId.ReduceEffects)
+            {
+                return ReduceRowHeight;
             }
 
             return RowHeight;
