@@ -10157,6 +10157,7 @@ def main() -> int:
     test_ship_catalog_fallback()
     test_ship_models_axes_and_hitbox()
     test_longrun_harness()
+    test_longrun_boss_log()
     print("Week 1 logic tests passed (Hangar → Play → Clear/Fail + shop persist)")
     return 0
 
@@ -20552,6 +20553,74 @@ def test_ship_models_axes_and_hitbox() -> None:
     assert "98/98" in smoke and "Ship_Dart" in smoke and "Ship_Anvil" in smoke
     assert "Thrust = 28f" in (root / "Assets/Scripts/Player/ShipController.cs").read_text(encoding="utf-8")
 
+
+
+def test_longrun_boss_log() -> None:
+    """Long-run boss notes stay in the harness and do not write gameplay state."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    editor = root / "Assets/Editor/LongRun"
+    boss = (editor / "LongRunBossLog.cs").read_text(encoding="utf-8")
+    runner = (editor / "LongRun.cs").read_text(encoding="utf-8")
+    kinds = (
+        "boss_spawn",
+        "boss_phase",
+        "boss_stagger_start",
+        "boss_stagger_end",
+        "boss_hp",
+        "boss_attack",
+        "boss_death",
+    )
+    for kind in kinds:
+        assert f'"{kind}"' in boss, kind
+    assert "during_stagger" in boss
+    assert 'SpecPhase3Order = "R2 A2 G A"' in boss
+    assert "HpHitGap = 0.10f" in boss
+    assert "HpBeat = 1f" in boss
+    assert "StaggerLow = 0.80f" in boss
+    assert "StaggerHigh = 1.20f" in boss
+    assert "StaggerMidSeconds = 0.5f" in boss
+    assert "FrameCadence = 2f" in boss
+    assert "stagger_mid" in boss
+    assert "bar_phases" in boss
+    assert "BossBar" in boss and "BossTick50" in boss and "BossTick20" in boss
+    assert "GetField(" in boss and "GetValue(" in boss
+    assert "PASS stagger ≈ 1.0 s" in boss and "FAIL stagger ≈ 1.0 s" in boss
+    assert "PASS 0 attacks in stagger" in boss and "FAIL 0 attacks in stagger" in boss
+    assert "PASS HP gate held" in boss and "FAIL HP gate held" in boss
+    assert "PASS phase order correct" in boss and "FAIL phase order correct" in boss
+    assert "phase 2 clamps to 20% HP" in boss and "phase 3 clamps to 1 HP" in boss
+    assert "Spawn time:" in boss and "Death time:" in boss and "Fight duration:" in boss
+    assert 'Path.Combine(state.OutDir, "summary.md")' in runner
+    assert "LongRunBossLog.SummaryText()" in runner
+    assert "LongRunBossLog.Poll(" in runner
+    assert "LongRunBossLog.Reset()" in runner
+    assert 'Path.Combine(state.OutDir, "events.jsonl")' in runner
+    assert 'Path.Combine(state.OutDir, "frames")' in runner
+    assert "LongRun boss frame failed" in runner
+    assert "note.Kind == LongRunBossLog.KindHp" in runner
+    assert "LogEventQuiet" in runner
+    forbidden = (
+        "SetValue(",
+        "ApplyDamage(",
+        "ConfigureBoss(",
+        "BeginStagger(",
+        "SetHull(",
+        "CurrentHp =",
+        "timeScale =",
+        "_hp =",
+        "_phase =",
+        "_staggerUntil =",
+    )
+    for source in editor.glob("*.cs"):
+        text = source.read_text(encoding="utf-8")
+        for token in forbidden:
+            assert token not in text, (source.name, token)
+    seeker = (root / "Assets/Scripts/Combat/EnemySeeker.cs").read_text(encoding="utf-8")
+    assert "LongRun" not in seeker
+    assert "LongRun" not in (root / "Assets/Scripts/Core/BossPhases.cs").read_text(encoding="utf-8")
+    assert "LongRun" not in (root / "Assets/Scripts/UI/GameUi.Boss.cs").read_text(encoding="utf-8")
 
 if __name__ == "__main__":
     sys.exit(main())

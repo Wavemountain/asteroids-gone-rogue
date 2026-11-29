@@ -38,6 +38,7 @@ namespace AsteroidsGoneRogue.EditorTools
         static readonly string[] ThreatNames = new string[LongRunPilot.ThreatCap];
         static readonly string[] LatchNames = new string[LongRunPilot.ThreatCap];
         static readonly List<string> PendingLogs = new List<string>();
+        static readonly LongRunBossLog.Note[] BossNotes = new LongRunBossLog.Note[24];
         static bool _logs;
         static bool _finishing;
         static bool _shooting;
@@ -117,6 +118,7 @@ namespace AsteroidsGoneRogue.EditorTools
                 return;
             }
 
+            LongRunBossLog.Reset();
             _probeFailed = false;
             _probeLogged = false;
             _enterFrame = -1;
@@ -551,6 +553,7 @@ namespace AsteroidsGoneRogue.EditorTools
             }
 
             Observe(state, session);
+            NoteBosses(state, session);
             NoteUnknownUi(state, game, session);
             if (state.Phase == "play")
             {
@@ -2541,7 +2544,9 @@ namespace AsteroidsGoneRogue.EditorTools
                 builder.Append(state.Fault.Replace("\r", " ").Replace("\n", " "));
             }
 
-            builder.Append("\n\nAutopilot does not test human fun.\n");
+            builder.Append("\n");
+            builder.Append(LongRunBossLog.SummaryText());
+            builder.Append("\nAutopilot does not test human fun.\n");
             return builder.ToString();
         }
 
@@ -2719,7 +2724,17 @@ namespace AsteroidsGoneRogue.EditorTools
 
         static void LogEvent(LongRunState state, string kind, string name, int world, int wave, int credits, int lives, string extra)
         {
-            string shot = TakeShot(state);
+            LogLine(state, kind, name, world, wave, credits, lives, extra, true);
+        }
+
+        static void LogEventQuiet(LongRunState state, string kind, string name, int world, int wave, int credits, int lives, string extra)
+        {
+            LogLine(state, kind, name, world, wave, credits, lives, extra, false);
+        }
+
+        static void LogLine(LongRunState state, string kind, string name, int world, int wave, int credits, int lives, string extra, bool capture)
+        {
+            string shot = capture ? TakeShot(state) : string.Empty;
             StringBuilder builder = new StringBuilder();
             builder.Append("{\"t\":");
             builder.Append(Elapsed(state).ToString("0.000", CultureInfo.InvariantCulture));
@@ -2824,6 +2839,71 @@ namespace AsteroidsGoneRogue.EditorTools
         static readonly float[] _jumpY = new float[JumpSlots];
         static readonly float[] _jumpZ = new float[JumpSlots];
         static readonly int[] _jumpGen = new int[JumpSlots];
+
+        static void NoteBosses(LongRunState state, GameSession session)
+        {
+            if (state == null || session == null || !EditorApplication.isPlaying)
+            {
+                return;
+            }
+
+            bool combat = session.Phase == GamePhase.Playing;
+            int count = LongRunBossLog.Poll(
+                BossNotes,
+                BossNotes.Length,
+                WorldOf(session),
+                WaveOf(session),
+                (float)Elapsed(state),
+                combat);
+            for (int index = 0; index < count; index++)
+            {
+                LongRunBossLog.Note note = BossNotes[index];
+                if (note.Kind != null && note.Kind.Length > 0)
+                {
+                    if (note.Kind == LongRunBossLog.KindHp)
+                    {
+                        LogEventQuiet(state, note.Kind, note.Name, WorldOf(session), WaveOf(session), CreditsOf(session), LivesOf(session), note.Extra);
+                    }
+                    else
+                    {
+                        LogEvent(state, note.Kind, note.Name, WorldOf(session), WaveOf(session), CreditsOf(session), LivesOf(session), note.Extra);
+                    }
+                }
+
+                if (note.Frame != null && note.Frame.Length > 0)
+                {
+                    CaptureBossFrame(state, note.Frame);
+                }
+            }
+        }
+
+        static void CaptureBossFrame(LongRunState state, string file)
+        {
+            if (state == null || file == null || file.Length == 0)
+            {
+                return;
+            }
+
+            if (file.IndexOf("..", System.StringComparison.Ordinal) >= 0 || file.IndexOf('/') >= 0 || file.IndexOf('\\') >= 0)
+            {
+                return;
+            }
+
+            string folder = Path.Combine(state.OutDir, "frames");
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, file);
+            if (!WritePng(path))
+            {
+                if (!Application.isBatchMode)
+                {
+                    ScreenCapture.CaptureScreenshot(path);
+                }
+                else
+                {
+                    Debug.LogWarning("LongRun boss frame failed " + file);
+                }
+            }
+        }
 
         static void NoteGlance(LongRunState state, ShipController ship, Vector3 pos)
         {
