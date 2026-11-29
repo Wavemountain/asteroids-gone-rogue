@@ -1756,6 +1756,18 @@ namespace AsteroidsGoneRogue
                 _boonCanvas = null;
             }
 
+            if (_shipThumbs != null)
+            {
+                for (int thumbIndex = 0; thumbIndex < _shipThumbs.Length; thumbIndex++)
+                {
+                    if (_shipThumbs[thumbIndex] != null)
+                    {
+                        Destroy(_shipThumbs[thumbIndex].gameObject);
+                        _shipThumbs[thumbIndex] = null;
+                    }
+                }
+            }
+
             if (Instance == this)
             {
                 Instance = null;
@@ -3718,6 +3730,11 @@ namespace AsteroidsGoneRogue
 
             if (_panelGroup != null)
             {
+                if (_settingsOpen && _panelMotion.Dir != UiMotionDir.Out && alpha >= 0.99f)
+                {
+                    alpha = 1f;
+                }
+
                 _panelGroup.alpha = alpha;
                 bool open = alpha >= 0.99f && !_panelMotion.BlocksInput(reduce);
                 _panelGroup.interactable = open;
@@ -4144,6 +4161,15 @@ namespace AsteroidsGoneRogue
             float slide;
             _game.CopyCardMotion(out alpha, out slide);
             bool card = _game.CardMotionActive();
+            if (_settingsOpen)
+            {
+                _menuGroup.alpha = 1f;
+                _menuGroup.interactable = false;
+                _menuGroup.blocksRaycasts = false;
+                SlideCard(0f);
+                return;
+            }
+
             if (!card)
             {
                 _menuGroup.alpha = 1f;
@@ -5980,11 +6006,11 @@ namespace AsteroidsGoneRogue
                 return;
             }
 
-            _primary.interactable = true;
+            _primary.interactable = !_settingsOpen;
             Image plate = _primary.targetGraphic as Image;
             if (plate != null)
             {
-                plate.raycastTarget = true;
+                plate.raycastTarget = !_settingsOpen;
             }
 
             _primary.transform.SetAsLastSibling();
@@ -8487,7 +8513,7 @@ namespace AsteroidsGoneRogue
             GameObject scrim = CreateFill(
                 "SettingsScrim",
                 _settingsRoot.transform,
-                UiTheme.WithAlpha(UiTheme.Void, 0.78f),
+                UiTheme.WithAlpha(UiTheme.Void, 1f),
                 Vector2.zero,
                 Vector2.one);
             Image scrimImage = scrim.GetComponent<Image>();
@@ -8512,6 +8538,9 @@ namespace AsteroidsGoneRogue
             Image panelImage = _settingsPanel.GetComponent<Image>();
             if (panelImage != null)
             {
+                Color plate = panelImage.color;
+                plate.a = 1f;
+                panelImage.color = plate;
                 panelImage.raycastTarget = true;
             }
 
@@ -8853,12 +8882,15 @@ namespace AsteroidsGoneRogue
             UiTheme.ApplyButton(row, false, false, false);
 
             _settingsReduceLabel = row.GetComponentInChildren<Text>();
-            _settingsReduceLabel.fontSize = 12;
+            _settingsReduceLabel.fontSize = UiTheme.BodyMin;
             _settingsReduceLabel.alignment = TextAnchor.MiddleLeft;
             _settingsReduceLabel.fontStyle = FontStyle.Bold;
             _settingsReduceLabel.color = UiTheme.Accent;
-            _settingsReduceLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _settingsReduceLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
             _settingsReduceLabel.verticalOverflow = VerticalWrapMode.Truncate;
+            _settingsReduceLabel.resizeTextForBestFit = true;
+            _settingsReduceLabel.resizeTextMinSize = 10;
+            _settingsReduceLabel.resizeTextMaxSize = UiTheme.BodyMin;
             _settingsReduceLabel.raycastTarget = false;
             Stretch(_settingsReduceLabel.rectTransform, new Vector2(0.03f, 0.06f), new Vector2(0.78f, 0.94f));
 
@@ -9735,7 +9767,7 @@ namespace AsteroidsGoneRogue
             {
                 _settingsReduceLabel.text = Loc.T(
                     "ui.settings.reduce",
-                    "Reduce effects: less screen shake, flashes and particles");
+                    "Fewer effects: less shake, flashes and particles");
             }
 
             if (_settingsReduceValue == null)
@@ -10942,15 +10974,28 @@ namespace AsteroidsGoneRogue
         private void SetSettingsNavigationLock(bool locked)
         {
             EventSystem es = EventSystem.current;
-            if (es == null)
+            if (es != null)
             {
-                return;
+                es.sendNavigationEvents = !locked;
+                if (locked)
+                {
+                    es.SetSelectedGameObject(null);
+                }
             }
 
-            es.sendNavigationEvents = !locked;
-            if (locked)
+            if (_menuGroup == null && _menuRoot != null)
             {
-                es.SetSelectedGameObject(null);
+                _menuGroup = _menuRoot.GetComponent<CanvasGroup>();
+                if (_menuGroup == null)
+                {
+                    _menuGroup = _menuRoot.AddComponent<CanvasGroup>();
+                }
+            }
+
+            if (_menuGroup != null && locked)
+            {
+                _menuGroup.interactable = false;
+                _menuGroup.blocksRaycasts = false;
             }
         }
 

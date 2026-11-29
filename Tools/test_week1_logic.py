@@ -10081,6 +10081,7 @@ def main() -> int:
     test_hangar_hint_contrast()
     test_w2_floor_exposure()
     test_settings_shell()
+    test_settings_opaque_and_reduce_row()
     test_confirm_restart()
     test_pad_nav_source()
     test_world_continue_and_hangar_readability()
@@ -10154,6 +10155,7 @@ def main() -> int:
     test_contact_blob_physics_path_has_no_immediate_destroy()
     test_contact_blob_is_one_soft_disc()
     test_meta_unlocks()
+    test_meta_ship_tiles()
     test_ship_catalog_fallback()
     test_ship_models_axes_and_hitbox()
     test_longrun_harness()
@@ -13834,8 +13836,8 @@ def test_part_c_047() -> None:
     disabled_max = max(_wcag(disabled, plate(world["floor"])) for world in worlds)
     assert disabled_max < 3.0
 
-    en = "Reduce effects: less screen shake, flashes and particles"
-    sv = "Minska effekter: mindre skärmskak, blixtar och partiklar"
+    en = "Fewer effects: less shake, flashes and particles"
+    sv = "Färre effekter: mindre skak, blixtar och partiklar"
     assert en in ui and sv in loc
     assert "\u2699" not in en and "\u2605" not in en and "\u2699" not in sv and "\u2605" not in sv
     for width, height in ((1280, 800), (1366, 768), (1440, 900), (1600, 900), (1920, 1080), (1920, 1200), (2560, 1080), (2560, 1440), (3440, 1440)):
@@ -14028,8 +14030,8 @@ def test_display_047d() -> None:
         bottom, top = _scroll_viewport_band(row, 0)
         assert bottom >= -0.001 and top <= 1.001, (row, bottom, top)
 
-    reduce_en = "Reduce effects: less screen shake, flashes and particles"
-    reduce_sv = "Minska effekter: mindre skärmskak, blixtar och partiklar"
+    reduce_en = "Fewer effects: less shake, flashes and particles"
+    reduce_sv = "Färre effekter: mindre skak, blixtar och partiklar"
     vsync_sv = "På  ·  takten ignoreras"
     fps_sv = "Obegränsad  ·  ignoreras"
     for width, height in matrix:
@@ -20771,7 +20773,6 @@ def test_ship_models_axes_and_hitbox() -> None:
     assert "Thrust = 28f" in (root / "Assets/Scripts/Player/ShipController.cs").read_text(encoding="utf-8")
 
 
-
 def test_longrun_boss_log() -> None:
     """Long-run boss notes stay in the harness and do not write gameplay state."""
     from pathlib import Path
@@ -20838,6 +20839,73 @@ def test_longrun_boss_log() -> None:
     assert "LongRun" not in seeker
     assert "LongRun" not in (root / "Assets/Scripts/Core/BossPhases.cs").read_text(encoding="utf-8")
     assert "LongRun" not in (root / "Assets/Scripts/UI/GameUi.Boss.cs").read_text(encoding="utf-8")
+
+
+def test_meta_ship_tiles() -> None:
+    """Wing tiles preview Arrow, Dart, and Anvil and keep the existing lock lines."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    meta = (root / "Assets/Scripts/UI/GameUi.Meta.cs").read_text(encoding="utf-8")
+    thumb = (root / "Assets/Scripts/UI/MetaShipThumb.cs").read_text(encoding="utf-8")
+    assert "ShipThumb" in meta and "MetaShipThumb" in meta
+    assert "ShipCatalog.Arrow" in meta and "ShipCatalog.Dart" in meta and "ShipCatalog.Anvil" in meta
+    assert 'Loc.T("meta.need.boss3"' in meta and 'Loc.T("meta.need.boss5"' in meta
+    assert 'Loc.T("meta.missing", "Model missing")' in meta
+    assert "title + \"\\n\" + lockedLine" in meta
+    assert "ShopTileState.Equipped" in meta and "ShopTileState.Locked" in meta
+    assert "PlaceShopFocus" in meta
+    label = meta.split("if (index < ShipCatalog.Count)")[1].split("}")[0]
+    assert "0.42f" in label and "resizeTextForBestFit = true" in label
+    portrait = meta.split('new GameObject("ShipThumb")')[1].split("ShipMissing")[0]
+    assert "0.46f" in portrait
+    assert "RenderTexture" in thumb and "ShipCatalog.FileName" in thumb
+    assert "ArtImport.TryInstantiate" in thumb
+    assert "cullingMask = 1 << PreviewLayer" in thumb
+    assert "PreviewLayer = 10" in thumb
+
+
+def test_settings_opaque_and_reduce_row() -> None:
+    """Settings plate and scrim stay opaque, and the long effects row cannot cover Tipsrad."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    loc = (root / "Assets/Scripts/Core/Loc.cs").read_text(encoding="utf-8")
+    scroll = (root / "Assets/Scripts/Core/SettingsScroll.cs").read_text(encoding="utf-8")
+    scrim = ui.split("SettingsScrim")[1].split("SettingsPanel")[0]
+    assert "WithAlpha(UiTheme.Void, 1f)" in scrim
+    assert "raycastTarget = true" in scrim
+    panel = ui.split("_settingsPanel = UiTheme.BuildPanel(")[1].split("SettingsTitle")[0]
+    assert "plate.a = 1f" in panel
+    motion = ui.split("private void ApplyPanelMotion()")[1].split("private void ApplyScreenVeil()")[0]
+    assert "_settingsOpen" in motion and "alpha = 1f" in motion
+    feel = ui.split("private void ApplyFeelCard()")[1].split("private void SlideCard")[0]
+    assert "_settingsOpen" in feel and "_menuGroup.interactable = false" in feel
+    lock = ui.split("private void SetSettingsNavigationLock")[1].split("private void StepSettingsNav")[0]
+    assert "sendNavigationEvents = !locked" in lock
+    assert "_menuGroup.interactable = false" in lock
+    reduce = ui.split("private void BuildSettingsReduceRow")[1].split("private void BuildSettingsAssistRow")[0]
+    assert "resizeTextForBestFit = true" in reduce
+    assert "HorizontalWrapMode.Overflow" in reduce
+    assert "ReduceRowHeight" in scroll
+    height = float(re.search(r"ReduceRowHeight = ([0-9.]+)f", scroll).group(1))
+    row = float(re.search(r"RowHeight = ([0-9.]+)f", scroll).group(1))
+    gap = float(re.search(r"RowGap = ([0-9.]+)f", scroll).group(1))
+    assert height > row
+    assert height + gap > row
+    en = "Fewer effects: less shake, flashes and particles"
+    sv = "Färre effekter: mindre skak, blixtar och partiklar"
+    assert en in ui and sv in loc
+    for width, height_px in ((1280, 800), (1920, 1080), (2560, 1440)):
+        scale = _canvas_scale(width, height_px)
+        canvas_w = width / scale
+        label_w = (0.78 - 0.03) * (0.94 - 0.06) * (0.70 - 0.30) * canvas_w
+        for line in (en, sv):
+            assert _kenney_narrow_width(line, 14) <= label_w + 0.5, (width, line, label_w)
+            assert _wrapped_line_count(line, label_w, 14) == 1
+
 
 if __name__ == "__main__":
     sys.exit(main())
