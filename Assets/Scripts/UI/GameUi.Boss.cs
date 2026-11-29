@@ -42,28 +42,86 @@ namespace AsteroidsGoneRogue
             }
         }
 
-        private void EnsureBossTicks()
+        private void FitBossName()
         {
-            if (_bossRoot == null || _bossTick50 != null)
+            Text label = _bossLabel;
+            if (label == null)
             {
                 return;
             }
 
-            _bossTick50 = CreateBossTick("BossTick50", 0.50f);
-            _bossTick20 = CreateBossTick("BossTick20", 0.20f);
+            Stretch(
+                label.rectTransform,
+                new Vector2(0f, PlayHudLayout.BossNameMinY),
+                new Vector2(PlayHudLayout.BossNameMaxX, 1f));
+            label.alignment = TextAnchor.MiddleLeft;
+            // One line. Overflow disables word wrap; best fit shrinks long names
+            // (VÄRLDSVÄKTARE, WORLD GUARDIAN) into the band above the track.
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            label.verticalOverflow = VerticalWrapMode.Truncate;
+            label.resizeTextMinSize = 8;
+            int size = (int)PremiumLook.HudLabel;
+            label.fontSize = size;
+            label.resizeTextForBestFit = false;
+            RectTransform rect = label.rectTransform;
+            float width = rect.rect.width;
+            float height = rect.rect.height;
+            if (width > 1f && height > 1f)
+            {
+                int floor = label.resizeTextMinSize;
+                while (size > floor && (label.preferredWidth > width || label.preferredHeight > height))
+                {
+                    size -= 1;
+                    label.fontSize = size;
+                }
+            }
+
+            label.resizeTextMaxSize = size;
+            label.resizeTextForBestFit = true;
         }
 
-        private Image CreateBossTick(string name, float hpFraction)
+        private void PlaceBossCount()
+        {
+            if (_bossCount == null)
+            {
+                return;
+            }
+
+            Stretch(
+                _bossCount.rectTransform,
+                new Vector2(PlayHudLayout.BossCountMinX, PlayHudLayout.BossNameMinY),
+                new Vector2(1f, 1f));
+        }
+
+        private void EnsureBossTicks()
+        {
+            if (_bossFill == null || _bossTick50 != null)
+            {
+                return;
+            }
+
+            Transform track = _bossFill.transform.parent;
+            if (track == null)
+            {
+                return;
+            }
+
+            _bossTick50 = CreateBossTick(track, "BossTick50", 0.50f);
+            _bossTick20 = CreateBossTick(track, "BossTick20", 0.20f);
+        }
+
+        private Image CreateBossTick(Transform parent, string name, float hpFraction)
         {
             GameObject tick = new GameObject(name);
-            tick.transform.SetParent(_bossRoot.transform, false);
+            tick.transform.SetParent(parent, false);
             Image image = tick.AddComponent<Image>();
             image.color = new Color(1f, 0.96f, 0.9f, 0.9f);
             image.raycastTarget = false;
             RectTransform rect = image.rectTransform;
-            float x = 0.08f + (0.84f * hpFraction);
-            rect.anchorMin = new Vector2(x, 0.18f);
-            rect.anchorMax = new Vector2(x + 0.008f, 0.82f);
+            // Ticks live on the HP track only, under the name band.
+            float x = Mathf.Clamp01(hpFraction);
+            rect.anchorMin = new Vector2(x, 0f);
+            rect.anchorMax = new Vector2(Mathf.Min(1f, x + 0.012f), 1f);
             rect.offsetMin = Vector2.zero;
             rect.offsetMax = Vector2.zero;
             return image;
