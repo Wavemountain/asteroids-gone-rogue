@@ -10155,6 +10155,7 @@ def main() -> int:
     test_contact_blob_physics_path_has_no_immediate_destroy()
     test_contact_blob_is_one_soft_disc()
     test_meta_unlocks()
+    test_meta_ship_tiles()
     test_ship_catalog_fallback()
     test_ship_models_axes_and_hitbox()
     test_boss_name_band_and_hud_glyphs()
@@ -20364,6 +20365,30 @@ def test_ship_models_axes_and_hitbox() -> None:
     smoke = (root / "Docs/HUB_SMOKE.md").read_text(encoding="utf-8")
     assert "98/98" in smoke and "Ship_Dart" in smoke and "Ship_Anvil" in smoke
     assert "Thrust = 28f" in (root / "Assets/Scripts/Player/ShipController.cs").read_text(encoding="utf-8")
+
+
+def test_meta_ship_tiles() -> None:
+    """Wing tiles preview Arrow, Dart, and Anvil and keep the existing lock lines."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    meta = (root / "Assets/Scripts/UI/GameUi.Meta.cs").read_text(encoding="utf-8")
+    thumb = (root / "Assets/Scripts/UI/MetaShipThumb.cs").read_text(encoding="utf-8")
+    assert "ShipThumb" in meta and "MetaShipThumb" in meta
+    assert "ShipCatalog.Arrow" in meta and "ShipCatalog.Dart" in meta and "ShipCatalog.Anvil" in meta
+    assert 'Loc.T("meta.need.boss3"' in meta and 'Loc.T("meta.need.boss5"' in meta
+    assert 'Loc.T("meta.missing", "Model missing")' in meta
+    assert "title + \"\\n\" + lockedLine" in meta
+    assert "ShopTileState.Equipped" in meta and "ShopTileState.Locked" in meta
+    assert "PlaceShopFocus" in meta
+    label = meta.split("if (index < ShipCatalog.Count)")[1].split("}")[0]
+    assert "0.42f" in label and "resizeTextForBestFit = true" in label
+    portrait = meta.split('new GameObject("ShipThumb")')[1].split("ShipMissing")[0]
+    assert "0.46f" in portrait
+    assert "RenderTexture" in thumb and "ShipCatalog.FileName" in thumb
+    assert "ArtImport.TryInstantiate" in thumb
+    assert "cullingMask = 1 << PreviewLayer" in thumb
+    assert "PreviewLayer = 10" in thumb
 
 
 def test_settings_opaque_and_reduce_row() -> None:

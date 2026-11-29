@@ -1756,6 +1756,18 @@ namespace AsteroidsGoneRogue
                 _boonCanvas = null;
             }
 
+            if (_shipThumbs != null)
+            {
+                for (int thumbIndex = 0; thumbIndex < _shipThumbs.Length; thumbIndex++)
+                {
+                    if (_shipThumbs[thumbIndex] != null)
+                    {
+                        Destroy(_shipThumbs[thumbIndex].gameObject);
+                        _shipThumbs[thumbIndex] = null;
+                    }
+                }
+            }
+
             if (Instance == this)
             {
                 Instance = null;
