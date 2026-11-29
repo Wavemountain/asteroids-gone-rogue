@@ -19456,6 +19456,15 @@ def test_longrun_harness() -> None:
     assert "best cleared" in runner
     assert "longrun10_latest.log" in runner
     assert "ScreenCapture.CaptureScreenshot" in runner
+    assert "CaptureScreenshotAsTexture" in runner
+    assert "WaitForEndOfFrame" in runner
+    assert "\"menu_capture\"" in runner
+    assert "menu_main.png" in runner
+    assert "unlocks_arrow.png" in runner
+    assert "unlocks_dart.png" in runner
+    assert "unlocks_anvil.png" in runner
+    assert "settings.png" in runner
+    assert "MenuMetaKept" in runner
     assert "score=" in runner
     assert "runner=" in runner
     assert "FillBoltVelocity" in (editor / "LongRunPilot.cs").read_text(encoding="utf-8")

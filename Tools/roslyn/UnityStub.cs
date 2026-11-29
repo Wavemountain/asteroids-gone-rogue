@@ -1057,6 +1057,11 @@ namespace UnityEngine
     public static class ScreenCapture
     {
         public static void CaptureScreenshot(string filename) { }
+        public static Texture2D CaptureScreenshotAsTexture() { return new Texture2D(1, 1); }
+    }
+
+    public sealed class WaitForEndOfFrame : YieldInstruction
+    {
     }
 
     public enum ParticleSystemSimulationSpace { Local, World }

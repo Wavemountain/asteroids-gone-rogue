@@ -1,7 +1,9 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -38,6 +40,15 @@ namespace AsteroidsGoneRogue.EditorTools
         static readonly string[] ThreatNames = new string[LongRunPilot.ThreatCap];
         static readonly string[] LatchNames = new string[LongRunPilot.ThreatCap];
         static readonly List<string> PendingLogs = new List<string>();
+        static readonly string[] MenuShotFiles =
+        {
+            "menu_main.png",
+            "unlocks_arrow.png",
+            "unlocks_dart.png",
+            "unlocks_anvil.png",
+            "settings.png",
+        };
+        static LongRunUiShot _uiShot;
         static readonly LongRunBossLog.Note[] BossNotes = new LongRunBossLog.Note[24];
         static bool _logs;
         static bool _finishing;
@@ -983,6 +994,11 @@ namespace AsteroidsGoneRogue.EditorTools
                 return;
             }
 
+            if (CaptureMenus(state, game, session))
+            {
+                return;
+            }
+
             if (_menuWave != session.WaveIndex)
             {
                 _menuWave = session.WaveIndex;
@@ -1078,6 +1094,228 @@ namespace AsteroidsGoneRogue.EditorTools
             if (session.Credits == 0 && state.ContinueChecks == 1)
             {
                 LogEvent(state, "transition", "zero-credits", WorldOf(session), session.WaveIndex, 0, session.Lives, ",\"reachable\":true,\"input\":\"confirm\"");
+            }
+        }
+
+        static bool CaptureMenus(LongRunState state, GameManager game, GameSession session)
+        {
+            if (state.MenuShot > MenuShotFiles.Length)
+            {
+                return false;
+            }
+
+            if (session.Phase != GamePhase.Hangar || game.ShowDifficultyChooser || game.BoonChoiceOpen || game.TutorialActive)
+            {
+                return false;
+            }
+
+            if (state.ClearedWaves != 0 || state.ResumeReached != 0)
+            {
+                state.MenuShot = MenuShotFiles.Length + 1;
+                return false;
+            }
+
+            if (_uiShot != null)
+            {
+                if (!_uiShot.Finished)
+                {
+                    return true;
+                }
+
+                string file = _uiShot.FilePath == null ? string.Empty : Path.GetFileName(_uiShot.FilePath);
+                bool ok = _uiShot.Ok;
+                DestroyUiShot();
+                if (ok && file.Length > 0)
+                {
+                    LogEventQuiet(
+                        state,
+                        "menu_capture",
+                        file,
+                        WorldOf(session),
+                        WaveOf(session),
+                        CreditsOf(session),
+                        LivesOf(session),
+                        ",\"file\":\"" + file + "\"");
+                }
+
+                state.MenuShot += 1;
+                state.ProgressUtc = DateTime.UtcNow.Ticks;
+                Save(state);
+            }
+
+            if (state.MenuShot == MenuShotFiles.Length)
+            {
+                InvokeUi("CloseSettings");
+                state.MenuShot = MenuShotFiles.Length + 1;
+                Save(state);
+                return true;
+            }
+
+            if (state.MenuShot > MenuShotFiles.Length)
+            {
+                return false;
+            }
+
+            PrepareMenuShot(state, game, state.MenuShot);
+            string path = Path.Combine(state.OutDir, "frames", MenuShotFiles[state.MenuShot]);
+            if (!BeginUiShot(path))
+            {
+                RestoreMenuMeta(state, game);
+                InvokeUi("CloseMetaUnlocks");
+                InvokeUi("CloseSettings");
+                state.MenuShot = MenuShotFiles.Length + 1;
+                Save(state);
+                return false;
+            }
+
+            return true;
+        }
+
+        static void PrepareMenuShot(LongRunState state, GameManager game, int index)
+        {
+            if (index == 0)
+            {
+                InvokeUi("CloseMetaUnlocks");
+                InvokeUi("CloseSettings");
+                return;
+            }
+
+            if (index >= 1 && index <= 3)
+            {
+                RememberMenuMeta(state, game);
+                GrantMenuShips(game);
+                InvokeUi("OpenMetaUnlocks");
+                int ship = ShipCatalog.Arrow;
+                int slot = 0;
+                if (index == 2)
+                {
+                    ship = ShipCatalog.Dart;
+                    slot = 1;
+                }
+                else if (index == 3)
+                {
+                    ship = ShipCatalog.Anvil;
+                    slot = 2;
+                }
+
+                game.TrySelectShip(ship);
+                InvokeUi("FocusMetaCell", slot);
+                return;
+            }
+
+            RestoreMenuMeta(state, game);
+            InvokeUi("CloseMetaUnlocks");
+            InvokeUi("OpenSettings");
+        }
+
+        static void RememberMenuMeta(LongRunState state, GameManager game)
+        {
+            if (state.MenuMetaKept != 0 || game == null || game.Meta == null)
+            {
+                return;
+            }
+
+            state.MenuShip = game.Meta.ShipVariant;
+            state.MenuUnlock = game.Meta.UnlockMask;
+            state.MenuMetaKept = 1;
+        }
+
+        static void GrantMenuShips(GameManager game)
+        {
+            if (game == null || game.Meta == null)
+            {
+                return;
+            }
+
+            game.Meta.UnlockMask |= MetaUnlocks.ShipDart | MetaUnlocks.ShipAnvil;
+            RunSaveStore.TrySaveMeta(game.Meta);
+        }
+
+        static void RestoreMenuMeta(LongRunState state, GameManager game)
+        {
+            if (state.MenuMetaKept != 1 || game == null || game.Meta == null)
+            {
+                return;
+            }
+
+            game.Meta.UnlockMask = state.MenuUnlock;
+            game.Meta.ShipVariant = state.MenuShip;
+            RunSaveStore.TrySaveMeta(game.Meta);
+            InvokeGame(game, "SyncShipChoice");
+            state.MenuMetaKept = 2;
+        }
+
+        static void InvokeUi(string method, params object[] args)
+        {
+            GameUi ui = GameUi.Instance;
+            if (ui == null)
+            {
+                return;
+            }
+
+            MethodInfo info = typeof(GameUi).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic);
+            if (info == null)
+            {
+                return;
+            }
+
+            info.Invoke(ui, args == null || args.Length == 0 ? null : args);
+        }
+
+        static void InvokeGame(GameManager game, string method)
+        {
+            if (game == null)
+            {
+                return;
+            }
+
+            MethodInfo info = typeof(GameManager).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic);
+            if (info == null)
+            {
+                return;
+            }
+
+            info.Invoke(game, null);
+        }
+
+        static bool BeginUiShot(string path)
+        {
+            if (_uiShot != null || string.IsNullOrEmpty(path))
+            {
+                return false;
+            }
+
+            string folder = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(folder))
+            {
+                Directory.CreateDirectory(folder);
+            }
+
+            GameObject host = new GameObject("LongRunUiShot");
+            _uiShot = host.AddComponent<LongRunUiShot>();
+            if (_uiShot == null)
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+                return false;
+            }
+
+            _uiShot.FilePath = path;
+            _uiShot.Begin();
+            return true;
+        }
+
+        static void DestroyUiShot()
+        {
+            if (_uiShot == null)
+            {
+                return;
+            }
+
+            GameObject host = _uiShot.gameObject;
+            _uiShot = null;
+            if (host != null)
+            {
+                UnityEngine.Object.Destroy(host);
             }
         }
 
@@ -3648,6 +3886,10 @@ namespace AsteroidsGoneRogue.EditorTools
             AppendField(builder, "lastShipZ", state.LastShipZ.ToString("0.00", CultureInfo.InvariantCulture));
             AppendField(builder, "visualLog", state.VisualLog);
             AppendField(builder, "visualLogCopy", state.VisualLogCopy);
+            AppendField(builder, "menuShot", state.MenuShot.ToString(CultureInfo.InvariantCulture));
+            AppendField(builder, "menuShip", state.MenuShip.ToString(CultureInfo.InvariantCulture));
+            AppendField(builder, "menuUnlock", state.MenuUnlock.ToString(CultureInfo.InvariantCulture));
+            AppendField(builder, "menuMetaKept", state.MenuMetaKept.ToString(CultureInfo.InvariantCulture));
             File.WriteAllText(Path.Combine(state.OutDir, "state.txt"), builder.ToString());
         }
 
@@ -3919,6 +4161,22 @@ namespace AsteroidsGoneRogue.EditorTools
             {
                 state.VisualLogCopy = value;
             }
+            else if (key == "menuShot")
+            {
+                state.MenuShot = ParseInt(value);
+            }
+            else if (key == "menuShip")
+            {
+                state.MenuShip = ParseInt(value);
+            }
+            else if (key == "menuUnlock")
+            {
+                state.MenuUnlock = ParseInt(value);
+            }
+            else if (key == "menuMetaKept")
+            {
+                state.MenuMetaKept = ParseInt(value);
+            }
         }
 
         static float ParseFloat(string value)
@@ -4015,5 +4273,55 @@ namespace AsteroidsGoneRogue.EditorTools
         public float LastShipZ = 100001f;
         public string VisualLog = string.Empty;
         public string VisualLogCopy = string.Empty;
+        public int MenuShot;
+        public int MenuShip;
+        public int MenuUnlock;
+        public int MenuMetaKept;
+    }
+
+    /// <summary>
+    /// End-of-frame game view grab. Screen-space UI is in the texture.
+    /// Camera render textures are not.
+    /// </summary>
+    sealed class LongRunUiShot : MonoBehaviour
+    {
+        public string FilePath;
+        public bool Finished;
+        public bool Ok;
+
+        public void Begin()
+        {
+            StartCoroutine(Grab());
+        }
+
+        IEnumerator Grab()
+        {
+            yield return new WaitForEndOfFrame();
+            Texture2D image = null;
+            try
+            {
+                image = ScreenCapture.CaptureScreenshotAsTexture();
+                if (image != null && !string.IsNullOrEmpty(FilePath))
+                {
+                    byte[] png = image.EncodeToPNG();
+                    if (png != null && png.Length > 0)
+                    {
+                        File.WriteAllBytes(FilePath, png);
+                        Ok = true;
+                    }
+                }
+            }
+            catch (Exception shotEx)
+            {
+                Debug.LogWarning("LongRun menu capture failed: " + shotEx.Message);
+            }
+
+            if (image != null)
+            {
+                Destroy(image);
+            }
+
+            Finished = true;
+        }
     }
 }
