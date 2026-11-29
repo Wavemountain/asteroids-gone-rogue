@@ -8,7 +8,7 @@ Short checklist for Unity Hub / Speltest on `main`. No VR/XR Continue dialog.
 2. Unity **6000.6.0f1** (Hub may offer a newer 6000.6 patch — fine).
 3. Project opens **without Continue** (manifest has no `modules.vr` / `modules.xr`, no Input System, no TMP).
 4. Open `Assets/Scenes/Play.unity` (also in File → Build Settings).
-5. Press **Play**. Console: `ArtImport: 54/54 Play Mode FBX ready`.
+5. Press **Play**. Console: `ArtImport: 98/98 Play Mode FBX ready` (`Ship_Dart` and `Ship_Anvil` are in that warmed list with `Ship_Hero`).
 
 ## Hangar
 

@@ -10155,6 +10155,7 @@ def main() -> int:
     test_contact_blob_is_one_soft_disc()
     test_meta_unlocks()
     test_ship_catalog_fallback()
+    test_ship_models_axes_and_hitbox()
     print("Week 1 logic tests passed (Hangar → Play → Clear/Fail + shop persist)")
     return 0
 
@@ -16137,11 +16138,13 @@ def test_p3_hangar_hero_preview() -> None:
     assert "? Shader.Find" not in factory
     assert "TryAdoptHero" in factory and "Ship_Hero" in factory
     assert "WeaponSockets.MuzzleZ" in factory
-    assert "hull.radius = 0.55f" in factory
+    assert "hull.radius = ShipHitbox.Radius" in factory
+    assert "hull.height = ShipHitbox.Height" in factory
+    assert "hull.direction = ShipHitbox.Direction" in factory
     assert "ShipLengthMeters = 3f" in factory
     assert "Rail_Hardpoint" in factory and "localPosition = Vector3.zero" in factory
     warm = art.split("PlayModeAssets")[1].split("};")[0]
-    for asset in ("Ship_Hero", "Weapon_Rail", "Weapon_Twin", "Weapon_Pierce", "Weapon_Seeker"):
+    for asset in ("Ship_Hero", "Ship_Dart", "Ship_Anvil", "Weapon_Rail", "Weapon_Twin", "Weapon_Pierce", "Weapon_Seeker"):
         assert asset in warm
         assert (root / "Assets/Art/Import" / f"{asset}.fbx").is_file()
         assert (root / "Assets/Resources/Art/Import" / f"{asset}.fbx").is_file()
@@ -16292,7 +16295,7 @@ def test_p3_hangar_hero_preview() -> None:
     assert "RenderTextureFormat.DefaultHDR" in preview
     assert "SystemInfo.SupportsRenderTextureFormat" in preview
     assert "TryAdoptHero" in factory
-    hero_names = ("Ship_Hero", "Weapon_Rail", "Weapon_Twin", "Weapon_Pierce", "Weapon_Seeker")
+    hero_names = ("Ship_Hero", "Ship_Dart", "Ship_Anvil", "Weapon_Rail", "Weapon_Twin", "Weapon_Pierce", "Weapon_Seeker")
     for folder in ("Assets/Art/Import", "Assets/Resources/Art/Import"):
         for name in hero_names:
             meta = (root / folder / f"{name}.fbx.meta").read_text(encoding="utf-8")
@@ -19941,6 +19944,11 @@ namespace AsteroidsGoneRogue
                 throw new Exception("ship self-check");
             }
 
+            if (!ShipHitbox.SelfCheck())
+            {
+                throw new Exception("ship hitbox");
+            }
+
             if (!HangarPadNav.LayoutSelfCheck() || !HangarPadNav.MetaShipSelfCheck())
             {
                 throw new Exception("pad self-check");
@@ -20112,6 +20120,39 @@ def test_ship_catalog_fallback() -> None:
     assert "TurnDegreesPerSecond = 480f" in ship and "PlayHeight = 0.4f" in ship
     assert "IsAnyTrail" in preview
     assert 'Loc.T("meta.missing", "Model missing")' in (root / "Assets/Scripts/UI/GameUi.Meta.cs").read_text(encoding="utf-8")
+
+
+def test_ship_models_axes_and_hitbox() -> None:
+    """Dart and Anvil match Ship_Hero axes and share Arrow's capsule."""
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    tools = Path(__file__).resolve().parent
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    from ship_fbx import check
+
+    errors = check(root)
+    assert not errors, errors
+    art = (root / "Assets/Scripts/Content/ArtImport.cs").read_text(encoding="utf-8")
+    warm = art.split("PlayModeAssets")[1].split("};")[0]
+    names = art.split("CandidateNames")[1].split("public static GameObject LoadPrefab")[0]
+    for asset in ("Ship_Hero", "Ship_Dart", "Ship_Anvil"):
+        assert f'"{asset}"' in warm
+        assert f'case "{asset}"' in names
+    catalog = (root / "Assets/Scripts/Core/ShipCatalog.cs").read_text(encoding="utf-8")
+    assert 'return "Ship_Dart"' in catalog and 'return "Ship_Anvil"' in catalog
+    factory = (root / "Assets/Scripts/Content/ContentFactory.cs").read_text(encoding="utf-8")
+    assert "ShipCatalog.VisualName" in factory
+    assert "hull.radius = ShipHitbox.Radius" in factory
+    assert "RetireDefaultPart" in factory
+    assert 'NameHas(nodeName, "Ship_Body")' in (root / "Assets/Scripts/Hangar/HangarShipPreview.cs").read_text(encoding="utf-8")
+    assert "Mat_Ship_Hull" in factory and "Mat_Ship_AccentHot_Hero" in factory
+    assert "ShipPaint.TryTrail" in factory
+    smoke = (root / "Docs/HUB_SMOKE.md").read_text(encoding="utf-8")
+    assert "98/98" in smoke and "Ship_Dart" in smoke and "Ship_Anvil" in smoke
+    assert "Thrust = 28f" in (root / "Assets/Scripts/Player/ShipController.cs").read_text(encoding="utf-8")
 
 
 if __name__ == "__main__":

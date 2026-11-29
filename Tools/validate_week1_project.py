@@ -2222,6 +2222,8 @@ def main() -> int:
         "Hangar_LaunchSign",
         "Ship_Complete",
         "Ship_Hero",
+        "Ship_Dart",
+        "Ship_Anvil",
         "Weapon_Rail",
         "Weapon_Twin",
         "Weapon_Pierce",
@@ -2265,6 +2267,11 @@ def main() -> int:
         if resources.exists() and is_lfs_pointer(resources):
             err(f"{resources.relative_to(ROOT)} looks like an LFS pointer, not an FBX")
         require(ROOT / f"Assets/Resources/Art/Import/{name}.fbx.meta", "Resources ModelImporter")
+
+    import ship_fbx
+
+    for ship_hit in ship_fbx.check(ROOT):
+        err("ship fbx: " + ship_hit)
 
     for font_name in ("KenneyFuture.ttf", "KenneyFutureNarrow.ttf"):
         font_path = ROOT / "Assets/Resources/Fonts" / font_name
