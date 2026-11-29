@@ -20,6 +20,7 @@ namespace AsteroidsGoneRogue.EditorTools
         public const string KindHp = "boss_hp";
         public const string KindAttack = "boss_attack";
         public const string KindDeath = "boss_death";
+        public const string KindHud = "boss_hud_capture";
         public const string SpecPhase3Order = "R2 A2 G A";
         public const float HpHitGap = 0.10f;
         public const float HpBeat = 1f;
@@ -491,7 +492,7 @@ namespace AsteroidsGoneRogue.EditorTools
             if (watch.Phase < 0)
             {
                 watch.Phase = phase;
-                return count;
+                return PushHud(watch, phase, sink, count, capacity);
             }
 
             if (phase <= watch.Phase)
@@ -514,7 +515,40 @@ namespace AsteroidsGoneRogue.EditorTools
                 + ",\"hp\":" + hp.ToString(CultureInfo.InvariantCulture)
                 + ",\"hpPercent\":" + Pct(hp, watch.MaxHp);
             string frame = WorldFile(watch.World, "phase" + display.ToString(CultureInfo.InvariantCulture));
-            return Push(sink, count, capacity, KindPhase, watch.Name, extra, frame);
+            count = Push(sink, count, capacity, KindPhase, watch.Name, extra, frame);
+            return PushHud(watch, phase, sink, count, capacity);
+        }
+
+        static int PushHud(Watch watch, int phase, Note[] sink, int count, int capacity)
+        {
+            int display = phase + 1;
+            if (display < 1)
+            {
+                display = 1;
+            }
+
+            string file = HudFile(watch.Wave, display);
+            string extra = ",\"phase\":" + display.ToString(CultureInfo.InvariantCulture)
+                + ",\"file\":\"" + file + "\"";
+            return Push(sink, count, capacity, KindHud, watch.Name, extra, file);
+        }
+
+        static string HudFile(int wave, int phase)
+        {
+            int safeWave = wave;
+            if (safeWave < 1)
+            {
+                safeWave = 1;
+            }
+
+            int safePhase = phase;
+            if (safePhase < 1)
+            {
+                safePhase = 1;
+            }
+
+            return "boss_hud_" + safeWave.ToString(CultureInfo.InvariantCulture)
+                + "_" + safePhase.ToString(CultureInfo.InvariantCulture) + ".png";
         }
 
         static int NoteStagger(Watch watch, int phase, int hp, float until, float now, Note[] sink, int count, int capacity)

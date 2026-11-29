@@ -49,6 +49,19 @@ namespace AsteroidsGoneRogue.EditorTools
             "settings.png",
         };
         static LongRunUiShot _uiShot;
+        static LongRunUiShot _hudShot;
+        static string _hudPending = string.Empty;
+        static int _hudWorld;
+        static int _hudWave;
+        static int _hudCredits;
+        static int _hudLives;
+        static int _pendingWorld;
+        static int _pendingWave;
+        static int _pendingCredits;
+        static int _pendingLives;
+        static float _settingsFadeAt = -1f;
+        static float _settingsAlpha;
+        const float SettingsFadeMargin = 0.08f;
         static readonly LongRunBossLog.Note[] BossNotes = new LongRunBossLog.Note[24];
         static bool _logs;
         static bool _finishing;
@@ -1127,6 +1140,13 @@ namespace AsteroidsGoneRogue.EditorTools
                 DestroyUiShot();
                 if (ok && file.Length > 0)
                 {
+                    string extra = ",\"file\":\"" + file + "\"";
+                    if (file == "settings.png")
+                    {
+                        extra += ",\"alpha\":" + _settingsAlpha.ToString("0.00", CultureInfo.InvariantCulture);
+                        _settingsFadeAt = -1f;
+                    }
+
                     LogEventQuiet(
                         state,
                         "menu_capture",
@@ -1135,7 +1155,7 @@ namespace AsteroidsGoneRogue.EditorTools
                         WaveOf(session),
                         CreditsOf(session),
                         LivesOf(session),
-                        ",\"file\":\"" + file + "\"");
+                        extra);
                 }
 
                 state.MenuShot += 1;
@@ -1156,10 +1176,34 @@ namespace AsteroidsGoneRogue.EditorTools
                 return false;
             }
 
-            PrepareMenuShot(state, game, state.MenuShot);
-            string path = Path.Combine(state.OutDir, "frames", MenuShotFiles[state.MenuShot]);
+            string shotName = MenuShotFiles[state.MenuShot];
+            if (shotName == "settings.png")
+            {
+                if (_settingsFadeAt < 0f)
+                {
+                    PrepareMenuShot(state, game, state.MenuShot);
+                    _settingsFadeAt = Time.unscaledTime;
+                    return true;
+                }
+
+                float alpha = SettingsGroupAlpha();
+                float waited = Time.unscaledTime - _settingsFadeAt;
+                if (alpha < 0.99f && waited < UiMotion.Base + SettingsFadeMargin)
+                {
+                    return true;
+                }
+
+                _settingsAlpha = alpha;
+            }
+            else
+            {
+                PrepareMenuShot(state, game, state.MenuShot);
+            }
+
+            string path = Path.Combine(state.OutDir, "frames", shotName);
             if (!BeginUiShot(path))
             {
+                _settingsFadeAt = -1f;
                 RestoreMenuMeta(state, game);
                 InvokeUi("CloseMetaUnlocks");
                 InvokeUi("CloseSettings");
@@ -1276,6 +1320,24 @@ namespace AsteroidsGoneRogue.EditorTools
             }
 
             info.Invoke(game, null);
+        }
+
+        static float SettingsGroupAlpha()
+        {
+            GameUi ui = GameUi.Instance;
+            if (ui == null)
+            {
+                return 0f;
+            }
+
+            FieldInfo field = typeof(GameUi).GetField("_panelGroup", BindingFlags.Instance | BindingFlags.NonPublic);
+            CanvasGroup group = field == null ? null : field.GetValue(ui) as CanvasGroup;
+            if (group == null)
+            {
+                return 0f;
+            }
+
+            return group.alpha;
         }
 
         static bool BeginUiShot(string path)
@@ -3085,6 +3147,7 @@ namespace AsteroidsGoneRogue.EditorTools
                 return;
             }
 
+            PumpHudShot(state, session);
             bool combat = session.Phase == GamePhase.Playing;
             int count = LongRunBossLog.Poll(
                 BossNotes,
@@ -3096,6 +3159,12 @@ namespace AsteroidsGoneRogue.EditorTools
             for (int index = 0; index < count; index++)
             {
                 LongRunBossLog.Note note = BossNotes[index];
+                if (note.Kind == LongRunBossLog.KindHud)
+                {
+                    OfferHudShot(state, session, note.Frame);
+                    continue;
+                }
+
                 if (note.Kind != null && note.Kind.Length > 0)
                 {
                     if (note.Kind == LongRunBossLog.KindHp)
@@ -3112,6 +3181,126 @@ namespace AsteroidsGoneRogue.EditorTools
                 {
                     CaptureBossFrame(state, note.Frame);
                 }
+            }
+        }
+
+        static void OfferHudShot(LongRunState state, GameSession session, string file)
+        {
+            if (state == null || session == null || file == null || file.Length == 0)
+            {
+                return;
+            }
+
+            if (file.IndexOf("..", System.StringComparison.Ordinal) >= 0 || file.IndexOf('/') >= 0 || file.IndexOf('\\') >= 0)
+            {
+                return;
+            }
+
+            if (_hudShot != null)
+            {
+                _hudPending = file;
+                _pendingWorld = WorldOf(session);
+                _pendingWave = WaveOf(session);
+                _pendingCredits = CreditsOf(session);
+                _pendingLives = LivesOf(session);
+                return;
+            }
+
+            string folder = Path.Combine(state.OutDir, "frames");
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, file);
+            if (!BeginHudShot(path))
+            {
+                Debug.LogWarning("LongRun boss hud capture failed " + file);
+                return;
+            }
+
+            _hudWorld = WorldOf(session);
+            _hudWave = WaveOf(session);
+            _hudCredits = CreditsOf(session);
+            _hudLives = LivesOf(session);
+        }
+
+        static bool BeginHudShot(string path)
+        {
+            if (_hudShot != null || string.IsNullOrEmpty(path))
+            {
+                return false;
+            }
+
+            GameObject host = new GameObject("LongRunHudShot");
+            _hudShot = host.AddComponent<LongRunUiShot>();
+            if (_hudShot == null)
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+                return false;
+            }
+
+            _hudShot.FilePath = path;
+            _hudShot.Begin();
+            return true;
+        }
+
+        static void PumpHudShot(LongRunState state, GameSession session)
+        {
+            if (_hudShot == null || !_hudShot.Finished)
+            {
+                return;
+            }
+
+            string file = _hudShot.FilePath == null ? string.Empty : Path.GetFileName(_hudShot.FilePath);
+            bool ok = _hudShot.Ok;
+            DestroyHudShot();
+            if (ok && file.Length > 0)
+            {
+                LogEventQuiet(
+                    state,
+                    LongRunBossLog.KindHud,
+                    file,
+                    _hudWorld,
+                    _hudWave,
+                    _hudCredits,
+                    _hudLives,
+                    ",\"file\":\"" + file + "\"");
+            }
+
+            if (_hudPending == null || _hudPending.Length == 0 || session == null)
+            {
+                return;
+            }
+
+            string next = _hudPending;
+            int world = _pendingWorld;
+            int wave = _pendingWave;
+            int credits = _pendingCredits;
+            int lives = _pendingLives;
+            _hudPending = string.Empty;
+            string folder = Path.Combine(state.OutDir, "frames");
+            Directory.CreateDirectory(folder);
+            if (!BeginHudShot(Path.Combine(folder, next)))
+            {
+                Debug.LogWarning("LongRun boss hud capture failed " + next);
+                return;
+            }
+
+            _hudWorld = world;
+            _hudWave = wave;
+            _hudCredits = credits;
+            _hudLives = lives;
+        }
+
+        static void DestroyHudShot()
+        {
+            if (_hudShot == null)
+            {
+                return;
+            }
+
+            GameObject host = _hudShot.gameObject;
+            _hudShot = null;
+            if (host != null)
+            {
+                UnityEngine.Object.Destroy(host);
             }
         }
 

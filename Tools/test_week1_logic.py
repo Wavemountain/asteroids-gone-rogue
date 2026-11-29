@@ -20839,6 +20839,13 @@ def test_longrun_boss_log() -> None:
     assert "LongRun" not in seeker
     assert "LongRun" not in (root / "Assets/Scripts/Core/BossPhases.cs").read_text(encoding="utf-8")
     assert "LongRun" not in (root / "Assets/Scripts/UI/GameUi.Boss.cs").read_text(encoding="utf-8")
+    assert 'KindHud = "boss_hud_capture"' in boss
+    assert "boss_hud_" in boss and "PushHud" in boss
+    hud = runner.split("static bool BeginHudShot")[1].split("static void PumpHudShot")[0]
+    assert "LongRunUiShot" in hud and "CaptureScreenshotAsTexture" in runner
+    assert "SettingsGroupAlpha" in runner and "Time.unscaledTime" in runner
+    assert "UiMotion.Base + SettingsFadeMargin" in runner and "alpha < 0.99f" in runner
+    assert '\\"alpha\\":' in runner
 
 
 def test_meta_ship_tiles() -> None:
