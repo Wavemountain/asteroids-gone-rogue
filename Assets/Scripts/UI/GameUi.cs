@@ -7274,6 +7274,8 @@ namespace AsteroidsGoneRogue
                 _bossLabel.text = Loc.T("ui.boss", "WORLD GUARDIAN");
             }
 
+            PlaceBossCount();
+            FitBossName();
             _bossRoot.SetActive(false);
         }
 
@@ -7295,6 +7297,7 @@ namespace AsteroidsGoneRogue
             if (_bossLabel != null)
             {
                 _bossLabel.text = Loc.T("ui.boss", "WORLD GUARDIAN");
+                FitBossName();
             }
 
             int bossHp = _waves.BossHp;
@@ -7584,6 +7587,7 @@ namespace AsteroidsGoneRogue
             PlacePlayPlate(_hudPlate, PlayHudLayout.CaptionMinY, PlayHudLayout.ScoreMaxY, corner);
             PlaceAnchored(_utilityHud, PlayHudLayout.UtilityMinX, PlayHudLayout.UtilityMinY, PlayHudLayout.UtilityMaxX, PlayHudLayout.UtilityMaxY);
             PlaceAnchored(_bossRoot, barMin, PlayHudLayout.BossMinY, barMax, PlayHudLayout.BossMaxY);
+            FitBossName();
             bool failed = _session != null && _session.Phase == GamePhase.Failed;
             if (!failed)
             {

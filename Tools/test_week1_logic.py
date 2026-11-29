@@ -10158,6 +10158,7 @@ def main() -> int:
     test_ship_models_axes_and_hitbox()
     test_longrun_harness()
     test_longrun_boss_log()
+    test_boss_name_band_and_hud_glyphs()
     print("Week 1 logic tests passed (Hangar → Play → Clear/Fail + shop persist)")
     return 0
 
@@ -20496,6 +20497,213 @@ namespace AsteroidsGoneRogue
     )
     assert result.returncode == 0, result.stdout
     assert "meta-unlocks-ok" in result.stdout
+
+
+def _ttf_tables(path):
+    import struct
+
+    data = path.read_bytes()
+    count = struct.unpack_from(">H", data, 4)[0]
+    tables = {}
+    for index in range(count):
+        tag, _checksum, offset, length = struct.unpack_from(">4sIII", data, 12 + index * 16)
+        tables[tag] = (offset, length)
+    return data, tables
+
+
+def _ttf_glyph_id(data, tables, code: int) -> int:
+    import struct
+
+    cmap = tables[b"cmap"][0]
+    _version, subtables = struct.unpack_from(">HH", data, cmap)
+    sub_offset = None
+    for index in range(subtables):
+        platform, encoding, offset = struct.unpack_from(">HHI", data, cmap + 4 + index * 8)
+        if platform == 3 and encoding == 1:
+            sub_offset = cmap + offset
+            break
+    if sub_offset is None:
+        return 0
+    _fmt, _length, _language, seg_x2 = struct.unpack_from(">HHHH", data, sub_offset)
+    seg_count = seg_x2 // 2
+    cursor = sub_offset + 14
+    ends = list(struct.unpack_from(">" + "H" * seg_count, data, cursor))
+    cursor += seg_count * 2 + 2
+    starts = list(struct.unpack_from(">" + "H" * seg_count, data, cursor))
+    cursor += seg_count * 2
+    deltas = list(struct.unpack_from(">" + "h" * seg_count, data, cursor))
+    cursor += seg_count * 2
+    range_offsets = list(struct.unpack_from(">" + "H" * seg_count, data, cursor))
+    range_base = cursor
+    for index, end in enumerate(ends):
+        if code > end:
+            continue
+        if code < starts[index]:
+            return 0
+        if range_offsets[index] == 0:
+            return (deltas[index] + code) & 0xFFFF
+        pos = range_base + index * 2 + range_offsets[index] + (code - starts[index]) * 2
+        glyph = struct.unpack_from(">H", data, pos)[0]
+        if glyph == 0:
+            return 0
+        return (glyph + deltas[index]) & 0xFFFF
+    return 0
+
+
+def _ttf_glyph_bytes(data, tables, glyph: int) -> bytes:
+    import struct
+
+    head = tables[b"head"][0]
+    loca = tables[b"loca"][0]
+    glyf = tables[b"glyf"][0]
+    if struct.unpack_from(">H", data, head + 50)[0] == 0:
+        start = struct.unpack_from(">H", data, loca + glyph * 2)[0] * 2
+        end = struct.unpack_from(">H", data, loca + (glyph + 1) * 2)[0] * 2
+    else:
+        start = struct.unpack_from(">I", data, loca + glyph * 4)[0]
+        end = struct.unpack_from(">I", data, loca + (glyph + 1) * 4)[0]
+    return data[glyf + start:glyf + end]
+
+
+def _ttf_oncurve_points(blob: bytes):
+    """On-curve outline points. Composite glyphs return the raw bytes instead."""
+    import struct
+
+    if len(blob) < 10:
+        return blob
+    contours = struct.unpack_from(">h", blob, 0)[0]
+    if contours <= 0:
+        return blob
+    ends = list(struct.unpack_from(">" + "H" * contours, blob, 10))
+    inst = struct.unpack_from(">H", blob, 10 + contours * 2)[0]
+    cursor = 12 + contours * 2 + inst
+    count = ends[-1] + 1
+    flags = []
+    while len(flags) < count:
+        flag = blob[cursor]
+        cursor += 1
+        flags.append(flag)
+        if flag & 8:
+            repeat = blob[cursor]
+            cursor += 1
+            flags.extend([flag] * repeat)
+    xs = []
+    x = 0
+    for flag in flags:
+        if flag & 2:
+            delta = blob[cursor]
+            cursor += 1
+            if not flag & 16:
+                delta = -delta
+        elif flag & 16:
+            delta = 0
+        else:
+            delta = struct.unpack_from(">h", blob, cursor)[0]
+            cursor += 2
+        x += delta
+        xs.append(x)
+    ys = []
+    y = 0
+    for flag in flags:
+        if flag & 4:
+            delta = blob[cursor]
+            cursor += 1
+            if not flag & 32:
+                delta = -delta
+        elif flag & 32:
+            delta = 0
+        else:
+            delta = struct.unpack_from(">h", blob, cursor)[0]
+            cursor += 2
+        y += delta
+        ys.append(y)
+    return tuple((xs[i], ys[i]) for i in range(count) if flags[i] & 1)
+
+
+def _ink_mask(points, size: int = 22, em: int = 1024) -> int:
+    """Nonzero-winding mask. The old K differed from H by a one-pixel notch."""
+    mask = 0
+    count = len(points)
+    bit = 0
+    for row in range(size):
+        sample_y = em - (row + 0.5) / size * em
+        for col in range(size):
+            sample_x = (col + 0.5) / size * em
+            wind = 0
+            for index in range(count):
+                x1, y1 = points[index]
+                x2, y2 = points[(index + 1) % count]
+                if (y1 <= sample_y < y2) or (y2 <= sample_y < y1):
+                    hit = x1 + (x2 - x1) * (sample_y - y1) / (y2 - y1)
+                    if hit > sample_x:
+                        wind += 1 if y2 > y1 else -1
+            if wind:
+                mask |= 1 << bit
+            bit += 1
+    return mask
+
+
+def _rects_overlap(a, b) -> bool:
+    return a[0] < b[2] and a[2] > b[0] and a[1] < b[3] and a[3] > b[1]
+
+
+def test_boss_name_band_and_hud_glyphs() -> None:
+    """Boss name stays one line above the bar, and K is not the H glyph."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    layout = (root / "Assets/Scripts/Core/PlayHudLayout.cs").read_text(encoding="utf-8")
+    boss = (root / "Assets/Scripts/UI/GameUi.Boss.cs").read_text(encoding="utf-8")
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    assert "BossNameClearsTrack()" in layout
+    assert "if (!BossNameClearsTrack())" in layout
+
+    def const(name: str) -> float:
+        match = re.search(rf"public const float {name} = ([0-9.]+)f;", layout)
+        assert match, name
+        return float(match.group(1))
+
+    name_min = const("BossNameMinY")
+    name_max_x = const("BossNameMaxX")
+    count_min = const("BossCountMinX")
+    track_top = const("RackBarTop") - 0.04
+    name_rect = (0.0, name_min, name_max_x, 1.0)
+    track_rect = (0.012, 0.06, 0.988, track_top)
+    count_rect = (count_min, name_min, 1.0, 1.0)
+    assert name_min > track_top
+    assert not _rects_overlap(name_rect, track_rect)
+    assert not _rects_overlap(name_rect, count_rect)
+    assert "FitBossName()" in ui
+    fit = boss.split("private void FitBossName()")[1].split("private void PlaceBossCount()")[0]
+    assert "HorizontalWrapMode.Overflow" in fit
+    assert "HorizontalWrapMode.Wrap" not in fit
+    assert "resizeTextForBestFit = true" in fit
+    assert "VerticalWrapMode.Truncate" in fit
+    assert "PlayHudLayout.BossNameMinY" in fit and "PlayHudLayout.BossNameMaxX" in fit
+    assert "_bossFill.transform.parent" in boss
+    ticks = boss.split("private Image CreateBossTick")[1]
+    assert "new Vector2(x, 0f)" in ticks
+    assert ", 1f)" in ticks
+
+    letters = list("ABCDEFGHIJKLMNOPQRSTUVWXYZ") + ["Å", "Ä", "Ö"]
+    for font_name in ("KenneyFuture.ttf", "KenneyFutureNarrow.ttf"):
+        data, tables = _ttf_tables(root / "Assets/Resources/Fonts" / font_name)
+        seen = {}
+        masks = {}
+        for letter in letters:
+            blob = _ttf_glyph_bytes(data, tables, _ttf_glyph_id(data, tables, ord(letter)))
+            assert blob, font_name + " " + letter
+            points = _ttf_oncurve_points(blob)
+            assert isinstance(points, tuple) and len(points) >= 3, font_name + " " + letter
+            previous = seen.get(points)
+            assert previous is None, font_name + " " + letter + " matches " + str(previous)
+            seen[points] = letter
+            masks[letter] = _ink_mask(points)
+        k_vs_h = (masks["K"] ^ masks["H"]).bit_count()
+        x_vs_h = (masks["X"] ^ masks["H"]).bit_count()
+        assert k_vs_h >= 24, font_name + " K/H " + str(k_vs_h)
+        assert x_vs_h >= 24, font_name + " X/H " + str(x_vs_h)
 
 
 def test_ship_catalog_fallback() -> None:

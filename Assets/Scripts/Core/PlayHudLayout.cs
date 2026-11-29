@@ -23,6 +23,12 @@ namespace AsteroidsGoneRogue
         public const float HealthMaxY = 0.168f;
         public const float BossMinY = 0.176f;
         public const float BossMaxY = 0.216f;
+        // Inside the BossHp row. The name band stays above the track
+        // (CreateBarRow track top is RackBarTop - 0.04) by a fixed gap, so
+        // the title cannot cover the bar or the phase ticks on that track.
+        public const float BossNameMinY = 0.54f;
+        public const float BossNameMaxX = 0.62f;
+        public const float BossCountMinX = 0.64f;
         // Fractions of the health rack. Title is HEALTH. The two bar rows
         // are SHIELD then HULL. Label glyphs stay off the neighbouring row.
         public const float RackTitleMinY = 0.80f;
@@ -159,6 +165,11 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
+            if (!BossNameClearsTrack())
+            {
+                return false;
+            }
+
             float[] widths = { 1280f, 1920f, 2560f, 3440f };
             float[] heights = { 800f, 1080f, 1440f };
             for (int widthIndex = 0; widthIndex < widths.Length; widthIndex++)
@@ -237,6 +248,31 @@ namespace AsteroidsGoneRogue
             if (Overlaps(UtilityMinX, UtilityMinY, UtilityMaxX, UtilityMaxY, DoctrineMinX, DoctrineMinY, DoctrineMaxX, DoctrineMaxY))
             {
                 return false;
+            }
+
+            return true;
+        }
+
+        public static bool BossNameClearsTrack()
+        {
+            float trackTop = RackBarTop - 0.04f;
+            if (!(BossNameMinY > trackTop) || !(BossNameMaxX < BossCountMinX))
+            {
+                return false;
+            }
+
+            // Boss row is y 0.06..0.94 of the 0.040-tall panel. The gap must
+            // stay at least 4 px at the heights the rest of the HUD checks.
+            float row = 0.94f - 0.06f;
+            float panel = BossMaxY - BossMinY;
+            float[] heights = { 800f, 1080f, 1440f };
+            for (int heightIndex = 0; heightIndex < heights.Length; heightIndex++)
+            {
+                float gap = (BossNameMinY - trackTop) * row * panel * heights[heightIndex];
+                if (gap < 4f)
+                {
+                    return false;
+                }
             }
 
             return true;
