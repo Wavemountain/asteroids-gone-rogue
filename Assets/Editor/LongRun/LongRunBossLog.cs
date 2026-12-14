@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
@@ -41,6 +42,15 @@ namespace AsteroidsGoneRogue.EditorTools
         const int SlotCount = 16;
         const int StaggerHist = 6;
         const int PhaseHist = 4;
+        const int OrderCap = 4;
+
+        struct BossChecks
+        {
+            public string Stagger;
+            public string Attacks;
+            public string Gate;
+            public string Order;
+        }
 
         sealed class Watch
         {
@@ -51,9 +61,11 @@ namespace AsteroidsGoneRogue.EditorTools
             public bool StaggerBroke;
             public bool StaggerStopped;
             public UnityEngine.EntityId Id;
+            public string BossId = string.Empty;
             public string Name = string.Empty;
             public string Phase3 = string.Empty;
             public string End = string.Empty;
+            public string[] Order = new string[OrderCap];
             public int World;
             public int Wave;
             public int MaxHp = 1;
@@ -83,6 +95,7 @@ namespace AsteroidsGoneRogue.EditorTools
         }
 
         static readonly Watch[] Slots = new Watch[SlotCount];
+        static readonly List<Watch> Encounters = new List<Watch>();
         static readonly bool[] Seen = new bool[SlotCount];
         static bool _ready;
         static bool _fields;
@@ -105,8 +118,10 @@ namespace AsteroidsGoneRogue.EditorTools
         public static void Reset()
         {
             Ensure();
+            Encounters.Clear();
             for (int index = 0; index < Slots.Length; index++)
             {
+                Slots[index] = new Watch();
                 Clear(Slots[index]);
             }
 
@@ -145,9 +160,33 @@ namespace AsteroidsGoneRogue.EditorTools
                     }
 
                     UnityEngine.EntityId id = enemy.GetEntityId();
+                    int hpNow = enemy.CurrentHp;
+                    bool alive = hpNow > 0 && !ReadBool(_deadField, enemy, false);
                     int slot = FindSlot(id);
                     if (slot < 0)
                     {
+                        int prior = FindDead(id);
+                        if (!alive && (prior >= 0 || ArchivedDead(id)))
+                        {
+                            if (prior >= 0)
+                            {
+                                Seen[prior] = true;
+                            }
+
+                            continue;
+                        }
+
+                        slot = Alloc(id);
+                        if (slot < 0)
+                        {
+                            continue;
+                        }
+
+                        count = EmitSpawn(Slots[slot], enemy, world, wave, elapsed, sink, count, capacity);
+                    }
+                    else if (alive && Slots[slot].Wave != 0 && Slots[slot].Wave != wave)
+                    {
+                        count = NoteDeath(Slots[slot], elapsed, "gone", Time.time, sink, count, capacity);
                         slot = Alloc(id);
                         if (slot < 0)
                         {
@@ -165,7 +204,7 @@ namespace AsteroidsGoneRogue.EditorTools
             for (int index = 0; index < Slots.Length; index++)
             {
                 Watch watch = Slots[index];
-                if (!watch.Used || watch.Dead || Seen[index])
+                if (watch == null || !watch.Used || watch.Dead || Seen[index])
                 {
                     continue;
                 }
@@ -188,24 +227,107 @@ namespace AsteroidsGoneRogue.EditorTools
             Ensure();
             StringBuilder builder = new StringBuilder();
             builder.Append("\n## Bosses\n");
-            int noted = 0;
-            for (int index = 0; index < Slots.Length; index++)
+            if (Encounters.Count == 0)
             {
-                if (!Slots[index].Used)
+                builder.Append("\nNo boss was observed.\n");
+                return builder.ToString();
+            }
+
+            builder.Append("\n| # | wave | boss | id | phases | phase 1 order | phase 2 order | phase 3 order | outcome | stagger | attacks | gate | order |\n");
+            builder.Append("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
+            int row = 0;
+            for (int index = 0; index < Encounters.Count; index++)
+            {
+                Watch watch = Encounters[index];
+                if (watch == null || !watch.Used)
                 {
                     continue;
                 }
 
-                noted += 1;
-                AppendBoss(builder, Slots[index]);
+                row += 1;
+                AppendBossRow(builder, row, watch);
             }
 
-            if (noted == 0)
+            for (int index = 0; index < Encounters.Count; index++)
             {
-                builder.Append("\nNo boss was observed.\n");
+                Watch watch = Encounters[index];
+                if (watch == null || !watch.Used)
+                {
+                    continue;
+                }
+
+                AppendBoss(builder, watch);
             }
 
             return builder.ToString();
+        }
+
+        /// <summary>
+        /// FAIL only when an observed boss check failed.
+        /// INCOMPLETE must not turn the overall result into FAIL.
+        /// </summary>
+        public static string ApplyVerdict(string verdict)
+        {
+            if (verdict == null || verdict.Length == 0)
+            {
+                verdict = "INCOMPLETE";
+            }
+
+            if (BossResult() != "FAIL")
+            {
+                return verdict;
+            }
+
+            if (verdict == "DIAGNOSTIC")
+            {
+                return verdict;
+            }
+
+            return "FAIL";
+        }
+
+        public static string BossResult()
+        {
+            Ensure();
+            bool any = false;
+            bool failed = false;
+            bool incomplete = false;
+            for (int index = 0; index < Encounters.Count; index++)
+            {
+                Watch watch = Encounters[index];
+                if (watch == null || !watch.Used)
+                {
+                    continue;
+                }
+
+                any = true;
+                BossChecks marks = Evaluate(watch);
+                if (marks.Stagger == "FAIL" || marks.Attacks == "FAIL" || marks.Gate == "FAIL" || marks.Order == "FAIL")
+                {
+                    failed = true;
+                }
+                else if (marks.Stagger == "INCOMPLETE" || marks.Attacks == "INCOMPLETE" || marks.Gate == "INCOMPLETE" || marks.Order == "INCOMPLETE")
+                {
+                    incomplete = true;
+                }
+            }
+
+            if (!any || incomplete)
+            {
+                if (failed)
+                {
+                    return "FAIL";
+                }
+
+                return "INCOMPLETE";
+            }
+
+            if (failed)
+            {
+                return "FAIL";
+            }
+
+            return "PASS";
         }
 
         public static bool OrderMatches(string observed, string expected)
@@ -290,7 +412,7 @@ namespace AsteroidsGoneRogue.EditorTools
         {
             for (int index = 0; index < Slots.Length; index++)
             {
-                if (Slots[index].Used && Slots[index].Id.Equals(id))
+                if (Slots[index] != null && Slots[index].Used && !Slots[index].Dead && Slots[index].Id.Equals(id))
                 {
                     return index;
                 }
@@ -299,22 +421,69 @@ namespace AsteroidsGoneRogue.EditorTools
             return -1;
         }
 
-        static int Alloc(UnityEngine.EntityId id)
+        static int FindDead(UnityEngine.EntityId id)
         {
             for (int index = 0; index < Slots.Length; index++)
             {
-                if (Slots[index].Used)
+                if (Slots[index] != null && Slots[index].Used && Slots[index].Dead && Slots[index].Id.Equals(id))
                 {
-                    continue;
+                    return index;
                 }
-
-                Clear(Slots[index]);
-                Slots[index].Used = true;
-                Slots[index].Id = id;
-                return index;
             }
 
             return -1;
+        }
+
+        static bool ArchivedDead(UnityEngine.EntityId id)
+        {
+            for (int index = 0; index < Encounters.Count; index++)
+            {
+                Watch watch = Encounters[index];
+                if (watch != null && watch.Used && watch.Dead && watch.Id.Equals(id))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        static int Alloc(UnityEngine.EntityId id)
+        {
+            int slot = FreeSlot();
+            if (slot < 0)
+            {
+                return -1;
+            }
+
+            Watch created = new Watch();
+            Clear(created);
+            created.Used = true;
+            created.Id = id;
+            created.BossId = id.ToString();
+            Slots[slot] = created;
+            Encounters.Add(created);
+            return slot;
+        }
+
+        static int FreeSlot()
+        {
+            int dead = -1;
+            for (int index = 0; index < Slots.Length; index++)
+            {
+                Watch watch = Slots[index];
+                if (watch == null || !watch.Used)
+                {
+                    return index;
+                }
+
+                if (dead < 0 && watch.Dead)
+                {
+                    dead = index;
+                }
+            }
+
+            return dead;
         }
 
         static void Clear(Watch watch)
@@ -325,9 +494,19 @@ namespace AsteroidsGoneRogue.EditorTools
             watch.StaggerMidShot = false;
             watch.StaggerBroke = false;
             watch.StaggerStopped = false;
+            watch.BossId = string.Empty;
             watch.Name = string.Empty;
             watch.Phase3 = string.Empty;
             watch.End = string.Empty;
+            if (watch.Order == null)
+            {
+                watch.Order = new string[OrderCap];
+            }
+
+            for (int order = 0; order < watch.Order.Length; order++)
+            {
+                watch.Order[order] = string.Empty;
+            }
             watch.World = 0;
             watch.Wave = 0;
             watch.MaxHp = 1;
@@ -685,15 +864,7 @@ namespace AsteroidsGoneRogue.EditorTools
             }
 
             string attack = AttackName(live);
-            if (display >= 3 && watch.Phase3.Length < 120)
-            {
-                if (watch.Phase3.Length > 0)
-                {
-                    watch.Phase3 = watch.Phase3 + " ";
-                }
-
-                watch.Phase3 = watch.Phase3 + attack;
-            }
+            RememberAttack(watch, display, attack);
 
             string extra = ",\"attack\":\"" + attack + "\",\"attackId\":" + live.ToString(CultureInfo.InvariantCulture)
                 + ",\"phase\":" + display.ToString(CultureInfo.InvariantCulture)
@@ -854,10 +1025,44 @@ namespace AsteroidsGoneRogue.EditorTools
             return builder.ToString();
         }
 
+        static void AppendBossRow(StringBuilder builder, int number, Watch watch)
+        {
+            BossChecks marks = Evaluate(watch);
+            builder.Append("| ");
+            builder.Append(number.ToString(CultureInfo.InvariantCulture));
+            builder.Append(" | ");
+            builder.Append(watch.Wave.ToString(CultureInfo.InvariantCulture));
+            builder.Append(" | ");
+            builder.Append(Cell(watch.Name));
+            builder.Append(" | ");
+            builder.Append(Cell(watch.BossId));
+            builder.Append(" | ");
+            builder.Append(PhasesReached(watch).ToString(CultureInfo.InvariantCulture));
+            builder.Append(" | ");
+            builder.Append(Cell(OrderText(watch, 1)));
+            builder.Append(" | ");
+            builder.Append(Cell(OrderText(watch, 2)));
+            builder.Append(" | ");
+            builder.Append(Cell(OrderText(watch, 3)));
+            builder.Append(" | ");
+            builder.Append(Cell(Outcome(watch)));
+            builder.Append(" | ");
+            builder.Append(marks.Stagger);
+            builder.Append(" | ");
+            builder.Append(marks.Attacks);
+            builder.Append(" | ");
+            builder.Append(marks.Gate);
+            builder.Append(" | ");
+            builder.Append(marks.Order);
+            builder.Append(" |\n");
+        }
+
         static void AppendBoss(StringBuilder builder, Watch watch)
         {
             builder.Append("\n### ");
             builder.Append(watch.Name);
+            builder.Append(" id ");
+            builder.Append(watch.BossId.Length == 0 ? "none" : watch.BossId);
             builder.Append(" world ");
             builder.Append(watch.World.ToString(CultureInfo.InvariantCulture));
             builder.Append(" wave ");
@@ -921,9 +1126,17 @@ namespace AsteroidsGoneRogue.EditorTools
                 builder.Append(watch.StaggerStopped ? "yes" : "no");
             }
 
+            builder.Append("\n- Phases reached: ");
+            builder.Append(PhasesReached(watch).ToString(CultureInfo.InvariantCulture));
+            builder.Append("\n- Outcome: ");
+            builder.Append(Outcome(watch));
             builder.Append("\n- HP gate rule: phase 2 clamps to 20% HP, phase 3 clamps to 1 HP");
             builder.Append("\n- Attacks started during stagger: ");
             builder.Append(watch.AttacksInStagger.ToString(CultureInfo.InvariantCulture));
+            builder.Append("\n- Phase 1 attack order: ");
+            builder.Append(OrderText(watch, 1));
+            builder.Append("\n- Phase 2 attack order: ");
+            builder.Append(OrderText(watch, 2));
             builder.Append("\n- Phase 3 attack order: ");
             builder.Append(watch.Phase3.Length == 0 ? "none" : watch.Phase3);
             builder.Append("\n- Spec phase 3 order: ");
@@ -949,15 +1162,75 @@ namespace AsteroidsGoneRogue.EditorTools
                 builder.Append(watch.End);
             }
 
-            bool durationOk = watch.Staggers > 0;
-            int checkedStaggers = watch.Staggers;
-            if (checkedStaggers > StaggerHist)
+            BossChecks marks = Evaluate(watch);
+            if (marks.Stagger == "INCOMPLETE")
             {
-                durationOk = false;
-                checkedStaggers = StaggerHist;
+                builder.Append("\n- INCOMPLETE stagger ≈ 1.0 s");
+            }
+            else if (marks.Stagger == "FAIL")
+            {
+                builder.Append("\n- FAIL stagger ≈ 1.0 s");
+            }
+            else
+            {
+                builder.Append("\n- PASS stagger ≈ 1.0 s");
             }
 
-            for (int index = 0; index < checkedStaggers; index++)
+            if (marks.Attacks == "INCOMPLETE")
+            {
+                builder.Append("\n- INCOMPLETE 0 attacks in stagger");
+            }
+            else if (marks.Attacks == "FAIL")
+            {
+                builder.Append("\n- FAIL 0 attacks in stagger");
+            }
+            else
+            {
+                builder.Append("\n- PASS 0 attacks in stagger");
+            }
+
+            if (marks.Gate == "INCOMPLETE")
+            {
+                builder.Append("\n- INCOMPLETE HP gate held");
+            }
+            else if (marks.Gate == "FAIL")
+            {
+                builder.Append("\n- FAIL HP gate held");
+            }
+            else
+            {
+                builder.Append("\n- PASS HP gate held");
+            }
+
+            if (marks.Order == "INCOMPLETE")
+            {
+                builder.Append("\n- INCOMPLETE phase order correct");
+            }
+            else if (marks.Order == "FAIL")
+            {
+                builder.Append("\n- FAIL phase order correct");
+            }
+            else
+            {
+                builder.Append("\n- PASS phase order correct");
+            }
+
+            builder.Append("\n");
+        }
+
+        static BossChecks Evaluate(Watch watch)
+        {
+            BossChecks marks = new BossChecks();
+            int closed = watch.Staggers;
+            bool overflow = closed > StaggerHist;
+            if (overflow)
+            {
+                closed = StaggerHist;
+            }
+
+            bool staggerSeen = watch.Staggers > 0;
+            bool durationOk = staggerSeen && !overflow;
+            for (int index = 0; index < closed; index++)
             {
                 if (watch.Dur[index] < StaggerLow || watch.Dur[index] > StaggerHigh)
                 {
@@ -965,10 +1238,12 @@ namespace AsteroidsGoneRogue.EditorTools
                 }
             }
 
-            bool attacksOk = watch.AttacksInStagger == 0;
-            bool sawGate = (watch.Staggers > 0 || watch.Stagger) && watch.Staggers <= StaggerHist;
-            bool gateOk = sawGate;
-            for (int index = 0; index < checkedStaggers; index++)
+            marks.Stagger = Mark(staggerSeen, durationOk);
+            bool attackSeen = watch.Staggers > 0 || watch.Stagger;
+            marks.Attacks = Mark(attackSeen, watch.AttacksInStagger == 0);
+            bool gateSeen = attackSeen;
+            bool gateOk = gateSeen && !overflow;
+            for (int index = 0; index < closed; index++)
             {
                 if (watch.Broke[index] || watch.Min[index] < watch.Floor[index])
                 {
@@ -981,13 +1256,181 @@ namespace AsteroidsGoneRogue.EditorTools
                 gateOk = false;
             }
 
+            marks.Gate = Mark(gateSeen, gateOk);
+            marks.Order = PhaseOrderMark(watch);
+            return marks;
+        }
+
+        static string Mark(bool observed, bool ok)
+        {
+            if (!observed)
+            {
+                return "INCOMPLETE";
+            }
+
+            if (!ok)
+            {
+                return "FAIL";
+            }
+
+            return "PASS";
+        }
+
+        static string PhaseOrderMark(Watch watch)
+        {
+            if (!Phase3OrderObserved(watch))
+            {
+                return "INCOMPLETE";
+            }
+
+            if (!OrderMatches(watch.Phase3, ExpectedOrder(watch.Grade)))
+            {
+                return "FAIL";
+            }
+
+            return "PASS";
+        }
+
+        static bool Phase3OrderObserved(Watch watch)
+        {
+            if (watch == null || watch.Phase < (int)BossPhase.Three)
+            {
+                return false;
+            }
+
             string expected = ExpectedOrder(watch.Grade);
-            bool orderOk = OrderMatches(watch.Phase3, expected);
-            builder.Append(durationOk ? "\n- PASS stagger ≈ 1.0 s" : "\n- FAIL stagger ≈ 1.0 s");
-            builder.Append(attacksOk ? "\n- PASS 0 attacks in stagger" : "\n- FAIL 0 attacks in stagger");
-            builder.Append(gateOk ? "\n- PASS HP gate held" : "\n- FAIL HP gate held");
-            builder.Append(orderOk ? "\n- PASS phase order correct" : "\n- FAIL phase order correct");
-            builder.Append("\n");
+            int need = TokenCount(expected);
+            if (need < 1)
+            {
+                return false;
+            }
+
+            return TokenCount(watch.Phase3) >= need;
+        }
+
+        static int TokenCount(string text)
+        {
+            if (text == null || text.Length == 0)
+            {
+                return 0;
+            }
+
+            int count = 1;
+            for (int index = 0; index < text.Length; index++)
+            {
+                if (text[index] == ' ')
+                {
+                    count += 1;
+                }
+            }
+
+            return count;
+        }
+
+        static void RememberAttack(Watch watch, int display, string attack)
+        {
+            if (watch.Order == null)
+            {
+                watch.Order = new string[OrderCap];
+            }
+
+            int slot = display;
+            if (slot < 1)
+            {
+                slot = 1;
+            }
+
+            if (slot > 3)
+            {
+                slot = 3;
+            }
+
+            if (slot >= watch.Order.Length)
+            {
+                return;
+            }
+
+            if (watch.Order[slot] == null)
+            {
+                watch.Order[slot] = string.Empty;
+            }
+
+            if (watch.Order[slot].Length >= 120)
+            {
+                return;
+            }
+
+            if (watch.Order[slot].Length > 0)
+            {
+                watch.Order[slot] = watch.Order[slot] + " ";
+            }
+
+            watch.Order[slot] = watch.Order[slot] + attack;
+            if (slot >= 3)
+            {
+                watch.Phase3 = watch.Order[slot];
+            }
+        }
+
+        static int PhasesReached(Watch watch)
+        {
+            int reached = 0;
+            if (watch.Phase >= 0)
+            {
+                reached = watch.Phase + 1;
+            }
+
+            int count = watch.Phases;
+            if (count > PhaseHist)
+            {
+                count = PhaseHist;
+            }
+
+            for (int index = 0; index < count; index++)
+            {
+                if (watch.PhaseNum[index] > reached)
+                {
+                    reached = watch.PhaseNum[index];
+                }
+            }
+
+            return reached;
+        }
+
+        static string OrderText(Watch watch, int display)
+        {
+            if (watch == null || watch.Order == null || display < 0 || display >= watch.Order.Length)
+            {
+                return "none";
+            }
+
+            string text = watch.Order[display];
+            if (text == null || text.Length == 0)
+            {
+                return "none";
+            }
+
+            return text;
+        }
+
+        static string Outcome(Watch watch)
+        {
+            if (watch.End != null && watch.End.Length > 0)
+            {
+                return watch.End;
+            }
+
+            return "run ended";
+        }
+
+        static string Cell(string value)
+        {
+            if (value == null || value.Length == 0)
+            {
+                return "none";
+            }
+
+            return value.Replace("|", "/").Replace("\r", " ").Replace("\n", " ");
         }
 
         static int Push(Note[] sink, int count, int capacity, string kind, string name, string extra, string frame)

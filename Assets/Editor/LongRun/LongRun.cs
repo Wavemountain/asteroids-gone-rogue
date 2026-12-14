@@ -2708,7 +2708,7 @@ namespace AsteroidsGoneRogue.EditorTools
         {
             bool resumeConfigured = state.ResumeWorld > 0 || state.ResumeMinutes > 0;
             bool resumeNotRun = resumeConfigured && state.ResumeReached == 0;
-            return LongRunVerdict.ClassifyCampaign(
+            return LongRunBossLog.ApplyVerdict(LongRunVerdict.ClassifyCampaign(
                 state.SaveFailed != 0,
                 state.ResumeFailed != 0,
                 state.HarnessFault != 0,
@@ -2718,7 +2718,7 @@ namespace AsteroidsGoneRogue.EditorTools
                 Elapsed(state) + 0.05 >= state.Minutes * 60.0,
                 LongRunVerdict.Progressed(state.MaxWave),
                 state.DiedEarly != 0,
-                resumeNotRun);
+                resumeNotRun));
         }
 
         static string Summary(LongRunState state, string verdict, bool savesOk, string saveDetail, bool prefsOk, string prefsDetail)
@@ -2941,6 +2941,18 @@ namespace AsteroidsGoneRogue.EditorTools
             Goal(json, text, ref first, "new-run", newRunResult, newRunReason);
             Goal(json, text, ref first, "purchases", state.ContinueChecks > 0 ? "PASS" : "INCOMPLETE", state.ContinueChecks > 0 ? "price and credits logged; continue reachable at 0 credits" : "no hangar continue");
             Goal(json, text, ref first, "prefs", savesOk && prefsOk ? "PASS" : "FAIL", savesOk && prefsOk ? "MATCH" : "save or prefs mismatch");
+            string bossResult = LongRunBossLog.BossResult();
+            string bossReason = "unobserved boss check is INCOMPLETE and does not fail the run";
+            if (bossResult == "FAIL")
+            {
+                bossReason = "an observed boss check failed";
+            }
+            else if (bossResult == "PASS")
+            {
+                bossReason = "every observed boss check passed";
+            }
+
+            Goal(json, text, ref first, "bosses", bossResult, bossReason);
             json.Append("\n  ]\n}\n");
             text.Append("logCapBytes ");
             text.Append(LongRunVerdict.LogCapBytes.ToString(CultureInfo.InvariantCulture));

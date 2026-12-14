@@ -20846,6 +20846,29 @@ def test_longrun_boss_log() -> None:
     assert "SettingsGroupAlpha" in runner and "Time.unscaledTime" in runner
     assert "UiMotion.Base + SettingsFadeMargin" in runner and "alpha < 0.99f" in runner
     assert '\\"alpha\\":' in runner
+    summary = boss.split("public static string SummaryText()")[1].split("public static string ApplyVerdict")[0]
+    assert "Encounters.Count" in summary
+    assert summary.count("for (int index = 0; index < Encounters.Count; index++)") == 2
+    assert "AppendBossRow" in summary and "AppendBoss(builder, watch)" in summary
+    assert "phase 1 order" in summary and "phase 3 order" in summary and "outcome" in summary
+    assert "Encounters.Add(created)" in boss
+    assert "Encounters.Clear()" in boss
+    mark = boss.split("static string PhaseOrderMark(")[1].split("static bool Phase3OrderObserved")[0]
+    assert "Phase3OrderObserved(watch)" in mark
+    assert 'return "INCOMPLETE"' in mark
+    assert mark.index("Phase3OrderObserved") < mark.index('return "FAIL"')
+    assert mark.index('return "FAIL"') < mark.index('return "PASS"')
+    observed = boss.split("static bool Phase3OrderObserved(")[1].split("static int TokenCount")[0]
+    assert "watch.Phase < (int)BossPhase.Three" in observed
+    assert "TokenCount(watch.Phase3) >= need" in observed
+    apply = boss.split("public static string ApplyVerdict(")[1].split("public static string BossResult")[0]
+    assert 'if (BossResult() != "FAIL")' in apply
+    assert apply.index('!= "FAIL"') < apply.index('return "FAIL"')
+    assert "INCOMPLETE must not turn the overall result into FAIL" in boss
+    assert 'marks.Order == "INCOMPLETE"' in boss
+    assert "INCOMPLETE phase order correct" in boss
+    assert "LongRunBossLog.ApplyVerdict(" in runner
+    assert 'Goal(json, text, ref first, "bosses"' in runner
 
 
 def test_meta_ship_tiles() -> None:
