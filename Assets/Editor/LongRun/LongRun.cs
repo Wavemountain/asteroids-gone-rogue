@@ -275,6 +275,9 @@ namespace AsteroidsGoneRogue.EditorTools
         static bool _hangarRecovery;
         static int _startExits;
         static int _startHold;
+        static string _menuSig = string.Empty;
+        static int _menuSigCount;
+        static int _menuTries;
         static string _focusPath = string.Empty;
         static string _lastFocus = string.Empty;
         static string _lastHangarNote = string.Empty;
@@ -831,6 +834,35 @@ namespace AsteroidsGoneRogue.EditorTools
                 + ",\"maneuver\":\"" + Json(maneuver) + "\",\"projectile\":\"" + Json(_lastProjectile)
                 + "\",\"speed\":" + _lastNearestSpeed.ToString("0.00", CultureInfo.InvariantCulture)
                 + ",\"shipSpeed\":" + _lastShipSpeed.ToString("0.00", CultureInfo.InvariantCulture));
+            NotePilotDecision(state, session, "life-loss " + source);
+        }
+
+        static void NotePilotDecision(LongRunState state, GameSession session, string why)
+        {
+            if (state == null || session == null)
+            {
+                return;
+            }
+
+            string reason = string.IsNullOrEmpty(_held.Reason) ? why : why + " | " + _held.Reason;
+            string threats = string.IsNullOrEmpty(_held.Near) ? "none" : _held.Near;
+            string input = _held.MoveX.ToString("0.00", CultureInfo.InvariantCulture)
+                + "," + _held.MoveY.ToString("0.00", CultureInfo.InvariantCulture)
+                + " aim " + _held.AimX.ToString("0.00", CultureInfo.InvariantCulture)
+                + "," + _held.AimY.ToString("0.00", CultureInfo.InvariantCulture)
+                + " fire=" + (_held.Fire ? "1" : "0")
+                + " utility=" + (_held.Utility ? "1" : "0");
+            LogEvent(
+                state,
+                "pilot_decision",
+                why,
+                WorldOf(session),
+                WaveOf(session),
+                CreditsOf(session),
+                LivesOf(session),
+                ",\"reason\":\"" + Json(reason)
+                + "\",\"input\":\"" + Json(input)
+                + "\",\"threats\":\"" + Json(threats) + "\"");
         }
 
         static void Observe(LongRunState state, GameSession session)
@@ -1024,6 +1056,9 @@ namespace AsteroidsGoneRogue.EditorTools
                 _startExits = 0;
                 _focusPath = string.Empty;
                 _lastFocus = string.Empty;
+                _menuSig = string.Empty;
+                _menuSigCount = 0;
+                _menuTries = 0;
             }
 
             if (Time.realtimeSinceStartup - _menuPulseAt < 0.35f)
@@ -1039,34 +1074,6 @@ namespace AsteroidsGoneRogue.EditorTools
                 state.BoughtWave = session.WaveIndex;
             }
 
-            string focusName = FocusName();
-            string control = HangarControl(focusName);
-            string panels = OpenPanels(game);
-            if (state.BoughtWave != session.WaveIndex && session.Credits > 0 && _shopSteps < 8)
-            {
-                _shopSteps += 1;
-                if (focusName.StartsWith("Buy_", System.StringComparison.Ordinal) && !_awaitingBuy)
-                {
-                    _buyBefore = session.Credits;
-                    _awaitingBuy = true;
-                    bool bought = PulseMenu(0, 0, true, false, false, true);
-                    NoteHangar(state, session, "confirm-buy", focusName, control, panels, bought);
-                    return;
-                }
-
-                _awaitingBuy = false;
-                int navX = (_shopSteps % 2) == 0 ? 1 : 0;
-                int navY = navX == 0 ? -1 : 0;
-                PulseMenu(navX, navY, false, false, false, false);
-                NoteHangar(state, session, navX == 0 ? "nav-down" : "nav-right", focusName, control, panels, false);
-                return;
-            }
-
-            if (state.BoughtWave != session.WaveIndex)
-            {
-                state.BoughtWave = session.WaveIndex;
-            }
-
             if (ReadyToResume(state, session))
             {
                 File.WriteAllText(Path.Combine(state.OutDir, "checkpoint.txt"), Snapshot(game, session));
@@ -1077,29 +1084,172 @@ namespace AsteroidsGoneRogue.EditorTools
                 return;
             }
 
-            if (focusName != "Primary")
+            DriveHangar(state, game, session);
+        }
+
+        /// <summary>
+        /// Hangar stick: the same Confirm, Cancel, Start, and d-pad a player has.
+        /// The same focus and panel are not confirmed forever. After a few identical
+        /// confirms the pilot backs off, logs why, and tries the next control.
+        /// Cancel snaps the hangar selection back to Next Wave.
+        /// </summary>
+        static void DriveHangar(LongRunState state, GameManager game, GameSession session)
+        {
+            string focusName = FocusName();
+            string control = HangarControl(focusName);
+            string panels = OpenPanels(game);
+            string sig = focusName + "|" + control + "|" + panels + "|" + PhaseName(session.Phase);
+            if (sig == _menuSig)
             {
-                _startExits += 1;
-                int towardPrimary = SideCycle(focusName) ? -1 : 1;
-                PulseMenu(0, towardPrimary, false, false, true, false);
-                _startHold = 8;
-                NoteHangar(state, session, "start-exit", focusName, control, panels, false);
-                if (_startExits >= 6)
+                _menuSigCount += 1;
+            }
+            else
+            {
+                _menuSig = sig;
+                _menuSigCount = 0;
+            }
+
+            _menuTries += 1;
+            if (_menuTries > 36 || _menuSigCount >= 16)
+            {
+                NoteHangar(state, session, "fail", focusName, control, panels, false);
+                NotePilotDecision(state, session, "stall hangar input repeated without a phase change focus=" + focusName + " panels=" + panels);
+                state.HarnessFault = 1;
+                state.Fault = "hangar input repeated without a phase change";
+                state.Phase = "stop";
+                state.ExitAsked = 0;
+                Save(state);
+                Debug.LogError("LongRun FAIL: hangar input repeated without a phase change");
+                return;
+            }
+
+            if (panels.IndexOf("settings", System.StringComparison.Ordinal) >= 0)
+            {
+                TapMenu(0, 0, false, true, false);
+                NoteHangar(state, session, "backoff-settings", focusName, control, panels, false);
+                NotePilotDecision(state, session, "stall close-settings focus=" + focusName);
+                return;
+            }
+
+            if (panels.IndexOf("confirm", System.StringComparison.Ordinal) >= 0 || focusName == "ConfirmYes" || focusName == "ConfirmNo")
+            {
+                TapMenu(0, 0, false, true, false);
+                NoteHangar(state, session, "backoff-confirm", focusName, control, panels, false);
+                NotePilotDecision(state, session, "stall dismiss-confirm focus=" + focusName);
+                return;
+            }
+
+            if (focusName == "CreditsContinue" || panels.IndexOf("credits", System.StringComparison.Ordinal) >= 0)
+            {
+                TapMenu(0, 0, false, true, false);
+                NoteHangar(state, session, "backoff-credits", focusName, control, panels, false);
+                NotePilotDecision(state, session, "stall close-credits focus=" + focusName);
+                return;
+            }
+
+            if (panels.IndexOf("difficulty", System.StringComparison.Ordinal) >= 0 || focusName.StartsWith("Diff", System.StringComparison.Ordinal))
+            {
+                if (focusName != "DiffNormal" && _menuSigCount < 2)
                 {
-                    NoteHangar(state, session, "fail", focusName, control, panels, false);
-                    state.HarnessFault = 1;
-                    state.Fault = "hangar input repeated without a phase change";
-                    state.Phase = "stop";
-                    state.ExitAsked = 0;
-                    Save(state);
-                    Debug.LogError("LongRun FAIL: hangar input repeated without a phase change");
+                    int step = focusName == "DiffHard" ? -1 : 1;
+                    TapMenu(step, 0, false, false, false);
+                    NoteHangar(state, session, "nav-difficulty", focusName, control, panels, false);
+                    return;
+                }
+
+                if (focusName == "DiffNormal" && _menuSigCount < 1)
+                {
+                    bool picked = TapMenu(0, 0, true, false, false);
+                    NoteHangar(state, session, "confirm-difficulty", focusName, control, panels, picked);
+                    return;
+                }
+
+                TapMenu(0, 0, false, true, false);
+                NoteHangar(state, session, "snap-next-wave", focusName, control, panels, false);
+                NotePilotDecision(state, session, "stall leave-difficulty focus=" + focusName);
+                return;
+            }
+
+            if (SideCycle(focusName) || focusName == "OpenCredits")
+            {
+                TapMenu(0, 0, false, true, false);
+                NoteHangar(state, session, "snap-next-wave", focusName, control, panels, false);
+                if (_menuSigCount >= 2)
+                {
+                    NotePilotDecision(state, session, "stall leave-" + focusName + " panels=" + panels);
                 }
 
                 return;
             }
 
+            bool shopping = state.BoughtWave != session.WaveIndex && session.Credits > 0 && _shopSteps < 6;
+            if (shopping && WantedUpgrade(focusName) && !_awaitingBuy)
+            {
+                _buyBefore = session.Credits;
+                _awaitingBuy = true;
+                _shopSteps += 1;
+                bool bought = TapMenu(0, 0, true, false, false);
+                NoteHangar(state, session, "confirm-buy", focusName, control, panels, bought);
+                return;
+            }
+
+            if (shopping && (focusName == "Primary" || focusName.StartsWith("Buy_", System.StringComparison.Ordinal) || focusName == "null"))
+            {
+                _awaitingBuy = false;
+                _shopSteps += 1;
+                int navX = (_shopSteps % 2) == 0 ? 1 : 0;
+                int navY = navX == 0 ? -1 : 0;
+                TapMenu(navX, navY, false, false, false);
+                NoteHangar(state, session, navX == 0 ? "nav-down" : "nav-right", focusName, control, panels, false);
+                return;
+            }
+
+            if (state.BoughtWave != session.WaveIndex)
+            {
+                state.BoughtWave = session.WaveIndex;
+            }
+
+            if (focusName != "Primary")
+            {
+                if (_menuSigCount >= 2)
+                {
+                    int navY = (_menuSigCount % 2) == 0 ? 1 : -1;
+                    TapMenu(0, navY, false, false, false);
+                    NoteHangar(state, session, "backoff-nav", focusName, control, panels, false);
+                    NotePilotDecision(state, session, "stall nav-after-cancel focus=" + focusName + " panels=" + panels);
+                    return;
+                }
+
+                TapMenu(0, 0, false, true, false);
+                NoteHangar(state, session, "snap-next-wave", focusName, control, panels, false);
+                return;
+            }
+
+            if (_menuSigCount >= 3)
+            {
+                int step = _menuSigCount % 3;
+                if (step == 0)
+                {
+                    TapMenu(0, 0, false, true, false);
+                    NoteHangar(state, session, "backoff-cancel", focusName, control, panels, false);
+                }
+                else if (step == 1)
+                {
+                    TapMenu(0, 0, false, false, true);
+                    NoteHangar(state, session, "start-exit", focusName, control, panels, false);
+                }
+                else
+                {
+                    TapMenu(0, -1, false, false, false);
+                    NoteHangar(state, session, "backoff-nav", focusName, control, panels, false);
+                }
+
+                NotePilotDecision(state, session, "stall primary-confirm-repeated focus=" + focusName + " panels=" + panels + " step=" + step.ToString(CultureInfo.InvariantCulture));
+                return;
+            }
+
             Seed(state);
-            bool hit = PulseMenu(0, 0, true, false, false, true);
+            bool hit = TapMenu(0, 0, true, false, false);
             _hangarRepeats += 1;
             state.ContinueChecks += 1;
             NoteHangar(state, session, "continue-reachable", focusName, control, panels, hit);
@@ -1108,6 +1258,24 @@ namespace AsteroidsGoneRogue.EditorTools
             {
                 LogEvent(state, "transition", "zero-credits", WorldOf(session), session.WaveIndex, 0, session.Lives, ",\"reachable\":true,\"input\":\"confirm\"");
             }
+        }
+
+        static bool WantedUpgrade(string focusName)
+        {
+            return focusName == "Buy_RapidFire"
+                || focusName == "Buy_ShieldCell"
+                || focusName == "Buy_NoseHardpoint"
+                || focusName == "Buy_BodyUpgrade01"
+                || focusName == "Buy_ExtraLife"
+                || focusName == "Buy_HullRepair"
+                || focusName == "Buy_ShieldRefill";
+        }
+
+        static bool TapMenu(int navX, int navY, bool confirm, bool cancel, bool start)
+        {
+            bool hit = PulseMenu(navX, navY, confirm, cancel, start, confirm);
+            _startHold = 0;
+            return hit;
         }
 
         static bool CaptureMenus(LongRunState state, GameManager game, GameSession session)
@@ -1464,6 +1632,7 @@ namespace AsteroidsGoneRogue.EditorTools
             state.Watchdog = 1;
             state.HarnessFault = 1;
             state.Fault = "watchdog no-combat-progress";
+            NotePilotDecision(state, session, "stall no-combat-progress");
             WriteLogTail(state);
             state.Phase = "stop";
             state.ExitAsked = 0;
@@ -1948,6 +2117,7 @@ namespace AsteroidsGoneRogue.EditorTools
             _seenCount = CollectAsteroids(camera, pos, _seenCount, now);
             _seenCount = CollectEnemies(camera, pos, _seenCount, now);
             _seenCount = CollectBolts(camera, pos, _seenCount, now);
+            _seenCount = CollectTelegraphs(camera, pos, _seenCount, now);
             RememberMotion(now);
             LongRunPilot.FillBoltVelocity(Threats, _seenCount, pos.x, pos.z);
             if (_senseAt < 0f)
@@ -1971,11 +2141,31 @@ namespace AsteroidsGoneRogue.EditorTools
             }
 
             float edge = VisibleEdge(camera, pos);
+            float shipVx = 0f;
+            float shipVz = 0f;
+            Rigidbody hullNow = ship.GetComponent<Rigidbody>();
+            if (hullNow != null)
+            {
+                Vector3 vel = hullNow.linearVelocity;
+                shipVx = vel.x;
+                shipVz = vel.z;
+            }
+
             bool hold = _latchAt < 0f || now - _holdAt < LongRunPilot.InputHoldSeconds;
             LongRunPilot.Stick stick = _held;
             if (!hold)
             {
-                stick = LongRunPilot.Decide(pos.x, pos.z, fwd.x, fwd.z, Latched, _latchedCount, edge);
+                stick = LongRunPilot.Decide(
+                    pos.x,
+                    pos.z,
+                    fwd.x,
+                    fwd.z,
+                    Latched,
+                    _latchedCount,
+                    edge,
+                    PlayerShotSpeed(ship),
+                    shipVx,
+                    shipVz);
                 _held = stick;
                 _holdAt = now;
             }
@@ -2047,6 +2237,12 @@ namespace AsteroidsGoneRogue.EditorTools
 
                 Vector3 at = enemy.transform.position;
                 float radius = VisibleRadius(enemy);
+                float windup = enemy.TelegraphRamp();
+                if (windup > 0.15f)
+                {
+                    radius += windup * 2.5f;
+                }
+
                 int kind = radius >= 1.6f ? LongRunPilot.KindLarge : LongRunPilot.KindBody;
                 count = Keep(pos, at.x, at.z, 0f, 0f, radius, kind, enemy.GetEntityId(), enemy.name, count, now);
             }
@@ -2075,6 +2271,75 @@ namespace AsteroidsGoneRogue.EditorTools
             }
 
             return count;
+        }
+
+        static int CollectTelegraphs(Camera camera, Vector3 pos, int count, float now)
+        {
+            TelegraphRing[] found = UnityEngine.Object.FindObjectsByType<TelegraphRing>();
+            if (found == null)
+            {
+                return count;
+            }
+
+            for (int index = 0; index < found.Length; index++)
+            {
+                TelegraphRing ring = found[index];
+                if (ring == null || !OnScreen(camera, ring.transform.position))
+                {
+                    continue;
+                }
+
+                float radius = 1.5f;
+                Renderer renderer = ring.GetComponentInChildren<Renderer>();
+                if (renderer != null)
+                {
+                    Vector3 extents = renderer.bounds.extents;
+                    radius = extents.x > extents.z ? extents.x : extents.z;
+                }
+
+                if (radius < 0.3f)
+                {
+                    continue;
+                }
+
+                Vector3 at = ring.transform.position;
+                count = Keep(pos, at.x, at.z, 0f, 0f, radius, LongRunPilot.KindLarge, ring.GetEntityId(), "Telegraph", count, now);
+            }
+
+            return count;
+        }
+
+        static float PlayerShotSpeed(ShipController ship)
+        {
+            float speed = LoadoutState.BaseProjectileSpeed;
+            if (ship == null)
+            {
+                return speed;
+            }
+
+            PlayerLoadout loadout = ship.GetComponent<PlayerLoadout>();
+            if (loadout == null)
+            {
+                loadout = UnityEngine.Object.FindAnyObjectByType<PlayerLoadout>();
+            }
+
+            if (loadout != null && loadout.State != null)
+            {
+                speed = loadout.State.ProjectileSpeed;
+            }
+
+            ShipShooter shooter = ship.GetComponent<ShipShooter>();
+            if (shooter != null && shooter.ChargesPrimary)
+            {
+                speed *= DoctrineRules.RailSpeedMul;
+            }
+
+            if (speed < 4f)
+            {
+                speed = LoadoutState.BaseProjectileSpeed;
+            }
+
+            return speed;
         }
 
         static int Keep(Vector3 pos, float x, float z, float vx, float vz, float radius, int kind, UnityEngine.EntityId id, string name, int count, float now)

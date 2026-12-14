@@ -19528,6 +19528,45 @@ def test_longrun_harness() -> None:
     assert "\"standoff\"" in pilot
     assert "\"contact\"" in pilot
     assert "KindShot" in pilot
+    assert "ClosestApproach" in pilot
+    assert "pilot_decision" in runner
+    # Pilot may only steer with player inputs. These tokens are writes or
+    # future-state reads a player does not have: god mode, teleport, velocity
+    # writes, spawn queue, and time scale.
+    pilot_forbidden = (
+        "SetInvulnerable",
+        "transform.position=",
+        "transform.position =",
+        ".position =",
+        "linearVelocity =",
+        ".velocity =",
+        "angularVelocity =",
+        "timeScale =",
+        "Time.timeScale",
+        "SpawnQueue",
+        "PendingSpawn",
+        "pendingSpawns",
+        "RemainingThreats",
+        "Random.InitState",
+        "SetHull(",
+        "lives =",
+        "Credits =",
+    )
+    for token in pilot_forbidden:
+        assert token not in pilot, token
+    harness_writes = (
+        "SetInvulnerable",
+        "transform.position=",
+        "transform.position =",
+        ".linearVelocity =",
+        ".angularVelocity =",
+        ".velocity =",
+        "Time.timeScale =",
+    )
+    for source in editor.glob("*.cs"):
+        harness_text = source.read_text(encoding="utf-8")
+        for token in harness_writes:
+            assert token not in harness_text, (source.name, token)
     assert "WatchdogSeconds = 60" in verdict
     assert "LogCapBytes = 20 * 1024 * 1024" in verdict
     assert "summary.json" in runner

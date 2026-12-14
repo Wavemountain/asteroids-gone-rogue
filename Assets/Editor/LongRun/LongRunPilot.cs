@@ -6,10 +6,14 @@ namespace AsteroidsGoneRogue.EditorTools
     /// by the caller: samples are 220 ms old (inside the 200–250 ms human
     /// window) and a new stick is held for at least 200 ms.
     /// Kind 0 is a body, 1 is a large body (boss or big rock), 2 is a shot.
-    /// Velocity is observed motion, not a private projectile field.
-    /// </summary>
-    public static class LongRunPilot
-    {
+        /// Velocity is observed motion, not a private projectile field.
+        /// Threats are scored by time-to-closest-approach, not position alone.
+        /// Ramming enemies and bolts outrank a slow asteroid. The stick is the
+        /// only output: move, aim, fire, and utility. Nothing here writes
+        /// health, lives, credits, transforms, velocity, or time scale.
+        /// </summary>
+        public static class LongRunPilot
+        {
         public const int ThreatCap = 48;
         public const float EvadeRadius = 14f;
         public const float Standoff = 8f;
@@ -22,6 +26,10 @@ namespace AsteroidsGoneRogue.EditorTools
         /// </summary>
         public const float ShooterStandoff = 16f;
         public const float BossStandoff = 14f;
+        /// <summary>Rammers (scouts that body-check, swarmlings, brutes) are kept outside this gap.</summary>
+        public const float EnemyStandoff = 10f;
+        public const float ShipRadius = 0.7f;
+        public const float TelegraphMargin = 1.6f;
         public const float ContactGap = 6f;
         public const float BoltSpeed = 16f;
         public const float ContactHorizon = 1.05f;
@@ -37,6 +45,7 @@ namespace AsteroidsGoneRogue.EditorTools
         public const int RoleEnemy = 1;
         public const int RoleShooter = 2;
         public const int RoleGuardian = 3;
+        public const int RoleTelegraph = 4;
 
         public struct Threat
         {
@@ -66,6 +75,8 @@ namespace AsteroidsGoneRogue.EditorTools
             public float StandoffDist;
             public float CenterDist;
             public string Metric;
+            public string Reason;
+            public string Near;
         }
 
         public static int RoleOf(string name, int kind)
@@ -73,6 +84,11 @@ namespace AsteroidsGoneRogue.EditorTools
             if (kind == KindShot || name == null)
             {
                 return RoleRock;
+            }
+
+            if (name.IndexOf("Telegraph", System.StringComparison.Ordinal) >= 0)
+            {
+                return RoleTelegraph;
             }
 
             if (name.IndexOf("WorldGuardian", System.StringComparison.Ordinal) >= 0)
@@ -101,6 +117,11 @@ namespace AsteroidsGoneRogue.EditorTools
 
         public static string TypeName(int role)
         {
+            if (role == RoleTelegraph)
+            {
+                return "telegraph";
+            }
+
             if (role == RoleGuardian)
             {
                 return "guardian";
@@ -185,18 +206,131 @@ namespace AsteroidsGoneRogue.EditorTools
             }
         }
 
-        static float ThreatScore(int role, float surface, float closingSpeed, bool shotInFlight)
+        /// <summary>
+        /// Time until the closest approach, the miss distance at that time
+        /// (surface, after radii), and closing speed in m/s. Positive closing
+        /// means the threat is eating the gap. Ship velocity is the player's
+        /// own observed motion.
+        /// </summary>
+        public static void ClosestApproach(
+            float shipX,
+            float shipZ,
+            float shipVx,
+            float shipVz,
+            Threat threat,
+            out float tca,
+            out float miss,
+            out float closing)
         {
-            float score = 12f / (1f + surface);
+            float relX = threat.X - shipX;
+            float relZ = threat.Z - shipZ;
+            float relVx = threat.Vx - shipVx;
+            float relVz = threat.Vz - shipVz;
+            float distSq = (relX * relX) + (relZ * relZ);
+            if (distSq < 0.04f)
+            {
+                distSq = 0.04f;
+            }
+
+            float dist = (float)System.Math.Sqrt(distSq);
+            float radii = threat.Radius > 0f ? threat.Radius : 0f;
+            if (threat.Kind == KindShot)
+            {
+                radii += ShipRadius;
+            }
+
+            float speedSq = (relVx * relVx) + (relVz * relVz);
+            float raw = dist - radii;
+            if (raw < 0f)
+            {
+                raw = 0f;
+            }
+
+            if (speedSq < 0.04f)
+            {
+                tca = raw < 1.2f ? 0.05f : 99f;
+                miss = raw;
+                closing = 0f;
+                return;
+            }
+
+            float t = -((relX * relVx) + (relZ * relVz)) / speedSq;
+            if (t < 0f)
+            {
+                t = 0f;
+            }
+
+            if (t > 3f)
+            {
+                t = 3f;
+            }
+
+            float sepX = relX + (relVx * t);
+            float sepZ = relZ + (relVz * t);
+            float sep = (float)System.Math.Sqrt((sepX * sepX) + (sepZ * sepZ)) - radii;
+            if (sep < 0f)
+            {
+                sep = 0f;
+            }
+
+            tca = t;
+            miss = sep;
+            closing = (dist - (sep + radii)) / (t > 0.05f ? t : 0.05f);
+            if (closing < 0f)
+            {
+                closing = 0f;
+            }
+        }
+
+        static float BandFor(int role)
+        {
             if (role == RoleGuardian)
             {
-                score += 80f;
+                return BossStandoff;
+            }
+
+            if (role == RoleShooter)
+            {
+                return ShooterStandoff;
+            }
+
+            if (role == RoleEnemy)
+            {
+                return EnemyStandoff;
+            }
+
+            if (role == RoleTelegraph)
+            {
+                return TelegraphMargin;
+            }
+
+            return 0f;
+        }
+
+        /// <summary>
+        /// Rammers and bolts outrank a slow rock. A body that will actually
+        /// arrive first still wins over a distant ship of any role.
+        /// </summary>
+        static float ThreatScore(int role, int kind, float surface, float tca, float miss, bool shotInFlight)
+        {
+            float score = 8f / (1f + surface);
+            if (kind == KindShot)
+            {
+                score += 64f;
+            }
+            else if (role == RoleEnemy)
+            {
+                score += 58f;
             }
             else if (role == RoleShooter)
             {
-                score += 42f;
+                score += 50f;
             }
-            else if (role == RoleEnemy)
+            else if (role == RoleGuardian)
+            {
+                score += 44f;
+            }
+            else if (role == RoleTelegraph)
             {
                 score += 24f;
             }
@@ -205,40 +339,84 @@ namespace AsteroidsGoneRogue.EditorTools
                 score += 3f;
             }
 
-            if (role == RoleShooter || role == RoleGuardian)
+            bool colliding = tca < 1.25f && miss < 2.4f;
+            if (colliding)
             {
-                score += 18f;
-                if (shotInFlight)
+                float urgent = (1.25f - tca) * (2.4f - miss);
+                if (kind == KindShot || role == RoleEnemy || role == RoleShooter)
                 {
-                    score += 12f;
+                    score += urgent * 36f;
+                }
+                else if (role == RoleGuardian || role == RoleTelegraph)
+                {
+                    score += urgent * 22f;
+                }
+                else
+                {
+                    score += urgent * 8f;
                 }
             }
 
-            bool imminentHit = false;
-            if (closingSpeed > 1f)
+            if ((role == RoleShooter || role == RoleGuardian) && shotInFlight)
             {
-                float ttc = surface / closingSpeed;
-                if (ttc < 1.2f)
-                {
-                    score += (1.2f - ttc) * 30f;
-                }
-
-                if (ttc < 0.55f)
-                {
-                    imminentHit = true;
-                }
-            }
-
-            if (role == RoleRock && imminentHit)
-            {
-                score += 130f;
-            }
-            else if (role == RoleEnemy && imminentHit)
-            {
-                score += 40f;
+                score += 10f;
             }
 
             return score;
+        }
+
+        static void EscapeAxes(
+            float shipX,
+            float shipZ,
+            float shipVx,
+            float shipVz,
+            Threat threat,
+            float tca,
+            out float awayX,
+            out float awayZ,
+            out float sideX,
+            out float sideZ)
+        {
+            float relX = threat.X - shipX;
+            float relZ = threat.Z - shipZ;
+            float relVx = threat.Vx - shipVx;
+            float relVz = threat.Vz - shipVz;
+            float sepX = relX + (relVx * tca);
+            float sepZ = relZ + (relVz * tca);
+            float sepLen = (float)System.Math.Sqrt((sepX * sepX) + (sepZ * sepZ));
+            float awayLen = (float)System.Math.Sqrt((relX * relX) + (relZ * relZ));
+            if (awayLen < 0.001f)
+            {
+                awayLen = 0.001f;
+            }
+
+            awayX = -relX / awayLen;
+            awayZ = -relZ / awayLen;
+            if (sepLen >= 0.2f)
+            {
+                awayX = -sepX / sepLen;
+                awayZ = -sepZ / sepLen;
+            }
+
+            float vx = relVx;
+            float vz = relVz;
+            float speed = (float)System.Math.Sqrt((vx * vx) + (vz * vz));
+            if (speed < 0.2f)
+            {
+                vx = relX;
+                vz = relZ;
+                speed = awayLen;
+            }
+
+            if (speed < 0.05f)
+            {
+                sideX = -awayZ;
+                sideZ = awayX;
+                return;
+            }
+
+            sideX = vz / speed;
+            sideZ = -vx / speed;
         }
 
         public static Stick Decide(
@@ -248,13 +426,23 @@ namespace AsteroidsGoneRogue.EditorTools
             float forwardZ,
             Threat[] threats,
             int threatCount,
-            float distanceToEdge)
+            float distanceToEdge,
+            float shotSpeed = 28f,
+            float shipVx = 0f,
+            float shipVz = 0f)
         {
+            if (shotSpeed < 4f)
+            {
+                shotSpeed = 28f;
+            }
+
             Stick stick = new Stick();
             stick.Maneuver = "hold";
             stick.FireReason = "no-target";
             stick.Prio = "none";
             stick.Runner = "none";
+            stick.Reason = "hold";
+            stick.Near = "none";
             stick.StandoffDist = -1f;
             stick.CenterDist = -1f;
             stick.Metric = "surface";
@@ -313,6 +501,17 @@ namespace AsteroidsGoneRogue.EditorTools
             float dodgeVx = 0f;
             float dodgeVz = 1f;
             float dodgeSpeed = 1f;
+            float dodgeX = shipX;
+            float dodgeZ = shipZ;
+            float aimVx = 0f;
+            float aimVz = 0f;
+            float aimDist = 1f;
+            string nearA = string.Empty;
+            string nearB = string.Empty;
+            string nearC = string.Empty;
+            float nearAs = -1f;
+            float nearBs = -1f;
+            float nearCs = -1f;
             for (int index = 0; index < count; index++)
             {
                 Threat threat = threats[index];
@@ -339,43 +538,57 @@ namespace AsteroidsGoneRogue.EditorTools
                     reach = ContactGap + bodyRadius + (bodySpeed * 0.45f);
                 }
 
+                float tca;
+                float miss;
+                float closingSpeed;
+                ClosestApproach(shipX, shipZ, shipVx, shipVz, threat, out tca, out miss, out closingSpeed);
+                string typeName = threat.Kind == KindShot ? "shot" : TypeName(threat.Role);
+                float listed = ThreatScore(threat.Role, threat.Kind, surface, tca, miss, shotInFlight);
+                string piece = typeName
+                    + ":" + surface.ToString("0.0")
+                    + ":close=" + closingSpeed.ToString("0.0");
+                if (listed > nearAs)
+                {
+                    nearC = nearB;
+                    nearCs = nearBs;
+                    nearB = nearA;
+                    nearBs = nearAs;
+                    nearA = piece;
+                    nearAs = listed;
+                }
+                else if (listed > nearBs)
+                {
+                    nearC = nearB;
+                    nearCs = nearBs;
+                    nearB = piece;
+                    nearBs = listed;
+                }
+                else if (listed > nearCs)
+                {
+                    nearC = piece;
+                    nearCs = listed;
+                }
+
                 if (threat.Kind == KindShot)
                 {
-                    float speedSq = (threat.Vx * threat.Vx) + (threat.Vz * threat.Vz);
-                    if (speedSq > 0.25f)
+                    if (tca < 1.6f && miss < 3.5f && closingSpeed > 0.5f)
                     {
-                        float closing = ((shipX - threat.X) * threat.Vx) + ((shipZ - threat.Z) * threat.Vz);
-                        float time = 0f;
-                        if (closing > 0f)
+                        shotThreat = true;
+                        float tti = tca < 0.02f ? dist / 16f : tca;
+                        if (tti < 0.45f)
                         {
-                            time = closing / speedSq;
+                            imminent = true;
                         }
 
-                        if (time > 1.2f)
+                        if (!haveDodge || tti < dodgeTti)
                         {
-                            time = 1.2f;
-                        }
-
-                        float missX = (threat.X + (threat.Vx * time)) - shipX;
-                        float missZ = (threat.Z + (threat.Vz * time)) - shipZ;
-                        float miss = (float)System.Math.Sqrt((missX * missX) + (missZ * missZ));
-                        float tti = dist / (float)System.Math.Sqrt(speedSq);
-                        if (closing > 0f && tti < 1.6f && miss < 8f)
-                        {
-                            shotThreat = true;
-                            if (tti < 0.45f)
-                            {
-                                imminent = true;
-                            }
-
-                            if (!haveDodge || tti < dodgeTti)
-                            {
-                                haveDodge = true;
-                                dodgeTti = tti;
-                                dodgeVx = threat.Vx;
-                                dodgeVz = threat.Vz;
-                                dodgeSpeed = (float)System.Math.Sqrt(speedSq);
-                            }
+                            haveDodge = true;
+                            dodgeTti = tti;
+                            dodgeVx = threat.Vx;
+                            dodgeVz = threat.Vz;
+                            dodgeSpeed = (float)System.Math.Sqrt((threat.Vx * threat.Vx) + (threat.Vz * threat.Vz));
+                            dodgeX = threat.X;
+                            dodgeZ = threat.Z;
                         }
                     }
                 }
@@ -383,16 +596,18 @@ namespace AsteroidsGoneRogue.EditorTools
                 if (threat.Kind != KindShot)
                 {
                     anyBody = true;
-                    bool ranged = threat.Role == RoleShooter || threat.Role == RoleGuardian;
-                    float along = ((shipX - threat.X) * threat.Vx) + ((shipZ - threat.Z) * threat.Vz);
-                    float closingSpeed = along > 0f ? along / dist : 0f;
+                    bool holdOff = threat.Role == RoleShooter
+                        || threat.Role == RoleGuardian
+                        || threat.Role == RoleEnemy
+                        || threat.Role == RoleTelegraph;
                     bool touching = surface < 1.5f
                         || surface < reach
-                        || (closingSpeed > 1f && (surface / closingSpeed) < ContactHorizon);
+                        || (closingSpeed > 1f && tca < ContactHorizon)
+                        || (threat.Role == RoleTelegraph && surface < TelegraphMargin);
                     float ttc = 99f;
-                    if (closingSpeed > 1f)
+                    if (closingSpeed > 1f && tca < 90f)
                     {
-                        ttc = surface / closingSpeed;
+                        ttc = tca;
                     }
                     else if (surface < 1.5f)
                     {
@@ -403,33 +618,39 @@ namespace AsteroidsGoneRogue.EditorTools
                         ttc = 1.5f;
                     }
 
-                    float score = ThreatScore(threat.Role, surface, closingSpeed, shotInFlight);
-                    string typeName = TypeName(threat.Role);
-                    if (score > bestScore)
+                    bool aimable = threat.Role != RoleTelegraph;
+                    if (aimable)
                     {
-                        if (bestScore >= 0f)
+                        float score = ThreatScore(threat.Role, threat.Kind, surface, tca, miss, shotInFlight);
+                        if (score > bestScore)
                         {
-                            runnerScore = bestScore;
-                            stick.RunnerScore = stick.Score;
-                            stick.Runner = stick.Prio;
+                            if (bestScore >= 0f)
+                            {
+                                runnerScore = bestScore;
+                                stick.RunnerScore = stick.Score;
+                                stick.Runner = stick.Prio;
+                            }
+
+                            bestScore = score;
+                            nearest = surface;
+                            aimX = threat.X - shipX;
+                            aimZ = threat.Z - shipZ;
+                            aimVx = threat.Vx;
+                            aimVz = threat.Vz;
+                            aimDist = dist;
+                            haveAim = true;
+                            stick.Score = score;
+                            stick.Prio = typeName;
                         }
-
-                        bestScore = score;
-                        nearest = surface;
-                        aimX = threat.X - shipX;
-                        aimZ = threat.Z - shipZ;
-                        haveAim = true;
-                        stick.Score = score;
-                        stick.Prio = typeName;
-                    }
-                    else if (score > runnerScore)
-                    {
-                        runnerScore = score;
-                        stick.RunnerScore = score;
-                        stick.Runner = typeName;
+                        else if (score > runnerScore)
+                        {
+                            runnerScore = score;
+                            stick.RunnerScore = score;
+                            stick.Runner = typeName;
+                        }
                     }
 
-                    if (ranged && (stick.StandoffDist < 0f || surface < stick.StandoffDist))
+                    if (holdOff && threat.Role != RoleRock && (stick.StandoffDist < 0f || surface < stick.StandoffDist))
                     {
                         stick.StandoffDist = surface;
                         stick.CenterDist = dist;
@@ -442,8 +663,8 @@ namespace AsteroidsGoneRogue.EditorTools
                         shooterZ = threat.Z;
                     }
 
-                    float band = threat.Role == RoleGuardian ? BossStandoff : ShooterStandoff;
-                    bool inBand = ranged && surface < band;
+                    float band = BandFor(threat.Role);
+                    bool inBand = band > 0f && surface < band;
                     if (touching || inBand)
                     {
                         bodyThreat = true;
@@ -490,31 +711,26 @@ namespace AsteroidsGoneRogue.EditorTools
             float moveZ = evadeZ * 0.25f;
             if (bodyThreat)
             {
-                float awayX = shipX - closeX;
-                float awayZ = shipZ - closeZ;
-                float awayLen = (float)System.Math.Sqrt((awayX * awayX) + (awayZ * awayZ));
-                if (awayLen < 0.001f)
+                Threat closingBody = new Threat();
+                closingBody.X = closeX;
+                closingBody.Z = closeZ;
+                closingBody.Vx = closeVx;
+                closingBody.Vz = closeVz;
+                closingBody.Radius = 0.5f;
+                float escapeT = closeTtc;
+                if (escapeT > 1.2f || escapeT < 0f)
                 {
-                    awayLen = 0.001f;
+                    escapeT = 0.35f;
                 }
 
-                awayX /= awayLen;
-                awayZ /= awayLen;
-                float sideX = -awayZ;
-                float sideZ = awayX;
-                float closeSpeedSq = (closeVx * closeVx) + (closeVz * closeVz);
-                float closing = ((shipX - closeX) * closeVx) + ((shipZ - closeZ) * closeVz);
-                if (closing > 0.5f && closeSpeedSq > 0.25f && inContact)
-                {
-                    float closeSpeed = (float)System.Math.Sqrt(closeSpeedSq);
-                    sideX = closeVz / closeSpeed;
-                    sideZ = -closeVx / closeSpeed;
-                }
-
-                float inwardX = -shipX;
-                float inwardZ = -shipZ;
-                float sideScore = (sideX * (awayX + inwardX)) + (sideZ * (awayZ + inwardZ));
-                if (sideScore < 0f)
+                float awayX;
+                float awayZ;
+                float sideX;
+                float sideZ;
+                EscapeAxes(shipX, shipZ, shipVx, shipVz, closingBody, escapeT, out awayX, out awayZ, out sideX, out sideZ);
+                float keepSide = SideScore(sideX, sideZ, shipX, shipZ, distanceToEdge, threats, count, shooterX, shooterZ, shooterDist);
+                float flipSide = SideScore(-sideX, -sideZ, shipX, shipZ, distanceToEdge, threats, count, shooterX, shooterZ, shooterDist);
+                if (flipSide > keepSide)
                 {
                     sideX = -sideX;
                     sideZ = -sideZ;
@@ -532,9 +748,9 @@ namespace AsteroidsGoneRogue.EditorTools
                     awayWeight = 1.1f;
                     sideWeight = 0.9f;
                 }
-                else if (closeRole == RoleShooter || closeRole == RoleGuardian)
+                else if (closeRole == RoleShooter || closeRole == RoleGuardian || closeRole == RoleEnemy || closeRole == RoleTelegraph)
                 {
-                    awayWeight = 0.7f;
+                    awayWeight = 0.85f;
                     sideWeight = 1.7f;
                 }
 
@@ -544,8 +760,18 @@ namespace AsteroidsGoneRogue.EditorTools
 
             if (haveDodge && dodgeSpeed > 0.1f)
             {
-                float sideX = dodgeVz / dodgeSpeed;
-                float sideZ = -dodgeVx / dodgeSpeed;
+                Threat incoming = new Threat();
+                incoming.X = dodgeX;
+                incoming.Z = dodgeZ;
+                incoming.Vx = dodgeVx;
+                incoming.Vz = dodgeVz;
+                incoming.Kind = KindShot;
+                incoming.Radius = 0.4f;
+                float shotAwayX;
+                float shotAwayZ;
+                float sideX;
+                float sideZ;
+                EscapeAxes(shipX, shipZ, shipVx, shipVz, incoming, dodgeTti, out shotAwayX, out shotAwayZ, out sideX, out sideZ);
                 float keepSide = SideScore(sideX, sideZ, shipX, shipZ, distanceToEdge, threats, count, shooterX, shooterZ, shooterDist);
                 float flipSide = SideScore(-sideX, -sideZ, shipX, shipZ, distanceToEdge, threats, count, shooterX, shooterZ, shooterDist);
                 if (flipSide > keepSide)
@@ -580,8 +806,12 @@ namespace AsteroidsGoneRogue.EditorTools
                     moveZ += outX;
                     if (distanceToEdge < EdgePush)
                     {
-                        moveX -= outX;
-                        moveZ -= outZ;
+                        float absX = shipX < 0f ? -shipX : shipX;
+                        float absZ = shipZ < 0f ? -shipZ : shipZ;
+                        bool corner = absX > origin * 0.55f && absZ > origin * 0.55f;
+                        float edgeGain = corner ? 2.4f : 1f;
+                        moveX -= outX * edgeGain;
+                        moveZ -= outZ * edgeGain;
                     }
                 }
                 else
@@ -599,8 +829,12 @@ namespace AsteroidsGoneRogue.EditorTools
                     push = 1f;
                 }
 
-                moveX -= (shipX / origin) * (1.6f * push);
-                moveZ -= (shipZ / origin) * (1.6f * push);
+                float absX = shipX < 0f ? -shipX : shipX;
+                float absZ = shipZ < 0f ? -shipZ : shipZ;
+                bool corner = absX > origin * 0.55f && absZ > origin * 0.55f;
+                float edgeGain = corner ? 3.2f : 1.6f;
+                moveX -= (shipX / origin) * (edgeGain * push);
+                moveZ -= (shipZ / origin) * (edgeGain * push);
             }
 
             float moveSq = (moveX * moveX) + (moveZ * moveZ);
@@ -629,6 +863,18 @@ namespace AsteroidsGoneRogue.EditorTools
 
             stick.MoveX = moveX;
             stick.MoveY = moveZ;
+            if (haveAim && aimDist > 0.2f)
+            {
+                float leadT = aimDist / shotSpeed;
+                if (leadT > 1.2f)
+                {
+                    leadT = 1.2f;
+                }
+
+                aimX += aimVx * leadT;
+                aimZ += aimVz * leadT;
+            }
+
             if (haveAim)
             {
                 float aimSq = (aimX * aimX) + (aimZ * aimZ);
@@ -673,7 +919,7 @@ namespace AsteroidsGoneRogue.EditorTools
 
             stick.Fire = stick.FireReason == "ok";
             stick.Utility = bodyThreat;
-            bool shotSooner = haveDodge && (!inContact || dodgeTti + 0.02f < closeTtc);
+            bool shotSooner = haveDodge && dodgeTti < 0.85f && (!inContact || dodgeTti + 0.02f < closeTtc || dodgeTti < 0.35f);
             if (shotSooner)
             {
                 stick.Maneuver = "sidestep-shot";
@@ -682,7 +928,7 @@ namespace AsteroidsGoneRogue.EditorTools
             {
                 stick.Maneuver = "contact";
             }
-            else if (bodyThreat && (closeRole == RoleShooter || closeRole == RoleGuardian))
+            else if (bodyThreat && (closeRole == RoleShooter || closeRole == RoleGuardian || closeRole == RoleEnemy || closeRole == RoleTelegraph))
             {
                 stick.Maneuver = "standoff";
             }
@@ -704,6 +950,21 @@ namespace AsteroidsGoneRogue.EditorTools
                 stick.Maneuver = "space";
             }
 
+            stick.Near = nearA.Length > 0 ? nearA : "none";
+            if (nearB.Length > 0)
+            {
+                stick.Near = stick.Near + ";" + nearB;
+            }
+
+            if (nearC.Length > 0)
+            {
+                stick.Near = stick.Near + ";" + nearC;
+            }
+
+            stick.Reason = stick.Maneuver
+                + " " + stick.Prio
+                + " " + stick.FireReason
+                + " tca=" + closeTtc.ToString("0.00");
             return stick;
         }
 
@@ -725,12 +986,19 @@ namespace AsteroidsGoneRogue.EditorTools
                 score += (sideX * (shipX - shooterX)) + (sideZ * (shipZ - shooterZ));
             }
 
-            if (distanceToEdge < EdgePush)
+            float radialSq = (shipX * shipX) + (shipZ * shipZ);
+            float absX = shipX < 0f ? -shipX : shipX;
+            float absZ = shipZ < 0f ? -shipZ : shipZ;
+            bool corner = distanceToEdge < (EdgePush * 1.4f)
+                && radialSq > 16f
+                && (absX * absX) > (radialSq * 0.25f)
+                && (absZ * absZ) > (radialSq * 0.25f);
+            if (distanceToEdge < EdgePush || corner)
             {
                 float outward = (sideX * shipX) + (sideZ * shipZ);
                 if (outward > 0f)
                 {
-                    score -= 4f;
+                    score -= corner ? 9f : 4f;
                 }
             }
 
@@ -948,6 +1216,56 @@ namespace AsteroidsGoneRogue.EditorTools
             if (patrol.Maneuver != "patrol" || patrol.Prio != "patrol")
             {
                 return "patrol " + patrol.Maneuver + " " + patrol.Prio;
+            }
+
+            Threat[] ram = new Threat[2];
+            ram[0].X = 18f;
+            ram[0].Z = 0f;
+            ram[0].Kind = KindBody;
+            ram[0].Role = RoleRock;
+            ram[0].Radius = 1f;
+            ram[1].X = 0f;
+            ram[1].Z = 9f;
+            ram[1].Kind = KindBody;
+            ram[1].Role = RoleEnemy;
+            ram[1].Radius = 0.6f;
+            Stick rammer = Decide(0f, 0f, 0f, 1f, ram, 2, 30f);
+            if (rammer.Prio != "enemy" || rammer.Maneuver != "standoff" || rammer.MoveX > -0.4f && rammer.MoveX < 0.4f)
+            {
+                return "rammer " + rammer.Maneuver + " " + rammer.Prio + " x=" + rammer.MoveX.ToString("0.00");
+            }
+
+            Threat[] crossing = new Threat[1];
+            crossing[0].X = 6f;
+            crossing[0].Z = 0f;
+            crossing[0].Vx = -16f;
+            crossing[0].Vz = 0f;
+            crossing[0].Kind = KindShot;
+            crossing[0].Radius = 0.4f;
+            Stick lateral = Decide(0f, 0f, 1f, 0f, crossing, 1, 30f);
+            if (lateral.Maneuver != "sidestep-shot" || lateral.MoveY > -0.4f && lateral.MoveY < 0.4f)
+            {
+                return "lateral-shot " + lateral.Maneuver + " y=" + lateral.MoveY.ToString("0.00");
+            }
+
+            Threat[] lead = new Threat[1];
+            lead[0].X = 10f;
+            lead[0].Z = 0f;
+            lead[0].Vz = 12f;
+            lead[0].Kind = KindBody;
+            lead[0].Role = RoleEnemy;
+            lead[0].Radius = 0.5f;
+            Stick led = Decide(0f, 0f, 1f, 0f, lead, 1, 30f, 20f, 0f, 0f);
+            if (led.AimY <= 0.15f)
+            {
+                return "lead " + led.AimX.ToString("0.00") + "," + led.AimY.ToString("0.00");
+            }
+
+            Stick corner = Decide(12f, 12f, 0f, 1f, null, 0, 2f);
+            float outward = (corner.MoveX * 12f) + (corner.MoveY * 12f);
+            if (corner.Maneuver != "patrol" || outward >= 0f)
+            {
+                return "corner " + corner.Maneuver + " " + outward.ToString("0.00");
             }
 
             return string.Empty;
