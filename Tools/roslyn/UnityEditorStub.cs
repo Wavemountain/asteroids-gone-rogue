@@ -170,4 +170,76 @@ namespace UnityEditor
         public static bool enterPlayModeOptionsEnabled { get; set; }
         public static EnterPlayModeOptions enterPlayModeOptions { get; set; }
     }
+
+    public enum BuildTarget
+    {
+        StandaloneWindows64 = 19,
+    }
+
+    public enum BuildTargetGroup
+    {
+        Standalone = 1,
+    }
+
+    [Flags]
+    public enum BuildOptions
+    {
+        None = 0,
+        Development = 1,
+    }
+
+    public struct BuildPlayerOptions
+    {
+        public string[] scenes { get; set; }
+        public string locationPathName { get; set; }
+        public BuildTargetGroup targetGroup { get; set; }
+        public BuildTarget target { get; set; }
+        public BuildOptions options { get; set; }
+    }
+
+    public static class BuildPipeline
+    {
+        public static Build.Reporting.BuildReport BuildPlayer(BuildPlayerOptions buildPlayerOptions)
+        {
+            return new Build.Reporting.BuildReport();
+        }
+    }
+}
+
+namespace UnityEditor.Build.Reporting
+{
+    public enum BuildResult
+    {
+        Unknown = 0,
+        Succeeded = 1,
+        Failed = 2,
+        Cancelled = 3,
+    }
+
+    public struct BuildStepMessage
+    {
+        public string content { get { return ""; } }
+        public LogType type { get { return LogType.Log; } }
+    }
+
+    public struct BuildStep
+    {
+        public string name { get { return ""; } }
+        public BuildStepMessage[] messages { get { return new BuildStepMessage[0]; } }
+    }
+
+    public struct BuildSummary
+    {
+        public BuildResult result { get { return BuildResult.Unknown; } }
+        public ulong totalSize { get { return 0UL; } }
+        public TimeSpan totalTime { get { return TimeSpan.Zero; } }
+        public int totalErrors { get { return 0; } }
+        public int totalWarnings { get { return 0; } }
+    }
+
+    public class BuildReport : UnityEngine.Object
+    {
+        public BuildSummary summary { get { return default; } }
+        public BuildStep[] steps { get { return new BuildStep[0]; } }
+    }
 }

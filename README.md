@@ -205,6 +205,16 @@ Kenney Fonts pack (CC0). Files live in `Assets/Resources/Fonts/` so Play Mode lo
 | Display (title, world, medals, headers) | `KenneyFuture.ttf` |
 | Body (HUD, shop, status) | `KenneyFutureNarrow.ttf` |
 
+## Windows x64 player (HEVONEN)
+
+From the repo on the Windows host: `Tools\build_win64.bat` (sets `UNITY_EXE` when it is missing, `cd`s to the repo root, creates `Builds`, then runs the line below). Optional CLI args: `-buildOutput <path>` and `-development`. Default output is `Builds/Win64/AsteroidsGoneRogue.exe`. Editor menu: **Tools → AGR → Build Windows x64**.
+
+```
+"%UNITY_EXE%" -batchmode -nographics -quit -projectPath "%CD%" -buildTarget Win64 -executeMethod AsteroidsGoneRogue.EditorTools.StandaloneBuild.BuildWin64 -logFile Builds\build_win64.log
+```
+
+`-quit` stays. On Unity `6000.6.0f1`, `EditorApplication.Exit` is the process exit code (0 succeeded, 1 failed, 2 exception) and is not replaced by `-quit`.
+
 ## Repo checks (no Editor required)
 
 ```
