@@ -2488,6 +2488,10 @@ namespace AsteroidsGoneRogue
             {
                 PendingUnlockBits = gained;
                 RunSaveStore.TrySaveMeta(Meta);
+                if (AudioCues.Instance != null)
+                {
+                    AudioCues.Instance.PlayMetaUnlock();
+                }
             }
         }
 

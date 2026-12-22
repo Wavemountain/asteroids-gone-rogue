@@ -3234,6 +3234,104 @@ namespace AsteroidsGoneRogue
         }
 
         /// <summary>
+        /// Swap the brute visual for Boss_WorldGuardian, fit the width capsule,
+        /// and show the phase-1 parts. Missing FBX keeps the brute mesh.
+        /// </summary>
+        public bool AdoptWorldGuardian(Transform root)
+        {
+            if (root == null)
+            {
+                return false;
+            }
+
+            GameObject instance;
+            if (!TryVisual(WorldGuardianMesh.Asset, root, _enemyBody != null ? _enemyBody : _enemy, out instance)
+                || instance == null)
+            {
+                return false;
+            }
+
+            DestroyChild(root, "Enemy_Brute_v4");
+            DestroyChild(root, "Monster_Brute");
+            DestroyChild(root, "Enemy_Brute_v2");
+            DestroyChild(root, "Mesh");
+            instance.name = WorldGuardianMesh.Root;
+            instance.transform.SetAsFirstSibling();
+            DressImportedEnemy(instance.transform, EnemyKind.Brute);
+            ScaleImportedToExtent(root, MeshFit.ReferenceExtent(MeshFit.WorldGuardian));
+            ApplyWorldGuardianPhase(root, (int)BossPhase.One);
+            FitWorldGuardianCollider(root);
+            EnemyMeshTelegraph telegraph = root.GetComponent<EnemyMeshTelegraph>();
+            if (telegraph != null)
+            {
+                telegraph.Collect(root);
+            }
+
+            PinEnemyLayer(root.gameObject);
+            CastFormShadow(root);
+            return true;
+        }
+
+        public void ApplyWorldGuardianPhase(Transform root, int phase)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            Transform[] nodes = root.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                Transform node = nodes[i];
+                if (node == null || node == root)
+                {
+                    continue;
+                }
+
+                string part = node.name;
+                if (part != WorldGuardianMesh.Hull
+                    && part != WorldGuardianMesh.Thrusters
+                    && part != WorldGuardianMesh.Phase1Armor
+                    && part != WorldGuardianMesh.Phase12Shroud
+                    && part != WorldGuardianMesh.Phase2Pods
+                    && part != WorldGuardianMesh.Phase3Core)
+                {
+                    continue;
+                }
+
+                node.gameObject.SetActive(WorldGuardianMesh.PartActive(phase, part));
+            }
+        }
+
+        private static void FitWorldGuardianCollider(Transform root)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            CapsuleCollider collider = root.GetComponent<CapsuleCollider>();
+            if (collider == null)
+            {
+                return;
+            }
+
+            FitEnemyCollider(collider, root);
+            float radius;
+            float height;
+            MeshFit.WorldGuardianCapsule(out radius, out height);
+            if (collider.radius < radius)
+            {
+                collider.radius = radius;
+            }
+
+            if (collider.height < height)
+            {
+                collider.height = height;
+            }
+        }
+
+        /// <summary>
         /// Look capture and other previews. Same slots as a live enemy, no seeker.
         /// </summary>
         public bool PresentEnemyMesh(EnemyKind kind, Transform parent)

@@ -134,6 +134,11 @@ namespace AsteroidsGoneRogue
         {
             if (!_inputEnabled || _body == null)
             {
+                if (AudioCues.Instance != null)
+                {
+                    AudioCues.Instance.SetThrust(0f);
+                }
+
                 return;
             }
 
@@ -142,6 +147,11 @@ namespace AsteroidsGoneRogue
             if (input.sqrMagnitude > 1f)
             {
                 input.Normalize();
+            }
+
+            if (AudioCues.Instance != null)
+            {
+                AudioCues.Instance.SetThrust(input.magnitude);
             }
 
             float moveScale = BoonHooks.MovePercent / 100f;

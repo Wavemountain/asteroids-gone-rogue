@@ -2247,6 +2247,7 @@ def main() -> int:
         "FX_Debris_04",
         "FX_ShockRing",
         "FX_MuzzleCard",
+        "Boss_WorldGuardian",
     )
     for name in play_fbx:
         path = ROOT / f"Assets/Art/Import/{name}.fbx"

@@ -296,6 +296,13 @@ namespace UnityEngine
         public static int Abs(int v) { return v < 0 ? -v : v; }
         public static float Lerp(float a, float b, float t) { return a + (b - a) * t; }
         public static float Clamp01(float v) { return Clamp(v, 0f, 1f); }
+        public static float MoveTowards(float current, float target, float maxDelta)
+        {
+            float delta = target - current;
+            if (delta > maxDelta) { return current + maxDelta; }
+            if (delta < -maxDelta) { return current - maxDelta; }
+            return target;
+        }
         public static float Exp(float v) { return (float)Math.Exp(v); }
         public static float PingPong(float t, float length) { return 0f; }
         public static int RoundToInt(float v) { return (int)Math.Round(v); }
@@ -968,6 +975,11 @@ namespace UnityEngine
     public sealed class WaitForSeconds : YieldInstruction
     {
         public WaitForSeconds(float seconds) { }
+    }
+
+    public sealed class WaitForSecondsRealtime : YieldInstruction
+    {
+        public WaitForSecondsRealtime(float seconds) { }
     }
 
     public static class Resources

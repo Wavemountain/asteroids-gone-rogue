@@ -438,6 +438,11 @@ namespace AsteroidsGoneRogue
 
         public static GameUi Instance { get; private set; }
 
+        public bool TutorialOverlayVisible
+        {
+            get { return _tutorialRoot != null && _tutorialRoot.activeSelf; }
+        }
+
         public static void UseUiLayer(GameObject canvasObject)
         {
             if (canvasObject == null)
