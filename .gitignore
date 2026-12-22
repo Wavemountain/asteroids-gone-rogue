@@ -8,6 +8,11 @@ __pycache__/
 [Oo]bj/
 [Bb]uild/
 [Bb]uilds/
+Builds/
+
+# Player output stays ignored. The editor build entry is source.
+!Assets/Editor/Build/
+!Assets/Editor/Build/**
 [Ll]ogs/
 [Uu]ser[Ss]ettings/
 [Mm]emoryCaptures/
