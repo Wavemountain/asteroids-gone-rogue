@@ -15,6 +15,8 @@ namespace AsteroidsGoneRogue
         private Camera _camera;
         private bool _inputEnabled;
         private bool _padAim;
+        private bool _boostInside;
+        private float _boostExitAt = -999f;
 
         public ShipHealth Health { get; private set; }
         public ShipShooter Shooter { get; private set; }
@@ -61,6 +63,14 @@ namespace AsteroidsGoneRogue
         public void ResetForWave(LoadoutState loadout, bool refillHull, bool applyWaveShield)
         {
             transform.SetPositionAndRotation(new Vector3(0f, PlayHeight, 0f), Quaternion.identity);
+            GameManager game = GameManager.Live;
+            if (game != null && game.Session != null && game.Session.Phase == GamePhase.Playing)
+            {
+                ArenaMechanicsDirector.PlacePlayer(transform, game.Session.WaveIndex);
+            }
+
+            _boostInside = false;
+            _boostExitAt = -999f;
             if (_body != null)
             {
                 _body.linearVelocity = Vector3.zero;
@@ -160,14 +170,41 @@ namespace AsteroidsGoneRogue
                 moveScale = 0.1f;
             }
 
-            _body.AddForce(input * (Thrust * moveScale), ForceMode.Acceleration);
-            float speedCap = MaxSpeed * moveScale;
+            float boost = 0f;
+            if (ArenaMechanicsDirector.RingActive)
+            {
+                bool inside = ArenaRingRules.InsideBoost(transform.position.x, transform.position.z);
+                if (inside)
+                {
+                    _boostInside = true;
+                    _boostExitAt = Time.time;
+                }
+                else if (_boostInside)
+                {
+                    _boostInside = false;
+                    _boostExitAt = Time.time;
+                }
+
+                float sinceExit = _boostInside ? 0f : Time.time - _boostExitAt;
+                boost = ArenaRingRules.BoostFactor(inside, sinceExit);
+            }
+
+            float thrust = ArenaRingRules.Thrust(Thrust, boost) * moveScale;
+            _body.AddForce(input * thrust, ForceMode.Acceleration);
+            float tail = ArenaRingRules.Tailwind(boost, input.x, input.z, transform.position.x, transform.position.z);
+            if (tail > 0f && input.sqrMagnitude > 0.01f)
+            {
+                _body.AddForce(input.normalized * tail, ForceMode.Acceleration);
+            }
+
+            float speedCap = ArenaRingRules.MaxSpeed(MaxSpeed, boost) * moveScale;
             if (_body.linearVelocity.sqrMagnitude > speedCap * speedCap)
             {
                 _body.linearVelocity = _body.linearVelocity.normalized * speedCap;
             }
 
             ClampToArena();
+            ArenaMechanicsDirector.PushOut(transform, ShipHitbox.Radius);
         }
 
         private void Aim()

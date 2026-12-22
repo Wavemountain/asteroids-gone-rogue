@@ -233,6 +233,13 @@ namespace AsteroidsGoneRogue
             }
 
             transform.position += _velocity * Time.deltaTime;
+            if (ArenaMechanicsDirector.RingActive
+                && ArenaRingRules.InsidePillar(transform.position.x, transform.position.z, 0.2f))
+            {
+                Retire();
+                return;
+            }
+
             if (_bounces > 0)
             {
                 BounceOnRim();

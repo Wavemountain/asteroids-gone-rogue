@@ -10180,6 +10180,7 @@ def main() -> int:
     test_boss_name_band_and_hud_glyphs()
     test_hangar_top_right_controls_clear()
     test_arena_lift_stage1()
+    test_arena_lift_stage2()
     test_standalone_win64_build_entry()
     print("Week 1 logic tests passed (Hangar → Play → Clear/Fail + shop persist)")
     return 0
@@ -20944,6 +20945,182 @@ class Program
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "arena-stage1-ok" in result.stdout
+
+
+def test_arena_lift_stage2() -> None:
+    """World 1 fuel cells, World 2 vents, World 3 ring/boost. W4-W7 stay scoped off."""
+    import os
+    import shutil
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    tools = Path(__file__).resolve().parent
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+
+    fuel = (root / "Assets/Scripts/Core/ArenaFuelCellRules.cs").read_text(encoding="utf-8")
+    vent = (root / "Assets/Scripts/Core/ArenaVentRules.cs").read_text(encoding="utf-8")
+    ring = (root / "Assets/Scripts/Core/ArenaRingRules.cs").read_text(encoding="utf-8")
+    director = (root / "Assets/Scripts/Combat/ArenaMechanicsDirector.cs").read_text(encoding="utf-8")
+    cell = (root / "Assets/Scripts/Combat/ArenaFuelCell.cs").read_text(encoding="utf-8")
+    plasma = (root / "Assets/Scripts/Combat/ArenaPlasmaVent.cs").read_text(encoding="utf-8")
+    ship = (root / "Assets/Scripts/Player/ShipController.cs").read_text(encoding="utf-8")
+    waves = (root / "Assets/Scripts/Core/WaveManager.cs").read_text(encoding="utf-8")
+    factory = (root / "Assets/Scripts/Content/ContentFactory.cs").read_text(encoding="utf-8")
+    hitbox = (root / "Assets/Scripts/Core/ShipHitbox.cs").read_text(encoding="utf-8")
+    exposure = (root / "Assets/Scripts/Core/WorldFloorExposure.cs").read_text(encoding="utf-8")
+    vfx = (root / "Assets/Scripts/Combat/VfxKit.cs").read_text(encoding="utf-8")
+
+    assert "using UnityEngine" not in fuel
+    assert "using UnityEngine" not in vent
+    assert "using UnityEngine" not in ring
+    assert "HitPoints = 2" in fuel
+    assert "ChainDelaySeconds = 0.20f" in fuel
+    assert "ExplosionRadius = 6.5f" in fuel
+    assert "PlayerSafeRadius = 5.5f" in fuel
+    assert "EnemyDamage = 4" in fuel
+    assert "BossDamageCap = 4" in fuel
+    assert "AsteroidDamage = 2" in fuel
+    assert "PlayerDamage = 1" in fuel
+    assert "MaxPerWave = 3" in fuel
+    assert "BossWaveCount = 2" in fuel
+    assert "MinPlayerDistance = 9f" in fuel
+    assert "MinCellDistance = 10f" in fuel
+    assert "LayoutWorld(worldNumber) == 1" in fuel
+    assert "PairCount = 3" in vent
+    assert "PairRadius = 15f" in vent
+    assert "BeamLength = 7.5f" in vent
+    assert "BeamWidth = 2.2f" in vent
+    assert "TelegraphSeconds = 1.2f" in vent
+    assert "TelegraphEasySeconds = 1.5f" in vent
+    assert "ActiveSeconds = 1.8f" in vent
+    assert "CooldownSeconds = 6.5f" in vent
+    assert "CycleSeconds = 9.5f" in vent
+    assert "StaggerSeconds = 3.0f" in vent
+    assert "EnemyCycleCap = 7" in vent
+    assert "BossCycleCap = 3" in vent
+    assert "PlayerCycleCap = 1" in vent
+    assert "LayoutWorld(worldNumber) == 2" in vent
+    assert "PillarRadius = 6.5f" in ring
+    assert "OuterRadius = 30f" in ring
+    assert "FreeRingWidth = 23.5f" in ring
+    assert "BoostOrbit = 18f" in ring
+    assert "BoostRadius = 4.5f" in ring
+    assert "BoostedMaxSpeed = 20.8f" in ring
+    assert "BoostedThrust = 37.8f" in ring
+    assert "DecaySeconds = 0.8f" in ring
+    assert "TailwindMax = 4f" in ring
+    assert "LayoutWorld(worldNumber) == 3" in ring
+    assert "Arena_HazardPylon" in director
+    assert "Arena_NavBuoy" in director
+    assert "Hangar_FuelCell" in director
+    assert "WorldArenaPalette" in director
+    assert "AudioCues" in cell and "PostStack" in cell
+    assert "AudioCues" in plasma
+    assert "ArenaMechanicsDirector.BeginWave" in waves
+    assert "ArenaFuelCellRules.EnabledForWorld" in director
+    assert "ArenaVentRules.EnabledForWorld" in director
+    assert "ArenaRingRules.EnabledForWorld" in director
+    assert "public const float MaxSpeed = 16f" in ship
+    assert "public const float Thrust = 28f" in ship
+    assert "Radius = 0.55f" in hitbox
+    assert "Height = 3f" in hitbox
+    assert "CapMeshScale" in exposure
+    assert "W2 stays on the 0.48 disc" in factory
+    assert "ClearWave" in vfx
+    assert "LongRun" not in director and "LongRun" not in waves
+
+    from roslyn_core_check import find_dotnet
+
+    dotnet = find_dotnet()
+    assert dotnet, "arena stage 2 tests need dotnet"
+    work = Path(os.environ.get("TMPDIR", "/tmp")) / "agr-arena-stage2"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    for name in ("ArenaFuelCellRules.cs", "ArenaVentRules.cs", "ArenaRingRules.cs"):
+        shutil.copyfile(root / "Assets/Scripts/Core" / name, work / name)
+    (work / "Program.cs").write_text(
+        """
+using System;
+class Program
+{
+    static void Main()
+    {
+        if (!AsteroidsGoneRogue.ArenaFuelCellRules.SelfCheck()) throw new Exception("fuel");
+        if (!AsteroidsGoneRogue.ArenaVentRules.SelfCheck()) throw new Exception("vent");
+        if (!AsteroidsGoneRogue.ArenaRingRules.SelfCheck()) throw new Exception("ring");
+        if (AsteroidsGoneRogue.ArenaFuelCellRules.CountForWave(1) != 3) throw new Exception("w1 count");
+        if (AsteroidsGoneRogue.ArenaFuelCellRules.CountForWave(5) != 2) throw new Exception("boss cells");
+        if (AsteroidsGoneRogue.ArenaFuelCellRules.CountForWave(6) != 0) throw new Exception("w2 cells");
+        if (AsteroidsGoneRogue.ArenaFuelCellRules.CountForWave(11) != 0) throw new Exception("w3 cells");
+        if (AsteroidsGoneRogue.ArenaFuelCellRules.CountForWave(16) != 0) throw new Exception("w4 cells");
+        if (AsteroidsGoneRogue.ArenaFuelCellRules.PlayerBlastDamage(5.5f) != 1) throw new Exception("margin in");
+        if (AsteroidsGoneRogue.ArenaFuelCellRules.PlayerBlastDamage(5.6f) != 0) throw new Exception("margin out");
+        if (AsteroidsGoneRogue.ArenaFuelCellRules.EnemyBlastDamage(true) != 4) throw new Exception("boss cap");
+        if (AsteroidsGoneRogue.ArenaVentRules.EnabledForWave(6) != true) throw new Exception("w2 vents");
+        if (AsteroidsGoneRogue.ArenaVentRules.EnabledForWave(1) != false) throw new Exception("w1 vents");
+        if (AsteroidsGoneRogue.ArenaVentRules.EnabledForWave(16) != false) throw new Exception("w4 vents");
+        if (AsteroidsGoneRogue.ArenaVentRules.TelegraphFor(true) != 1.5f) throw new Exception("easy");
+        if (AsteroidsGoneRogue.ArenaVentRules.ActivePairCount(1.3f, false) != 1) throw new Exception("one active");
+        if (AsteroidsGoneRogue.ArenaVentRules.ActivePairCount(3.1f, false) != 0) throw new Exception("stagger gap");
+        if (!AsteroidsGoneRogue.ArenaVentRules.AtMostOneActive(false)) throw new Exception("overlap");
+        if (!AsteroidsGoneRogue.ArenaVentRules.AtMostOneActive(true)) throw new Exception("easy overlap");
+        if (AsteroidsGoneRogue.ArenaRingRules.EnabledForWave(11) != true) throw new Exception("w3 ring");
+        if (AsteroidsGoneRogue.ArenaRingRules.EnabledForWave(21) != false) throw new Exception("w5 ring");
+        if (AsteroidsGoneRogue.ArenaRingRules.EnabledForWave(31) != false) throw new Exception("w7 ring");
+        float ox, oz;
+        AsteroidsGoneRogue.ArenaRingRules.ClampOutOfPillar(0f, 0f, 0.55f, out ox, out oz);
+        if (AsteroidsGoneRogue.ArenaRingRules.InsidePillar(ox, oz, 0.55f)) throw new Exception("clamp");
+        if (Math.Abs(AsteroidsGoneRogue.ArenaRingRules.MaxSpeed(16f, 1f) - 20.8f) > 0.001f) throw new Exception("speed");
+        if (Math.Abs(AsteroidsGoneRogue.ArenaRingRules.Thrust(28f, 1f) - 37.8f) > 0.001f) throw new Exception("thrust");
+        if (AsteroidsGoneRogue.ArenaRingRules.BoostFactor(false, 0.8f) != 0f) throw new Exception("decay");
+        Console.WriteLine("arena-stage2-ok");
+    }
+}
+""",
+        encoding="utf-8",
+    )
+    (work / "arena2.csproj").write_text(
+        "\n".join(
+            (
+                '<Project Sdk="Microsoft.NET.Sdk">',
+                "  <PropertyGroup>",
+                "    <OutputType>Exe</OutputType>",
+                "    <TargetFramework>net8.0</TargetFramework>",
+                "    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>",
+                "    <Nullable>disable</Nullable>",
+                "    <ImplicitUsings>disable</ImplicitUsings>",
+                "  </PropertyGroup>",
+                "  <ItemGroup>",
+                '    <Compile Include="ArenaFuelCellRules.cs" />',
+                '    <Compile Include="ArenaVentRules.cs" />',
+                '    <Compile Include="ArenaRingRules.cs" />',
+                '    <Compile Include="Program.cs" />',
+                "  </ItemGroup>",
+                "</Project>",
+                "",
+            )
+        ),
+        encoding="utf-8",
+    )
+    env_vars = os.environ.copy()
+    env_vars["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
+    env_vars["DOTNET_NOLOGO"] = "1"
+    env_vars["DOTNET_ROOT"] = str(Path(dotnet).resolve().parent)
+    env_vars["PATH"] = str(Path(dotnet).resolve().parent) + os.pathsep + env_vars.get("PATH", "")
+    result = subprocess.run(
+        [dotnet, "run", "--project", str(work / "arena2.csproj"), "-v", "q"],
+        cwd=work,
+        env=env_vars,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "arena-stage2-ok" in result.stdout
 
 
 def test_standalone_win64_build_entry() -> None:

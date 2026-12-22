@@ -10,7 +10,9 @@ namespace AsteroidsGoneRogue
         EnemyContact,
         HazardContact,
         EnemyBolt,
-        BossBolt
+        BossBolt,
+        FuelCell,
+        PlasmaVent
     }
 
     /// <summary>
@@ -194,6 +196,10 @@ namespace AsteroidsGoneRogue
                     return Loc.T("fail.bolt", "Enemy bolt");
                 case DamageCause.BossBolt:
                     return Loc.T("fail.boss_bolt", "Boss Guardian bolt");
+                case DamageCause.FuelCell:
+                    return Loc.T("fail.fuel_cell", "Fuel cell blast");
+                case DamageCause.PlasmaVent:
+                    return Loc.T("fail.plasma_vent", "Plasma vent");
                 default:
                     return Loc.T("fail.unknown", "Unknown cause");
             }
@@ -224,6 +230,12 @@ namespace AsteroidsGoneRogue
                     break;
                 case DamageCause.BossBolt:
                     core = Loc.T("fail.src.boss_bolt", "Boss Guardian bolt");
+                    break;
+                case DamageCause.FuelCell:
+                    core = Loc.T("fail.src.fuel_cell", "Fuel cell");
+                    break;
+                case DamageCause.PlasmaVent:
+                    core = Loc.T("fail.src.plasma_vent", "Plasma vent");
                     break;
                 case DamageCause.EnemyBolt:
                     core = Loc.Tf("fail.src.bolt", "{0} bolt", name);

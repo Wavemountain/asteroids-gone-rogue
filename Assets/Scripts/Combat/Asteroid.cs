@@ -60,6 +60,8 @@ namespace AsteroidsGoneRogue
             }
 
             KeepInPlay();
+            float radius = _size == AsteroidSize.Large ? 2.4f : 0.9f;
+            ArenaMechanicsDirector.PushOut(transform, radius);
         }
 
         private void LateUpdate()

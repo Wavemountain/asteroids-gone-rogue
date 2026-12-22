@@ -1200,6 +1200,8 @@ namespace AsteroidsGoneRogue
                 cleared = SpawnClearance.Place(position, player.position, WaveManager.ArenaRadius - 1.5f, 0f, safe);
             }
 
+            EnemyKind kind = EnemyCatalog.FromVisual(visualName);
+            cleared = ArenaMechanicsDirector.SafePoint(cleared, EnemyCatalog.ColliderRadius(kind));
             root.transform.position = cleared;
 
             Rigidbody body = root.AddComponent<Rigidbody>();
@@ -1210,8 +1212,6 @@ namespace AsteroidsGoneRogue
                 | RigidbodyConstraints.FreezeRotationX
                 | RigidbodyConstraints.FreezeRotationZ;
             body.collisionDetectionMode = CollisionDetectionMode.Continuous;
-
-            EnemyKind kind = EnemyCatalog.FromVisual(visualName);
             CapsuleCollider collider = root.AddComponent<CapsuleCollider>();
             collider.direction = 2;
             collider.radius = EnemyCatalog.ColliderRadius(kind);
@@ -1662,7 +1662,8 @@ namespace AsteroidsGoneRogue
             }
 
             drift.y = 0f;
-            root.transform.position = new Vector3(position.x, ArenaWrap.PlayY, position.z);
+            Vector3 placedRock = ArenaMechanicsDirector.SafePoint(position, meters * 0.5f);
+            root.transform.position = new Vector3(placedRock.x, ArenaWrap.PlayY, placedRock.z);
 
             Rigidbody body = root.AddComponent<Rigidbody>();
             body.useGravity = false;
@@ -1724,7 +1725,7 @@ namespace AsteroidsGoneRogue
                 root.transform.SetParent(_pickupRoot, false);
             }
 
-            root.transform.position = position;
+            root.transform.position = ArenaMechanicsDirector.SafePoint(position, 0.7f);
             Pickup.Kind kind = Pickup.KindFromName(visualName);
             Material fallback = _accent;
             string pickupMesh = "Pickup_Generic";
