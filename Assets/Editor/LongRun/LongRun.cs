@@ -400,6 +400,8 @@ namespace AsteroidsGoneRogue.EditorTools
                 return;
             }
 
+            LongRunBossLog.AbsorbEventsOnce(Path.Combine(state.OutDir, "events.jsonl"));
+
             try
             {
                 TickBody(state);
@@ -715,6 +717,7 @@ namespace AsteroidsGoneRogue.EditorTools
             }
 
             LogEvent(state, "resume", "resume", WorldOf(session), WaveOf(session), CreditsOf(session), LivesOf(session), ",\"result\":\"PASS\",\"mismatches\":\"\"");
+            LongRunBossLog.AbsorbEvents(Path.Combine(state.OutDir, "events.jsonl"));
             state.ProgressUtc = DateTime.UtcNow.Ticks;
             state.Phase = "play";
             state.Settle = 0;
@@ -2911,6 +2914,7 @@ namespace AsteroidsGoneRogue.EditorTools
             NoteDiagnostics(state);
             LongRunFrames.Flush();
             FlushLogs(state);
+            LongRunBossLog.AbsorbEvents(Path.Combine(state.OutDir, "events.jsonl"));
             string verdict = VerdictOf(state);
             string summaryPath = Path.Combine(state.OutDir, "summary.md");
             string summaryText = Summary(state, verdict, savesOk, saveDetail, prefsOk, prefsDetail);

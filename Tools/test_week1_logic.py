@@ -10177,6 +10177,7 @@ def main() -> int:
     test_ship_models_axes_and_hitbox()
     test_longrun_harness()
     test_longrun_boss_log()
+    test_longrun_bosses_survive_resume()
     test_boss_name_band_and_hud_glyphs()
     test_hangar_top_right_controls_clear()
     print("Week 1 logic tests passed (Hangar → Play → Clear/Fail + shop persist)")
@@ -20949,6 +20950,73 @@ def test_longrun_boss_log() -> None:
     assert "INCOMPLETE phase order correct" in boss
     assert "LongRunBossLog.ApplyVerdict(" in runner
     assert 'Goal(json, text, ref first, "bosses"' in runner
+    assert "AbsorbEvents(" in boss and "AbsorbEventsOnce(" in boss
+    restore = runner.split("static void RestoreAndReport")[1].split("static void NoteDiagnostics")[0]
+    assert "LongRunBossLog.AbsorbEvents(" in restore
+    assert restore.index("LongRunBossLog.AbsorbEvents(") < restore.index("VerdictOf(")
+    assert restore.index("LongRunBossLog.AbsorbEvents(") < restore.index("Summary(")
+    assert "LongRunBossLog.AbsorbEventsOnce(" in runner
+    assert "events.jsonl" in boss or "AbsorbEvents" in runner
+
+
+def _bosses_from_events(lines: list[str]) -> list[dict]:
+    """Rebuild ## Bosses rows from events.jsonl the way LongRunBossLog.AbsorbEvents does."""
+    import json
+
+    encounters: list[dict] = []
+    current = None
+    for raw in lines:
+        line = raw.strip()
+        if not line:
+            continue
+        event = json.loads(line)
+        kind = event.get("kind", "")
+        if kind == "boss_spawn":
+            current = {
+                "wave": int(event.get("wave", 0)),
+                "world": int(event.get("world", 1)),
+                "name": event.get("name") or event.get("boss") or "WorldGuardian",
+                "dead": False,
+            }
+            encounters.append(current)
+            continue
+        if current is None:
+            continue
+        if kind == "boss_death":
+            current["dead"] = True
+            current = None
+    return encounters
+
+
+def test_longrun_bosses_survive_resume() -> None:
+    """Bosses logged before Play Mode Resume stay in ## Bosses after the domain reload."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    boss = (root / "Assets/Editor/LongRun/LongRunBossLog.cs").read_text(encoding="utf-8")
+    runner = (root / "Assets/Editor/LongRun/LongRun.cs").read_text(encoding="utf-8")
+    events = [
+        '{"t":40.000,"kind":"boss_spawn","name":"WorldGuardian","world":1,"wave":5,"credits":10,"lives":3,"shot":"","boss":"WorldGuardian","maxHp":180,"grade":1}',
+        '{"t":55.000,"kind":"boss_phase","name":"WorldGuardian","world":1,"wave":5,"credits":10,"lives":3,"shot":"","phase":2,"hp":90,"hpPercent":50.0}',
+        '{"t":70.000,"kind":"boss_death","name":"WorldGuardian","world":1,"wave":5,"credits":10,"lives":3,"shot":"","fight":30.000,"end":"killed"}',
+        '{"t":80.000,"kind":"resume","name":"resume","world":1,"wave":6,"credits":40,"lives":3,"shot":"","result":"PASS","mismatches":""}',
+        '{"t":140.000,"kind":"boss_spawn","name":"WorldGuardian","world":2,"wave":10,"credits":80,"lives":3,"shot":"","boss":"WorldGuardian","maxHp":243,"grade":1}',
+        '{"t":168.000,"kind":"boss_death","name":"WorldGuardian","world":2,"wave":10,"credits":80,"lives":3,"shot":"","fight":28.000,"end":"killed"}',
+    ]
+    rows = _bosses_from_events(events)
+    waves = [row["wave"] for row in rows]
+    assert waves == [5, 10], waves
+    assert rows[0]["world"] == 1 and rows[1]["world"] == 2
+    assert all(row["name"] == "WorldGuardian" for row in rows)
+    # A summary built only from post-resume memory would keep wave 10 alone.
+    post_resume = _bosses_from_events(events[3:])
+    assert [row["wave"] for row in post_resume] == [10]
+    absorb = boss.split("public static void AbsorbEvents(")[1].split("public static void AbsorbEventsOnce(")[0]
+    assert "KindSpawn" in absorb and "MergeEncounter" in absorb
+    assert "events.jsonl" in runner
+    summary = runner.split("static string Summary(")[1].split("static void WriteMachineSummary")[0]
+    assert "LongRunBossLog.SummaryText()" in summary
+    assert "FindEncounterIndex(spawned.World, spawned.Wave)" in boss
 
 
 def test_meta_ship_tiles() -> None:

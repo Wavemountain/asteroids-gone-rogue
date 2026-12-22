@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Reflection;
 using System.Text;
 using UnityEngine;
@@ -114,6 +115,7 @@ namespace AsteroidsGoneRogue.EditorTools
         static int _cadenceIndex;
         static int _barWave = -999;
         static bool _barTaken;
+        static bool _absorbed;
 
         public static void Reset()
         {
@@ -130,6 +132,83 @@ namespace AsteroidsGoneRogue.EditorTools
             _cadenceIndex = 0;
             _barWave = -999;
             _barTaken = false;
+            _absorbed = false;
+        }
+
+        /// <summary>
+        /// Play Mode Resume reloads the domain and drops static encounter
+        /// state. Rebuild any missing bosses from the full events.jsonl so
+        /// ## Bosses still lists fights from before the resume.
+        /// </summary>
+        public static void AbsorbEvents(string path)
+        {
+            Ensure();
+            if (path == null || path.Length == 0 || !File.Exists(path))
+            {
+                return;
+            }
+
+            string[] lines;
+            try
+            {
+                lines = File.ReadAllLines(path);
+            }
+            catch (IOException)
+            {
+                return;
+            }
+
+            Watch current = null;
+            for (int index = 0; index < lines.Length; index++)
+            {
+                string line = lines[index];
+                if (line == null || line.Length == 0)
+                {
+                    continue;
+                }
+
+                string kind = JsonText(line, "kind");
+                if (kind == KindSpawn)
+                {
+                    Watch spawned = WatchFromSpawn(line);
+                    if (FindEncounterIndex(spawned.World, spawned.Wave) >= 0)
+                    {
+                        // Live poll already owns this fight. Do not replay
+                        // events onto it or the phase and attack counts double.
+                        current = null;
+                        continue;
+                    }
+
+                    MergeEncounter(spawned);
+                    current = FindEncounterWatch(spawned.World, spawned.Wave);
+                    continue;
+                }
+
+                if (current == null)
+                {
+                    continue;
+                }
+
+                ApplyEvent(current, kind, line);
+                if (kind == KindDeath)
+                {
+                    current = null;
+                }
+            }
+
+            BindOpenSlots();
+            _absorbed = true;
+        }
+
+        public static void AbsorbEventsOnce(string path)
+        {
+            if (_absorbed)
+            {
+                return;
+            }
+
+            AbsorbEvents(path);
+            _absorbed = true;
         }
 
         public static int Poll(Note[] sink, int capacity, int world, int wave, float elapsed, bool combat)
@@ -163,6 +242,11 @@ namespace AsteroidsGoneRogue.EditorTools
                     int hpNow = enemy.CurrentHp;
                     bool alive = hpNow > 0 && !ReadBool(_deadField, enemy, false);
                     int slot = FindSlot(id);
+                    if (slot < 0)
+                    {
+                        slot = RebindOpenWave(id, world, wave);
+                    }
+
                     if (slot < 0)
                     {
                         int prior = FindDead(id);
@@ -353,6 +437,336 @@ namespace AsteroidsGoneRogue.EditorTools
             }
 
             return observed[expected.Length] == ' ';
+        }
+
+        static Watch WatchFromSpawn(string line)
+        {
+            Watch watch = new Watch();
+            Clear(watch);
+            watch.Used = true;
+            watch.Name = JsonText(line, "name");
+            if (watch.Name.Length == 0)
+            {
+                watch.Name = JsonText(line, "boss");
+            }
+
+            if (watch.Name.Length == 0)
+            {
+                watch.Name = "WorldGuardian";
+            }
+
+            watch.World = JsonInt(line, "world", 1);
+            if (watch.World < 1)
+            {
+                watch.World = 1;
+            }
+
+            watch.Wave = JsonInt(line, "wave", 0);
+            watch.MaxHp = JsonInt(line, "maxHp", 1);
+            if (watch.MaxHp < 1)
+            {
+                watch.MaxHp = 1;
+            }
+
+            watch.LastHp = watch.MaxHp;
+            watch.Grade = JsonInt(line, "grade", 1);
+            watch.SpawnElapsed = JsonFloat(line, "t", 0f);
+            watch.BossId = "w" + watch.World.ToString(CultureInfo.InvariantCulture)
+                + "-wave" + watch.Wave.ToString(CultureInfo.InvariantCulture);
+            watch.Phase = 0;
+            return watch;
+        }
+
+        static void ApplyEvent(Watch watch, string kind, string line)
+        {
+            if (watch == null || kind == null)
+            {
+                return;
+            }
+
+            if (kind == KindPhase)
+            {
+                int display = JsonInt(line, "phase", 0);
+                int hp = JsonInt(line, "hp", watch.LastHp);
+                float elapsed = JsonFloat(line, "t", watch.SpawnElapsed);
+                if (display > 0)
+                {
+                    watch.Phase = display - 1;
+                    if (watch.Phases < PhaseHist)
+                    {
+                        watch.PhaseTime[watch.Phases] = elapsed;
+                        watch.PhaseNum[watch.Phases] = display;
+                        watch.PhaseHp[watch.Phases] = hp;
+                    }
+
+                    watch.Phases += 1;
+                }
+
+                watch.LastHp = hp;
+                return;
+            }
+
+            if (kind == KindStaggerStart)
+            {
+                watch.Stagger = true;
+                watch.StaggerFloor = JsonInt(line, "floor", watch.StaggerFloor);
+                watch.StaggerMin = JsonInt(line, "hp", watch.LastHp);
+                watch.StaggerStopped = watch.StaggerMin <= watch.StaggerFloor;
+                watch.StaggerBroke = watch.StaggerMin < watch.StaggerFloor;
+                return;
+            }
+
+            if (kind == KindStaggerEnd)
+            {
+                float duration = JsonFloat(line, "duration", 0f);
+                int display = JsonInt(line, "phase", watch.Phase + 1);
+                int floor = JsonInt(line, "floor", watch.StaggerFloor);
+                int minHp = JsonInt(line, "minHp", watch.StaggerMin);
+                bool stopped = JsonText(line, "stopped") == "true";
+                bool held = JsonText(line, "held") == "true";
+                if (watch.Staggers < StaggerHist)
+                {
+                    int slot = watch.Staggers;
+                    watch.Dur[slot] = duration;
+                    watch.StaggerPhase[slot] = display;
+                    watch.Floor[slot] = floor;
+                    watch.Min[slot] = minHp;
+                    watch.Stopped[slot] = stopped;
+                    watch.Broke[slot] = !held;
+                }
+
+                watch.Staggers += 1;
+                watch.Stagger = false;
+                return;
+            }
+
+            if (kind == KindHp)
+            {
+                watch.LastHp = JsonInt(line, "hp", watch.LastHp);
+                return;
+            }
+
+            if (kind == KindAttack)
+            {
+                int display = JsonInt(line, "phase", watch.Phase + 1);
+                string attack = JsonText(line, "attack");
+                if (attack.Length > 0)
+                {
+                    RememberAttack(watch, display, attack);
+                }
+
+                if (JsonText(line, "during_stagger") == "true")
+                {
+                    watch.AttacksInStagger += 1;
+                }
+
+                return;
+            }
+
+            if (kind == KindDeath)
+            {
+                watch.Dead = true;
+                watch.DeathElapsed = JsonFloat(line, "t", watch.SpawnElapsed);
+                watch.End = JsonText(line, "end");
+                if (watch.End.Length == 0)
+                {
+                    watch.End = "killed";
+                }
+            }
+        }
+
+        static void MergeEncounter(Watch incoming)
+        {
+            if (incoming == null || !incoming.Used)
+            {
+                return;
+            }
+
+            int existing = FindEncounterIndex(incoming.World, incoming.Wave);
+            if (existing >= 0)
+            {
+                Watch live = Encounters[existing];
+                if (live != null && live.Dead && !incoming.Dead)
+                {
+                    return;
+                }
+
+                if (live != null && !live.Dead && incoming.Dead)
+                {
+                    Encounters[existing] = incoming;
+                }
+
+                return;
+            }
+
+            int at = Encounters.Count;
+            for (int index = 0; index < Encounters.Count; index++)
+            {
+                Watch watch = Encounters[index];
+                if (watch != null && watch.Wave > incoming.Wave)
+                {
+                    at = index;
+                    break;
+                }
+            }
+
+            Encounters.Insert(at, incoming);
+        }
+
+        static int FindEncounterIndex(int world, int wave)
+        {
+            for (int index = 0; index < Encounters.Count; index++)
+            {
+                Watch watch = Encounters[index];
+                if (watch != null && watch.Used && watch.World == world && watch.Wave == wave)
+                {
+                    return index;
+                }
+            }
+
+            return -1;
+        }
+
+        static Watch FindEncounterWatch(int world, int wave)
+        {
+            int index = FindEncounterIndex(world, wave);
+            if (index < 0)
+            {
+                return null;
+            }
+
+            return Encounters[index];
+        }
+
+        static void BindOpenSlots()
+        {
+            for (int index = 0; index < Encounters.Count; index++)
+            {
+                Watch watch = Encounters[index];
+                if (watch == null || !watch.Used || watch.Dead)
+                {
+                    continue;
+                }
+
+                bool bound = false;
+                for (int slot = 0; slot < Slots.Length; slot++)
+                {
+                    if (Slots[slot] == watch)
+                    {
+                        bound = true;
+                        break;
+                    }
+                }
+
+                if (bound)
+                {
+                    continue;
+                }
+
+                int free = FreeSlot();
+                if (free >= 0)
+                {
+                    Slots[free] = watch;
+                }
+            }
+        }
+
+        static int RebindOpenWave(UnityEngine.EntityId id, int world, int wave)
+        {
+            for (int index = 0; index < Slots.Length; index++)
+            {
+                Watch watch = Slots[index];
+                if (watch == null || !watch.Used || watch.Dead)
+                {
+                    continue;
+                }
+
+                if (watch.World == world && watch.Wave == wave)
+                {
+                    watch.Id = id;
+                    watch.BossId = id.ToString();
+                    return index;
+                }
+            }
+
+            Watch open = FindEncounterWatch(world, wave);
+            if (open == null || open.Dead)
+            {
+                return -1;
+            }
+
+            int free = FreeSlot();
+            if (free < 0)
+            {
+                return -1;
+            }
+
+            open.Id = id;
+            open.BossId = id.ToString();
+            Slots[free] = open;
+            return free;
+        }
+
+        static string JsonText(string line, string key)
+        {
+            if (line == null || key == null)
+            {
+                return string.Empty;
+            }
+
+            string token = "\"" + key + "\":\"";
+            int at = line.IndexOf(token, System.StringComparison.Ordinal);
+            if (at < 0)
+            {
+                token = "\"" + key + "\":";
+                at = line.IndexOf(token, System.StringComparison.Ordinal);
+                if (at < 0)
+                {
+                    return string.Empty;
+                }
+
+                int raw = at + token.Length;
+                int end = raw;
+                while (end < line.Length && line[end] != ',' && line[end] != '}')
+                {
+                    end += 1;
+                }
+
+                return line.Substring(raw, end - raw).Trim().Trim('"');
+            }
+
+            int start = at + token.Length;
+            int close = line.IndexOf('"', start);
+            if (close < 0)
+            {
+                return string.Empty;
+            }
+
+            return line.Substring(start, close - start);
+        }
+
+        static int JsonInt(string line, string key, int fallback)
+        {
+            string raw = JsonText(line, key);
+            int value;
+            if (raw.Length == 0 || !int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
+            {
+                return fallback;
+            }
+
+            return value;
+        }
+
+        static float JsonFloat(string line, string key, float fallback)
+        {
+            string raw = JsonText(line, key);
+            float value;
+            if (raw.Length == 0 || !float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+            {
+                return fallback;
+            }
+
+            return value;
         }
 
         static void Ensure()
