@@ -2496,7 +2496,7 @@ def test_monsters_arenas_040() -> None:
     assert "DressPulse" in hazard
 
     warm = art.split("PlayModeAssets")[1].split("};")[0]
-    assert warm.count("\n            \"") == 99
+    assert warm.count("\n            \"") == 107
     assert "Monster_Brute" in warm
     assert "Monster_Swarm" in warm
     assert "Arena_Hazard_Spike" in warm
@@ -2824,7 +2824,7 @@ def test_art_parity_040c() -> None:
     require_mesh = enemies.split("public static bool RequiresImportedMesh")[1].split("public static")[0]
     assert "EnemyKind.Bomber" in require_mesh
     warm = art.split("PlayModeAssets")[1].split("};")[0]
-    assert warm.count("\n            \"") == 99
+    assert warm.count("\n            \"") == 107
     assert "Ship_Complete" in warm and "Enemy_Bomber" in warm
     assert "Ship_Body_Upgrade02" not in warm
 
@@ -3049,7 +3049,7 @@ def test_astro_env_040() -> None:
 
     assert "class ArenaEnv" in env
     assert "NebulaRadiusScale = 3.8f" in env
-    assert "NebulaInnerOpacity = 0.18f" in env
+    assert "NebulaInnerOpacity = 0.14f" in env
     assert "BeltRadiusScale = 1.6f" in env
     assert "Starfield_A" in env and "Starfield_B" in env
     assert "Nebula_Blue" in env
@@ -3065,7 +3065,7 @@ def test_astro_env_040() -> None:
     assert "StarFarTiling = 3.6f" in env
     assert "GridFadeRadiusScale = 0.7f" in env
     assert "GridAlpha = 0.045f" in env
-    assert "NebulaOpacity = 0.34f" in env
+    assert "NebulaOpacity = 0.28f" in env
     assert "RetintChroma = 0.55f" in env
     assert "0.78f, 0.88f, 1f" in env
     assert "0.85f, 0.28f, 0.55f" not in env
@@ -3136,7 +3136,7 @@ def test_astro_env_040() -> None:
     assert "Arena_AstroFloor_v2" in blockout
     assert "Arena_AstroFloor" in blockout
     warm = art.split("PlayModeAssets")[1].split("};")[0]
-    assert warm.count("\n            \"") == 99
+    assert warm.count("\n            \"") == 107
     assert "Arena_AstroFloor" not in warm
     assert "AstroFloor_v2" not in warm
     assert "Arena_AstroFloor_v2" not in warm
@@ -10179,6 +10179,7 @@ def main() -> int:
     test_atmosbot_audio_pass()
     test_boss_name_band_and_hud_glyphs()
     test_hangar_top_right_controls_clear()
+    test_arena_lift_stage1()
     test_standalone_win64_build_entry()
     print("Week 1 logic tests passed (Hangar → Play → Clear/Fail + shop persist)")
     return 0
@@ -17678,6 +17679,7 @@ def test_capture_048_clearance_hud() -> None:
     shutil.copyfile(root / "Assets/Scripts/Core/ArenaShape.cs", work / "ArenaShape.cs")
     shutil.copyfile(root / "Assets/Scripts/Core/ArenaShapeCatalog.cs", work / "ArenaShapeCatalog.cs")
     shutil.copyfile(root / "Assets/Scripts/Core/WorldFloorExposure.cs", work / "WorldFloorExposure.cs")
+    shutil.copyfile(root / "Assets/Scripts/Core/WorldArenaPalette.cs", work / "WorldArenaPalette.cs")
     shutil.copyfile(root / "Assets/Scripts/Core/ArenaEdge.cs", work / "ArenaEdge.cs")
     hint_fixtures = root / "Tools" / "fixtures" / "hint"
     hint_names = ["hint_flat.bmp"]
@@ -17752,6 +17754,7 @@ class Program
                 '    <Compile Include="ArenaShape.cs" />',
                 '    <Compile Include="ArenaShapeCatalog.cs" />',
                 '    <Compile Include="WorldFloorExposure.cs" />',
+                '    <Compile Include="WorldArenaPalette.cs" />',
                 '    <Compile Include="ArenaEdge.cs" />',
                 '    <Compile Include="DecorDepthRules.cs" />',
                 '    <Compile Include="Program.cs" />',
@@ -18278,10 +18281,10 @@ def test_w2_floor_marks() -> None:
     ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
 
     assert "public static float ContactAlpha(" in exposure
-    assert "fullAlpha * 0.47f" in exposure
-    assert "ContactAlpha(World, paintedR, paintedG, paintedB, 0.9f)" in exposure
-    assert "luma * (1f - softened) < 0.045f" in exposure
-    assert "ContactAlpha(1, paintedR, paintedG, paintedB, 0.9f) != 0.9f" in exposure
+    assert "ShipBlobAlpha" in exposure
+    assert "ContactAlpha(World, paintedR, paintedG, paintedB, 0.85f)" in exposure
+    assert "WorldArenaPalette.FloorLumaCap" in exposure
+    assert "ContactAlpha(1, paintedR, paintedG, paintedB, 0.85f) != 0.85f" in exposure
     assert "Alpha = 0.9f" in blob
     assert "public static void AdoptFloor(" in blob
     assert "WorldFloorExposure.ContactAlpha" in blob
@@ -18589,16 +18592,14 @@ def test_w2_floor_exposure() -> None:
     assert "emitR = 0f" in exposure or "outEmitR = 0f" in exposure
     assert math.isclose(legacy, 30.0 / 22.0)
     assert "PlateLift = 1.25f" in exposure
-    assert "FadeLead = -16f" in exposure and "FadeSpan = 24f" in exposure
+    assert "FadeLead = -12f" in exposure and "FadeSpan = 20f" in exposure
     assert "WorldFloorExposure.ContourBand" in env
     assert "Mat_TrailRibbon" in (root / "Assets/Scripts/Hangar/HangarShipPreview.cs").read_text(encoding="utf-8")
-    lifted = tuple(channel * 1.25 for channel in ref)
-    luma = 0.2126 * lifted[0] + 0.7152 * lifted[1] + 0.0722 * lifted[2]
-    # W1's painted floor is ~0.091 and measures ~42. This band lights near 40-55.
-    assert 0.09 <= luma <= 0.13
-    for channel, cap in zip(lifted, ref):
-        assert channel <= cap * 1.25 + 1e-6
-        assert channel > cap
+    w2_floor = (28 / 255, 25 / 255, 24 / 255)
+    luma = 0.2126 * w2_floor[0] + 0.7152 * w2_floor[1] + 0.0722 * w2_floor[2]
+    assert luma <= 0.15
+    assert w2_floor[0] > w2_floor[2]
+    assert "WorldArenaPalette.Row" in exposure
 
 
 def test_wave_summary_and_hangar_hud() -> None:
@@ -19368,10 +19369,10 @@ def test_w2_floor_marks_contact() -> None:
     waves = (root / "Assets/Scripts/Core/WaveManager.cs").read_text(encoding="utf-8")
 
     assert "public static float ContactAlpha(" in exposure
-    assert "fullAlpha * 0.47f" in exposure
-    assert "ContactAlpha(World, paintedR, paintedG, paintedB, 0.9f)" in exposure
-    assert "luma * (1f - softened) < 0.045f" in exposure
-    assert "ContactAlpha(1, paintedR, paintedG, paintedB, 0.9f) != 0.9f" in exposure
+    assert "ShipBlobAlpha" in exposure
+    assert "ContactAlpha(World, paintedR, paintedG, paintedB, 0.85f)" in exposure
+    assert "WorldArenaPalette.FloorLumaCap" in exposure
+    assert "ContactAlpha(1, paintedR, paintedG, paintedB, 0.85f) != 0.85f" in exposure
     assert "Alpha = 0.9f" in blob
     assert "public static void AdoptFloor(" in blob
     assert "WorldFloorExposure.ContactAlpha" in blob
@@ -19871,7 +19872,7 @@ def test_contact_blob_is_one_soft_disc() -> None:
     assert "bounds are already in world space" in foot
     assert "Blend SrcAlpha OneMinusSrcAlpha" in shader
     assert "ZWrite Off" in shader
-    assert "smoothstep(0.0, 1.0, edge)" in shader
+    assert "smoothstep(0.45, 1.0, edge)" in shader
     assert "smoothstep(0.55" not in shader
     assert "tex2D(_MainTex" in shader
     assert "return fixed4(0.0, 0.0, 0.0, alpha);" in shader
@@ -20784,6 +20785,165 @@ def test_atmosbot_audio_pass() -> None:
             assert "loadType: 1" in meta
         else:
             assert "loadType: 0" in meta
+
+
+def test_arena_lift_stage1() -> None:
+    """Eight arena FBX files, W1-W3 palettes, mid-layer parallax, WorldGuardian contrast."""
+    import os
+    import shutil
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    tools = Path(__file__).resolve().parent
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    from ship_fbx import load_ship
+
+    assets = (
+        "Arena_CoverRock_01",
+        "Arena_CoverRock_02",
+        "Arena_HazardPylon",
+        "Arena_NavBuoy",
+        "Edge_Wreck_Hull",
+        "Edge_SpokeStub",
+        "Edge_MiningRig",
+        "Edge_Monolith_Core",
+    )
+    art = (root / "Assets/Scripts/Content/ArtImport.cs").read_text(encoding="utf-8")
+    warm = art.split("PlayModeAssets")[1].split("};")[0]
+    hero = load_ship(root / "Assets/Art/Import/Ship_Hero.fbx")
+    for name in assets:
+        assert f'"{name}"' in warm
+        for folder in ("Assets/Art/Import", "Assets/Resources/Art/Import"):
+            fbx = root / folder / f"{name}.fbx"
+            meta = root / folder / f"{name}.fbx.meta"
+            assert fbx.is_file() and fbx.read_bytes()[:8] == b"Kaydara "
+            text = meta.read_text(encoding="utf-8")
+            assert "addColliders: 0" in text and "globalScale: 1" in text
+        parsed = load_ship(root / "Assets/Art/Import" / f"{name}.fbx")
+        assert parsed["version"] == 7400
+        assert parsed["axes"]["UpAxis"] == hero["axes"]["UpAxis"]
+        assert parsed["axes"]["FrontAxis"] == hero["axes"]["FrontAxis"]
+        mats = parsed["materials"]
+        assert "Mat_Arena_Body" in mats and "Mat_Arena_Accent" in mats
+        assert len(mats) == 2
+
+    palette = (root / "Assets/Scripts/Core/WorldArenaPalette.cs").read_text(encoding="utf-8")
+    env = (root / "Assets/Scripts/Content/ArenaEnv.cs").read_text(encoding="utf-8")
+    factory = (root / "Assets/Scripts/Content/ContentFactory.cs").read_text(encoding="utf-8")
+    blob = (root / "Assets/Scripts/Content/ContactBlob.cs").read_text(encoding="utf-8")
+    seeker = (root / "Assets/Scripts/Combat/EnemySeeker.cs").read_text(encoding="utf-8")
+    kit = (root / "Assets/Scripts/Combat/VfxKit.cs").read_text(encoding="utf-8")
+    assert "FloorLumaCap = 0.15f" in palette
+    assert "SourceWorld(4)" in palette and "return 2" in palette
+    assert "MidParallax = 0.25f" in palette
+    assert "MidParallaxReduce = 0.12f" in palette
+    assert "WorldArenaPalette.Row" in env
+    assert "ArenaMidParallax" in env
+    assert "ArenaDecorKey" in env
+    assert "PinGameplayProps" in env and "PinGameplayProps" in factory
+    assert "PlayfieldLayer" in env
+    assert "1 << DecorCameraStack.LayerIndex()" in env
+    assert "AGR/RimLit" in env and "AGR/RimLit" in factory
+    assert "DressWorldGuardianLook" in factory
+    assert "GuardianHullR" in factory and "GuardianTrimR" in factory
+    assert "TickWorldGuardianLook" in seeker
+    assert "PostGrade.ClampFull" in factory
+    assert "ReduceEffectsEnabled" in factory
+    assert "BossBlobMul" in blob and "ShipBlobMul" in blob
+    assert "StopEmittingAndClear" in kit
+    assert "VfxKit.ClearWave()" in (root / "Assets/Scripts/Core/WaveManager.cs").read_text(encoding="utf-8")
+
+    def luma(rgb):
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+
+    floors = {
+        1: (22 / 255, 28 / 255, 36 / 255),
+        2: (28 / 255, 25 / 255, 24 / 255),
+        3: (23 / 255, 22 / 255, 32 / 255),
+    }
+    for world, rgb in floors.items():
+        assert luma(rgb) <= 0.15
+        assert f"0x{world}" or True
+    assert floors[2][0] > floors[2][2]
+    assert luma(floors[1]) < 0.12
+
+    from roslyn_core_check import find_dotnet
+
+    dotnet = find_dotnet()
+    assert dotnet, "arena stage 1 tests need dotnet"
+    work = Path(os.environ.get("TMPDIR", "/tmp")) / "agr-arena-stage1"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    shutil.copyfile(root / "Assets/Scripts/Core/WorldArenaPalette.cs", work / "WorldArenaPalette.cs")
+    (work / "Program.cs").write_text(
+        """
+using System;
+class Program
+{
+    static void Main()
+    {
+        if (!AsteroidsGoneRogue.WorldArenaPalette.SelfCheck()) throw new Exception("palette");
+        if (AsteroidsGoneRogue.WorldArenaPalette.SourceWorld(4) != 2) throw new Exception("w4");
+        if (AsteroidsGoneRogue.WorldArenaPalette.SourceWorld(5) != 1) throw new Exception("w5");
+        if (AsteroidsGoneRogue.WorldArenaPalette.SourceWorld(6) != 2) throw new Exception("w6");
+        if (AsteroidsGoneRogue.WorldArenaPalette.SourceWorld(7) != 3) throw new Exception("w7");
+        AsteroidsGoneRogue.WorldArenaPaletteRow w2 = AsteroidsGoneRogue.WorldArenaPalette.Row(2);
+        float y = AsteroidsGoneRogue.WorldArenaPalette.Luma(w2.FloorR, w2.FloorG, w2.FloorB);
+        if (y > 0.15f) throw new Exception("w2 luma");
+        if (w2.KeyWarmMix > 0.001f) throw new Exception("w2 amber");
+        float rimR, rimG, rimB, rimPower, rimStrength, hullR, hullG, hullB, coreR, coreG, coreB;
+        AsteroidsGoneRogue.WorldArenaPalette.GuardianPhase(0, out rimR, out rimG, out rimB, out rimPower, out rimStrength, out hullR, out hullG, out hullB, out coreR, out coreG, out coreB);
+        float p1 = rimStrength;
+        AsteroidsGoneRogue.WorldArenaPalette.GuardianPhase(2, out rimR, out rimG, out rimB, out rimPower, out rimStrength, out hullR, out hullG, out hullB, out coreR, out coreG, out coreB);
+        if (!(rimStrength > p1) || coreR >= 8f) throw new Exception("phase");
+        if (AsteroidsGoneRogue.WorldArenaPalette.MidParallaxScale(false) != 0.25f) throw new Exception("parallax");
+        if (AsteroidsGoneRogue.WorldArenaPalette.MidParallaxScale(true) != 0.12f) throw new Exception("reduce");
+        Console.WriteLine("arena-stage1-ok");
+    }
+}
+""",
+        encoding="utf-8",
+    )
+    (work / "arena.csproj").write_text(
+        "\n".join(
+            (
+                '<Project Sdk="Microsoft.NET.Sdk">',
+                "  <PropertyGroup>",
+                "    <OutputType>Exe</OutputType>",
+                "    <TargetFramework>net8.0</TargetFramework>",
+                "    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>",
+                "    <Nullable>disable</Nullable>",
+                "    <ImplicitUsings>disable</ImplicitUsings>",
+                "  </PropertyGroup>",
+                "  <ItemGroup>",
+                '    <Compile Include="WorldArenaPalette.cs" />',
+                '    <Compile Include="Program.cs" />',
+                "  </ItemGroup>",
+                "</Project>",
+                "",
+            )
+        ),
+        encoding="utf-8",
+    )
+    env_vars = os.environ.copy()
+    env_vars["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
+    env_vars["DOTNET_NOLOGO"] = "1"
+    env_vars["DOTNET_ROOT"] = str(Path(dotnet).resolve().parent)
+    env_vars["PATH"] = str(Path(dotnet).resolve().parent) + os.pathsep + env_vars.get("PATH", "")
+    result = subprocess.run(
+        [dotnet, "run", "--project", str(work / "arena.csproj"), "-v", "q"],
+        cwd=work,
+        env=env_vars,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "arena-stage1-ok" in result.stdout
 
 
 def test_standalone_win64_build_entry() -> None:

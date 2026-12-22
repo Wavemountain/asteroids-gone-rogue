@@ -566,6 +566,11 @@ namespace AsteroidsGoneRogue
             _arenaApplied = true;
             FloorSurface.Invalidate();
             DecorCameraStack.ApplyLayer(_arenaRoot);
+            if (env != null)
+            {
+                env.PinGameplayProps();
+            }
+
             if (env != null && worldNumber == 1)
             {
                 // ApplyLayer already ran. Dress pins the disc on the decor
@@ -620,6 +625,12 @@ namespace AsteroidsGoneRogue
                 PremiumLook.AmbientChannel(lit.FillR),
                 PremiumLook.AmbientChannel(lit.FillG),
                 PremiumLook.AmbientChannel(lit.FillB),
+                1f);
+            WorldArenaPaletteRow pal = WorldArenaPalette.Row(litWorld);
+            combatFill = new Color(
+                PremiumLook.AmbientChannel(pal.AmbientR),
+                PremiumLook.AmbientChannel(pal.AmbientG),
+                PremiumLook.AmbientChannel(pal.AmbientB),
                 1f);
             RenderSettings.ambientLight = combatFill;
             if (wasShown != 0)
@@ -3268,7 +3279,9 @@ namespace AsteroidsGoneRogue
             }
 
             PinEnemyLayer(root.gameObject);
+            DressWorldGuardianLook(root, (int)BossPhase.One);
             CastFormShadow(root);
+            ContactBlob.Attach(root);
             return true;
         }
 
@@ -3301,6 +3314,148 @@ namespace AsteroidsGoneRogue
 
                 node.gameObject.SetActive(WorldGuardianMesh.PartActive(phase, part));
             }
+
+            DressWorldGuardianLook(root, phase);
+        }
+
+        public void TickWorldGuardianLook(Transform root, int phase)
+        {
+            if (root == null || phase < 2)
+            {
+                return;
+            }
+
+            float pulse = WorldArenaPalette.GuardianCorePulse(Time.unscaledTime, SettingsState.ReduceEffectsEnabled);
+            float coreR = ClampEmit((240f / 255f) * pulse, PostGrade.ClampFull);
+            float coreG = ClampEmit((90f / 255f) * pulse, PostGrade.ClampFull);
+            float coreB = ClampEmit((64f / 255f) * pulse, PostGrade.ClampFull);
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (renderer == null || renderer.gameObject.name != WorldGuardianMesh.Phase3Core)
+                {
+                    continue;
+                }
+
+                Material material = renderer.sharedMaterial;
+                if (material != null && material.HasProperty("_EmissionColor"))
+                {
+                    material.SetColor("_EmissionColor", new Color(coreR, coreG, coreB, 1f));
+                }
+            }
+        }
+
+        private void DressWorldGuardianLook(Transform root, int phase)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            float rimR;
+            float rimG;
+            float rimB;
+            float rimPower;
+            float rimStrength;
+            float hullEmitR;
+            float hullEmitG;
+            float hullEmitB;
+            float coreEmitR;
+            float coreEmitG;
+            float coreEmitB;
+            WorldArenaPalette.GuardianPhase(
+                phase,
+                out rimR,
+                out rimG,
+                out rimB,
+                out rimPower,
+                out rimStrength,
+                out hullEmitR,
+                out hullEmitG,
+                out hullEmitB,
+                out coreEmitR,
+                out coreEmitG,
+                out coreEmitB);
+            if (phase >= 2)
+            {
+                float pulse = WorldArenaPalette.GuardianCorePulse(Time.unscaledTime, SettingsState.ReduceEffectsEnabled);
+                coreEmitR = (240f / 255f) * pulse;
+                coreEmitG = (90f / 255f) * pulse;
+                coreEmitB = (64f / 255f) * pulse;
+            }
+
+            float clamp = PostGrade.ClampFull;
+            coreEmitR = ClampEmit(coreEmitR, clamp);
+            coreEmitG = ClampEmit(coreEmitG, clamp);
+            coreEmitB = ClampEmit(coreEmitB, clamp);
+
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (renderer == null || renderer.gameObject.name == "ContactBlob")
+                {
+                    continue;
+                }
+
+                string part = renderer.gameObject.name;
+                bool trim = part == WorldGuardianMesh.Phase2Pods || part == WorldGuardianMesh.Thrusters;
+                bool core = part == WorldGuardianMesh.Phase3Core || part == WorldGuardianMesh.Phase12Shroud || part == WorldGuardianMesh.Phase2Pods;
+                Material material = renderer.material;
+                Shader rimShader = Shader.Find("AGR/RimLit");
+                if (rimShader != null)
+                {
+                    material.shader = rimShader;
+                }
+
+                if (trim)
+                {
+                    material.color = new Color(WorldArenaPalette.GuardianTrimR, WorldArenaPalette.GuardianTrimG, WorldArenaPalette.GuardianTrimB, 1f);
+                    material.SetFloat("_Metallic", WorldArenaPalette.GuardianTrimMetallic);
+                    material.SetFloat("_Glossiness", WorldArenaPalette.GuardianTrimSmooth);
+                }
+                else
+                {
+                    material.color = new Color(WorldArenaPalette.GuardianHullR, WorldArenaPalette.GuardianHullG, WorldArenaPalette.GuardianHullB, 1f);
+                    material.SetFloat("_Metallic", WorldArenaPalette.GuardianHullMetallic);
+                    material.SetFloat("_Glossiness", WorldArenaPalette.GuardianHullSmooth);
+                }
+
+                if (material.HasProperty("_RimColor"))
+                {
+                    material.SetColor("_RimColor", new Color(rimR, rimG, rimB, 1f));
+                    material.SetFloat("_RimPower", rimPower);
+                    material.SetFloat("_RimStrength", rimStrength);
+                }
+
+                Color emit = new Color(hullEmitR, hullEmitG, hullEmitB, 1f);
+                if (core)
+                {
+                    emit = new Color(coreEmitR, coreEmitG, coreEmitB, 1f);
+                }
+
+                if (material.HasProperty("_EmissionColor"))
+                {
+                    material.SetColor("_EmissionColor", emit);
+                    material.EnableKeyword("_EMISSION");
+                }
+            }
+        }
+
+        private static float ClampEmit(float value, float clamp)
+        {
+            if (value < 0f)
+            {
+                return 0f;
+            }
+
+            if (value > clamp)
+            {
+                return clamp;
+            }
+
+            return value;
         }
 
         private static void FitWorldGuardianCollider(Transform root)

@@ -22,8 +22,8 @@ namespace AsteroidsGoneRogue
         /// Other worlds fade just outside the contour (lead 3, span 4).
         /// W2 starts inside the plate so the edge eases into space.
         /// </summary>
-        public const float FadeLead = -16f;
-        public const float FadeSpan = 24f;
+        public const float FadeLead = -12f;
+        public const float FadeSpan = 20f;
         public const float OtherFadeLead = 3f;
         public const float OtherFadeSpan = 4f;
 
@@ -81,18 +81,16 @@ namespace AsteroidsGoneRogue
             outEmitR = emitR;
             outEmitG = emitG;
             outEmitB = emitB;
+            WorldArenaPalette.CapFloor(ref outAlbedoR, ref outAlbedoG, ref outAlbedoB);
             if (world != World)
             {
                 return;
             }
 
-            float refR;
-            float refG;
-            float refB;
-            ReferenceAlbedo(out refR, out refG, out refB);
-            outAlbedoR = refR * PlateLift;
-            outAlbedoG = refG * PlateLift;
-            outAlbedoB = refB * PlateLift;
+            WorldArenaPaletteRow pal = WorldArenaPalette.Row(World);
+            outAlbedoR = pal.FloorR;
+            outAlbedoG = pal.FloorG;
+            outAlbedoB = pal.FloorB;
             if (outAlbedoR > 1f)
             {
                 outAlbedoR = 1f;
@@ -121,29 +119,13 @@ namespace AsteroidsGoneRogue
         /// </summary>
         public static float ContactAlpha(int world, float floorR, float floorG, float floorB, float fullAlpha)
         {
-            if (world != World)
+            WorldArenaPaletteRow pal = WorldArenaPalette.Row(world);
+            if (fullAlpha >= 0.89f)
             {
-                return fullAlpha;
+                return pal.BossBlobAlpha;
             }
 
-            float luma = (0.2126f * floorR) + (0.7152f * floorG) + (0.0722f * floorB);
-            if (luma >= 0.22f)
-            {
-                return fullAlpha;
-            }
-
-            float softened = fullAlpha * 0.47f;
-            if (softened < 0.35f)
-            {
-                softened = 0.35f;
-            }
-
-            if (softened > 0.5f)
-            {
-                softened = 0.5f;
-            }
-
-            return softened;
+            return pal.ShipBlobAlpha;
         }
 
         public static void ContourBand(int world, out float lead, out float span)
@@ -266,18 +248,24 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
-            if (!ProductWithinReference(albedoR, albedoG, albedoB, emitR, emitG, emitB))
+            WorldArenaPaletteRow locked = WorldArenaPalette.Row(World);
+            if (albedoR < locked.FloorR - 0.0001f || albedoR > locked.FloorR + 0.0001f)
             {
                 return false;
             }
 
-            if (albedoR < (refR * PlateLift) - 0.0001f || albedoR > (refR * PlateLift) + 0.0001f)
+            if (WorldArenaPalette.Luma(albedoR, albedoG, albedoB) > WorldArenaPalette.FloorLumaCap)
             {
                 return false;
             }
 
             Cap(3, refR, refG, refB, 0.25f, 0.1f, 0.05f, out albedoR, out albedoG, out albedoB, out emitR, out emitG, out emitB);
-            if (emitR != 0.25f || albedoR != refR)
+            if (emitR != 0.25f)
+            {
+                return false;
+            }
+
+            if (WorldArenaPalette.Luma(albedoR, albedoG, albedoB) > WorldArenaPalette.FloorLumaCap + 0.0001f)
             {
                 return false;
             }
@@ -298,37 +286,28 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
-            float paintedR = refR * PlateLift;
-            float paintedG = refG * PlateLift;
-            float paintedB = refB * PlateLift;
-            if (paintedR > 1f)
-            {
-                paintedR = 1f;
-            }
-
-            if (paintedG > 1f)
-            {
-                paintedG = 1f;
-            }
-
-            if (paintedB > 1f)
-            {
-                paintedB = 1f;
-            }
-
-            float softened = ContactAlpha(World, paintedR, paintedG, paintedB, 0.9f);
-            if (softened > 0.55f || softened < 0.35f)
+            WorldArenaPaletteRow painted = WorldArenaPalette.Row(World);
+            float paintedR = painted.FloorR;
+            float paintedG = painted.FloorG;
+            float paintedB = painted.FloorB;
+            float softened = ContactAlpha(World, paintedR, paintedG, paintedB, 0.85f);
+            if (softened > 0.80f || softened < 0.76f)
             {
                 return false;
             }
 
             float luma = (0.2126f * paintedR) + (0.7152f * paintedG) + (0.0722f * paintedB);
-            if (luma * (1f - softened) < 0.045f)
+            if (luma > WorldArenaPalette.FloorLumaCap)
             {
                 return false;
             }
 
-            if (ContactAlpha(1, paintedR, paintedG, paintedB, 0.9f) != 0.9f)
+            if (ContactAlpha(1, paintedR, paintedG, paintedB, 0.85f) != 0.85f)
+            {
+                return false;
+            }
+
+            if (ContactAlpha(1, paintedR, paintedG, paintedB, 0.9f) != 0.90f)
             {
                 return false;
             }

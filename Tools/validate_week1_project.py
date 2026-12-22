@@ -2100,6 +2100,7 @@ def main() -> int:
         "class EmissionTargets",
         "class WeaponSockets",
         "class ArenaEnv",
+        "class WorldArenaPalette",
         "class AchievementCatalog",
         "class AchievementPersist",
         "class SteamAchievements",
@@ -2248,6 +2249,14 @@ def main() -> int:
         "FX_ShockRing",
         "FX_MuzzleCard",
         "Boss_WorldGuardian",
+        "Arena_CoverRock_01",
+        "Arena_CoverRock_02",
+        "Arena_HazardPylon",
+        "Arena_NavBuoy",
+        "Edge_Wreck_Hull",
+        "Edge_SpokeStub",
+        "Edge_MiningRig",
+        "Edge_Monolith_Core",
     )
     for name in play_fbx:
         path = ROOT / f"Assets/Art/Import/{name}.fbx"

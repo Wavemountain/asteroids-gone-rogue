@@ -1074,6 +1074,11 @@ namespace AsteroidsGoneRogue
                 transform.localScale = Vector3.one * (_bossBaseScale * idle);
             }
 
+            if (_boss && _factory != null)
+            {
+                _factory.TickWorldGuardianLook(transform, _phase);
+            }
+
             if (now < _bossNext)
             {
                 return;
