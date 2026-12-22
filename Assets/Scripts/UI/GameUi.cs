@@ -383,10 +383,12 @@ namespace AsteroidsGoneRogue
         private static readonly Vector2 HangarMedalMax = new Vector2(HangarHudLayout.MedalRow.MaxX, HangarHudLayout.MedalRow.MaxY);
         private const float HintScrimAlpha = 0.62f;
         // Gear stays on the top-right. Mute / SFX / Music live in the settings panel.
-        public static readonly Vector2 SettingsGearMin = new Vector2(0.900f, 0.905f);
-        public static readonly Vector2 SettingsGearMax = new Vector2(0.988f, 0.995f);
-        public static readonly Vector2 DifficultyMin = new Vector2(0.748f, 0.905f);
-        public static readonly Vector2 DifficultyMax = new Vector2(0.888f, 0.995f);
+        public static readonly Vector2 SettingsGearMin = new Vector2(HangarHudLayout.SettingsGear.MinX, HangarHudLayout.SettingsGear.MinY);
+        public static readonly Vector2 SettingsGearMax = new Vector2(HangarHudLayout.SettingsGear.MaxX, HangarHudLayout.SettingsGear.MaxY);
+        public static readonly Vector2 MetaEntryMin = new Vector2(HangarHudLayout.MetaEntry.MinX, HangarHudLayout.MetaEntry.MinY);
+        public static readonly Vector2 MetaEntryMax = new Vector2(HangarHudLayout.MetaEntry.MaxX, HangarHudLayout.MetaEntry.MaxY);
+        public static readonly Vector2 DifficultyMin = new Vector2(HangarHudLayout.Difficulty.MinX, HangarHudLayout.Difficulty.MinY);
+        public static readonly Vector2 DifficultyMax = new Vector2(HangarHudLayout.Difficulty.MaxX, HangarHudLayout.Difficulty.MaxY);
         public static readonly Vector2 FirstFlightMin = new Vector2(0.02f, 0.800f);
         public static readonly Vector2 FirstFlightMax = new Vector2(0.98f, 0.995f);
         public const float FailedPreviewMaxY = 0.468f;
@@ -1754,6 +1756,18 @@ namespace AsteroidsGoneRogue
             {
                 Destroy(_boonCanvas);
                 _boonCanvas = null;
+            }
+
+            if (_shipThumbs != null)
+            {
+                for (int thumbIndex = 0; thumbIndex < _shipThumbs.Length; thumbIndex++)
+                {
+                    if (_shipThumbs[thumbIndex] != null)
+                    {
+                        Destroy(_shipThumbs[thumbIndex].gameObject);
+                        _shipThumbs[thumbIndex] = null;
+                    }
+                }
             }
 
             if (Instance == this)
@@ -3718,6 +3732,11 @@ namespace AsteroidsGoneRogue
 
             if (_panelGroup != null)
             {
+                if (_settingsOpen && _panelMotion.Dir != UiMotionDir.Out && alpha >= 0.99f)
+                {
+                    alpha = 1f;
+                }
+
                 _panelGroup.alpha = alpha;
                 bool open = alpha >= 0.99f && !_panelMotion.BlocksInput(reduce);
                 _panelGroup.interactable = open;
@@ -4144,6 +4163,15 @@ namespace AsteroidsGoneRogue
             float slide;
             _game.CopyCardMotion(out alpha, out slide);
             bool card = _game.CardMotionActive();
+            if (_settingsOpen)
+            {
+                _menuGroup.alpha = 1f;
+                _menuGroup.interactable = false;
+                _menuGroup.blocksRaycasts = false;
+                SlideCard(0f);
+                return;
+            }
+
             if (!card)
             {
                 _menuGroup.alpha = 1f;
@@ -5980,11 +6008,11 @@ namespace AsteroidsGoneRogue
                 return;
             }
 
-            _primary.interactable = true;
+            _primary.interactable = !_settingsOpen;
             Image plate = _primary.targetGraphic as Image;
             if (plate != null)
             {
-                plate.raycastTarget = true;
+                plate.raycastTarget = !_settingsOpen;
             }
 
             _primary.transform.SetAsLastSibling();
@@ -7274,6 +7302,9 @@ namespace AsteroidsGoneRogue
                 _bossLabel.text = Loc.T("ui.boss", "WORLD GUARDIAN");
             }
 
+            PlaceBossCount();
+            FitBossName();
+            FitBossCount();
             _bossRoot.SetActive(false);
         }
 
@@ -7295,6 +7326,7 @@ namespace AsteroidsGoneRogue
             if (_bossLabel != null)
             {
                 _bossLabel.text = Loc.T("ui.boss", "WORLD GUARDIAN");
+                FitBossName();
             }
 
             int bossHp = _waves.BossHp;
@@ -7314,6 +7346,7 @@ namespace AsteroidsGoneRogue
             if (_bossCount != null)
             {
                 _bossCount.text = bossHp + " / " + bossMax;
+                PlaceBossCount();
             }
         }
 
@@ -7584,6 +7617,8 @@ namespace AsteroidsGoneRogue
             PlacePlayPlate(_hudPlate, PlayHudLayout.CaptionMinY, PlayHudLayout.ScoreMaxY, corner);
             PlaceAnchored(_utilityHud, PlayHudLayout.UtilityMinX, PlayHudLayout.UtilityMinY, PlayHudLayout.UtilityMaxX, PlayHudLayout.UtilityMaxY);
             PlaceAnchored(_bossRoot, barMin, PlayHudLayout.BossMinY, barMax, PlayHudLayout.BossMaxY);
+            FitBossName();
+            PlaceBossCount();
             bool failed = _session != null && _session.Phase == GamePhase.Failed;
             if (!failed)
             {
@@ -8483,7 +8518,7 @@ namespace AsteroidsGoneRogue
             GameObject scrim = CreateFill(
                 "SettingsScrim",
                 _settingsRoot.transform,
-                UiTheme.WithAlpha(UiTheme.Void, 0.78f),
+                UiTheme.WithAlpha(UiTheme.Void, 1f),
                 Vector2.zero,
                 Vector2.one);
             Image scrimImage = scrim.GetComponent<Image>();
@@ -8508,6 +8543,9 @@ namespace AsteroidsGoneRogue
             Image panelImage = _settingsPanel.GetComponent<Image>();
             if (panelImage != null)
             {
+                Color plate = panelImage.color;
+                plate.a = 1f;
+                panelImage.color = plate;
                 panelImage.raycastTarget = true;
             }
 
@@ -8849,12 +8887,15 @@ namespace AsteroidsGoneRogue
             UiTheme.ApplyButton(row, false, false, false);
 
             _settingsReduceLabel = row.GetComponentInChildren<Text>();
-            _settingsReduceLabel.fontSize = 12;
+            _settingsReduceLabel.fontSize = UiTheme.BodyMin;
             _settingsReduceLabel.alignment = TextAnchor.MiddleLeft;
             _settingsReduceLabel.fontStyle = FontStyle.Bold;
             _settingsReduceLabel.color = UiTheme.Accent;
-            _settingsReduceLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _settingsReduceLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
             _settingsReduceLabel.verticalOverflow = VerticalWrapMode.Truncate;
+            _settingsReduceLabel.resizeTextForBestFit = true;
+            _settingsReduceLabel.resizeTextMinSize = 10;
+            _settingsReduceLabel.resizeTextMaxSize = UiTheme.BodyMin;
             _settingsReduceLabel.raycastTarget = false;
             Stretch(_settingsReduceLabel.rectTransform, new Vector2(0.03f, 0.06f), new Vector2(0.78f, 0.94f));
 
@@ -9731,7 +9772,7 @@ namespace AsteroidsGoneRogue
             {
                 _settingsReduceLabel.text = Loc.T(
                     "ui.settings.reduce",
-                    "Reduce effects: less screen shake, flashes and particles");
+                    "Fewer effects: less shake, flashes and particles");
             }
 
             if (_settingsReduceValue == null)
@@ -10938,15 +10979,28 @@ namespace AsteroidsGoneRogue
         private void SetSettingsNavigationLock(bool locked)
         {
             EventSystem es = EventSystem.current;
-            if (es == null)
+            if (es != null)
             {
-                return;
+                es.sendNavigationEvents = !locked;
+                if (locked)
+                {
+                    es.SetSelectedGameObject(null);
+                }
             }
 
-            es.sendNavigationEvents = !locked;
-            if (locked)
+            if (_menuGroup == null && _menuRoot != null)
             {
-                es.SetSelectedGameObject(null);
+                _menuGroup = _menuRoot.GetComponent<CanvasGroup>();
+                if (_menuGroup == null)
+                {
+                    _menuGroup = _menuRoot.AddComponent<CanvasGroup>();
+                }
+            }
+
+            if (_menuGroup != null && locked)
+            {
+                _menuGroup.interactable = false;
+                _menuGroup.blocksRaycasts = false;
             }
         }
 

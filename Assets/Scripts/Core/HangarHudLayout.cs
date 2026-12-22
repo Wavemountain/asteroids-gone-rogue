@@ -53,6 +53,12 @@ namespace AsteroidsGoneRogue
         public static readonly ScreenBand Title = new ScreenBand(0.012f, 0.905f, 0.340f, 0.995f);
         public static readonly ScreenBand WorldRow = new ScreenBand(0.490f, 0.906f, 0.735f, 0.948f);
         public static readonly ScreenBand MedalRow = new ScreenBand(0.490f, 0.954f, 0.742f, 0.998f);
+        // Top-right hangar chrome. Difficulty keeps the full top-bar height.
+        // Settings sits on the upper half of the far-right slot; Unlocks sits
+        // under it so SVÅRIGHET, UPPLÅSNINGAR, and INSTÄLLNINGAR never share pixels.
+        public static readonly ScreenBand Difficulty = new ScreenBand(0.748f, 0.905f, 0.888f, 0.995f);
+        public static readonly ScreenBand SettingsGear = new ScreenBand(0.900f, 0.951f, 0.988f, 0.995f);
+        public static readonly ScreenBand MetaEntry = new ScreenBand(0.900f, 0.905f, 0.988f, 0.947f);
         public const float BadgeFont = 14f;
         public const float BadgeLines = 2f;
         public const float TextLineFactor = 1.2f;
@@ -135,6 +141,51 @@ namespace AsteroidsGoneRogue
             }
 
             if (!Separated(Hud, HangarPanel))
+            {
+                return false;
+            }
+
+            if (!TopRightControlsClear())
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        public static bool TopRightControlsClear()
+        {
+            if (!Separated(Difficulty, SettingsGear) || !Separated(Difficulty, MetaEntry))
+            {
+                return false;
+            }
+
+            if (!Separated(SettingsGear, MetaEntry))
+            {
+                return false;
+            }
+
+            if (!Separated(MetaEntry, Doctrine) || !Separated(SettingsGear, Doctrine) || !Separated(Difficulty, Doctrine))
+            {
+                return false;
+            }
+
+            if (!Separated(MetaEntry, MedalRow) || !Separated(Difficulty, MedalRow) || !Separated(SettingsGear, MedalRow))
+            {
+                return false;
+            }
+
+            if (!Separated(MetaEntry, WorldRow) || !Separated(Difficulty, WorldRow))
+            {
+                return false;
+            }
+
+            if (!Separated(MetaEntry, Title) || !Separated(Difficulty, Title))
+            {
+                return false;
+            }
+
+            if (MetaEntry.MaxY >= SettingsGear.MinY)
             {
                 return false;
             }

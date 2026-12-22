@@ -3641,8 +3641,12 @@ def test_hotfix_042_flags_colliders() -> None:
     assert "LanguageFlagRect" not in ui
     assert "BuildUsFlag" not in ui and "BuildSwedishFlag" not in ui
     assert "0.635f, 0.905f" not in ui
-    assert "DifficultyMin = new Vector2(0.748f, 0.905f)" in ui
-    assert "SettingsGearMin = new Vector2(0.900f, 0.905f)" in ui
+    layout = (root / "Assets/Scripts/Core/HangarHudLayout.cs").read_text(encoding="utf-8")
+    assert "DifficultyMin = new Vector2(HangarHudLayout.Difficulty.MinX, HangarHudLayout.Difficulty.MinY)" in ui
+    assert "SettingsGearMin = new Vector2(HangarHudLayout.SettingsGear.MinX, HangarHudLayout.SettingsGear.MinY)" in ui
+    assert "ScreenBand Difficulty = new ScreenBand(0.748f, 0.905f, 0.888f, 0.995f)" in layout
+    assert "ScreenBand SettingsGear = new ScreenBand(0.900f, 0.951f, 0.988f, 0.995f)" in layout
+    assert "ScreenBand MetaEntry = new ScreenBand(0.900f, 0.905f, 0.988f, 0.947f)" in layout
     assert "0.548f, 0.778f" not in ui
     assert "0.475f, 0.72f" not in ui
     assert "OnPickLanguage" in ui
@@ -4396,7 +4400,8 @@ def test_hangar_wave_clear_layout() -> None:
     doctrine = (0.562, 0.608, 0.986, 0.898)
     hint = (0.14, 0.008, 0.86, 0.064)
     credits_btn = (0.014, 0.010, 0.128, 0.070)
-    gear = (0.900, 0.905, 0.988, 0.995)
+    gear = (0.900, 0.951, 0.988, 0.995)
+    unlocks = (0.900, 0.905, 0.988, 0.947)
     diff = (0.748, 0.905, 0.888, 0.995)
     assert not _overlap(top_bar, hangar_panel)
     assert not _overlap(preview, doctrine)
@@ -4409,7 +4414,12 @@ def test_hangar_wave_clear_layout() -> None:
     assert not _overlap(gear, diff)
     assert not _overlap(gear, hangar_panel)
     assert not _overlap(diff, hangar_panel)
+    assert not _overlap(unlocks, gear)
+    assert not _overlap(unlocks, diff)
+    assert not _overlap(unlocks, doctrine)
     assert gear[0] > diff[2]
+    assert unlocks[0] > diff[2]
+    assert unlocks[3] < gear[1]
     assert "AudioPanel" not in ui and "BuildAudioControls" not in ui
     assert abs(hangar_panel[1] - preview[1]) < 0.0001
     assert hangar_panel[3] < top_bar[1]
@@ -6350,8 +6360,10 @@ def test_settings_shell() -> None:
     assert "x = 6" in padnav and "y = -3" in padnav
     assert "SettingsGear" in ui and "SettingsPanel" in ui and "SettingsScrim" in ui
     assert "AudioPanel" not in ui and "BuildAudioControls" not in ui
-    assert "new Vector2(0.900f, 0.905f)" in ui
-    assert "new Vector2(0.988f, 0.995f)" in ui
+    hangar_layout = (root / "Assets/Scripts/Core/HangarHudLayout.cs").read_text(encoding="utf-8")
+    assert "HangarHudLayout.SettingsGear.MinX" in ui
+    assert "ScreenBand SettingsGear = new ScreenBand(0.900f, 0.951f, 0.988f, 0.995f)" in hangar_layout
+    assert "0.988f, 0.995f" in hangar_layout
     assert "new Vector2(0.30f, 0.12f)" in ui
     assert "new Vector2(0.70f, 0.88f)" in ui
     assert "SetMusicVolume" in ui and "SetSfxVolume" in ui and "ToggleMute" in ui
@@ -6450,7 +6462,8 @@ def test_settings_shell() -> None:
     assert "invert: 1" in inputs
     assert "m_Name: Vertical" in inputs
 
-    gear = (0.900, 0.905, 0.988, 0.995)
+    gear = (0.900, 0.951, 0.988, 0.995)
+    unlocks = (0.900, 0.905, 0.988, 0.947)
     panel = (0.30, 0.12, 0.70, 0.88)
     diff = (0.748, 0.905, 0.888, 0.995)
     doctrine = (0.562, 0.608, 0.986, 0.898)
@@ -6459,6 +6472,10 @@ def test_settings_shell() -> None:
     # Gear stays top-right. The settings card is a centered modal under a scrim,
     # so it stays off the top bar while covering the hangar behind it.
     assert not _overlap(panel, gear)
+    assert not _overlap(panel, unlocks)
+    assert not _overlap(gear, unlocks)
+    assert not _overlap(gear, diff)
+    assert not _overlap(unlocks, diff)
     assert panel[3] < gear[1]
     resolutions = ((1280, 800), (1600, 900), (1920, 1080), (2560, 1440), (3440, 1440))
     for width, height in resolutions:
@@ -10081,6 +10098,7 @@ def main() -> int:
     test_hangar_hint_contrast()
     test_w2_floor_exposure()
     test_settings_shell()
+    test_settings_opaque_and_reduce_row()
     test_confirm_restart()
     test_pad_nav_source()
     test_world_continue_and_hangar_readability()
@@ -10154,8 +10172,11 @@ def main() -> int:
     test_contact_blob_physics_path_has_no_immediate_destroy()
     test_contact_blob_is_one_soft_disc()
     test_meta_unlocks()
+    test_meta_ship_tiles()
     test_ship_catalog_fallback()
     test_ship_models_axes_and_hitbox()
+    test_boss_name_band_and_hud_glyphs()
+    test_hangar_top_right_controls_clear()
     test_standalone_win64_build_entry()
     print("Week 1 logic tests passed (Hangar → Play → Clear/Fail + shop persist)")
     return 0
@@ -10664,7 +10685,8 @@ def test_world_continue_and_hangar_readability() -> None:
         preview = (0.562, 0.080, 0.986, 0.596)
         failed_preview = (0.562, 0.080, 0.986, 0.468)
         doctrine = (0.562, 0.608, 0.986, 0.898)
-        gear = (0.900, 0.905, 0.988, 0.995)
+        gear = (0.900, 0.951, 0.988, 0.995)
+        unlocks = (0.900, 0.905, 0.988, 0.947)
         difficulty = (0.748, 0.905, 0.888, 0.995)
         toast = (0.500, 0.912, 0.735, 0.988)
         hint = (0.14, 0.008, 0.86, 0.064)
@@ -10709,6 +10731,7 @@ def test_world_continue_and_hangar_readability() -> None:
             "primary": primary_screen,
             "preview": preview,
             "gear": gear,
+            "unlocks": unlocks,
             "difficulty": difficulty,
             "toast": toast,
             "hint": hint,
@@ -13832,8 +13855,8 @@ def test_part_c_047() -> None:
     disabled_max = max(_wcag(disabled, plate(world["floor"])) for world in worlds)
     assert disabled_max < 3.0
 
-    en = "Reduce effects: less screen shake, flashes and particles"
-    sv = "Minska effekter: mindre skärmskak, blixtar och partiklar"
+    en = "Fewer effects: less shake, flashes and particles"
+    sv = "Färre effekter: mindre skak, blixtar och partiklar"
     assert en in ui and sv in loc
     assert "\u2699" not in en and "\u2605" not in en and "\u2699" not in sv and "\u2605" not in sv
     for width, height in ((1280, 800), (1366, 768), (1440, 900), (1600, 900), (1920, 1080), (1920, 1200), (2560, 1080), (2560, 1440), (3440, 1440)):
@@ -14026,8 +14049,8 @@ def test_display_047d() -> None:
         bottom, top = _scroll_viewport_band(row, 0)
         assert bottom >= -0.001 and top <= 1.001, (row, bottom, top)
 
-    reduce_en = "Reduce effects: less screen shake, flashes and particles"
-    reduce_sv = "Minska effekter: mindre skärmskak, blixtar och partiklar"
+    reduce_en = "Fewer effects: less shake, flashes and particles"
+    reduce_sv = "Färre effekter: mindre skak, blixtar och partiklar"
     vsync_sv = "På  ·  takten ignoreras"
     fps_sv = "Obegränsad  ·  ignoreras"
     for width, height in matrix:
@@ -17680,6 +17703,9 @@ class Program
     {
         if (!AsteroidsGoneRogue.OpeningView.SelfCheck()) throw new Exception("view");
         if (!AsteroidsGoneRogue.PlayHudLayout.SelfCheck()) throw new Exception("hud");
+        if (!AsteroidsGoneRogue.PlayHudLayout.BossCountFitsBar()) throw new Exception("boss count");
+        if (!AsteroidsGoneRogue.HangarHudLayout.HudClearsNeighbours()) throw new Exception("hangar hud");
+        if (!AsteroidsGoneRogue.HangarHudLayout.TopRightControlsClear()) throw new Exception("top right");
         if (!AsteroidsGoneRogue.HangarHudLayout.WeaponsGroupInsideInner()) throw new Exception("weapons inner");
         if (!AsteroidsGoneRogue.HangarHudLayout.ShopColumnsInsideInner()) throw new Exception("shop inner");
         if (!AsteroidsGoneRogue.HangarHudLayout.ExtendsAboveInnerTop(0.80f)) throw new Exception("above inner");
@@ -20102,6 +20128,231 @@ namespace AsteroidsGoneRogue
     assert "meta-unlocks-ok" in result.stdout
 
 
+def _ttf_tables(path):
+    import struct
+
+    data = path.read_bytes()
+    count = struct.unpack_from(">H", data, 4)[0]
+    tables = {}
+    for index in range(count):
+        tag, _checksum, offset, length = struct.unpack_from(">4sIII", data, 12 + index * 16)
+        tables[tag] = (offset, length)
+    return data, tables
+
+
+def _ttf_glyph_id(data, tables, code: int) -> int:
+    import struct
+
+    cmap = tables[b"cmap"][0]
+    _version, subtables = struct.unpack_from(">HH", data, cmap)
+    sub_offset = None
+    for index in range(subtables):
+        platform, encoding, offset = struct.unpack_from(">HHI", data, cmap + 4 + index * 8)
+        if platform == 3 and encoding == 1:
+            sub_offset = cmap + offset
+            break
+    if sub_offset is None:
+        return 0
+    _fmt, _length, _language, seg_x2 = struct.unpack_from(">HHHH", data, sub_offset)
+    seg_count = seg_x2 // 2
+    cursor = sub_offset + 14
+    ends = list(struct.unpack_from(">" + "H" * seg_count, data, cursor))
+    cursor += seg_count * 2 + 2
+    starts = list(struct.unpack_from(">" + "H" * seg_count, data, cursor))
+    cursor += seg_count * 2
+    deltas = list(struct.unpack_from(">" + "h" * seg_count, data, cursor))
+    cursor += seg_count * 2
+    range_offsets = list(struct.unpack_from(">" + "H" * seg_count, data, cursor))
+    range_base = cursor
+    for index, end in enumerate(ends):
+        if code > end:
+            continue
+        if code < starts[index]:
+            return 0
+        if range_offsets[index] == 0:
+            return (deltas[index] + code) & 0xFFFF
+        pos = range_base + index * 2 + range_offsets[index] + (code - starts[index]) * 2
+        glyph = struct.unpack_from(">H", data, pos)[0]
+        if glyph == 0:
+            return 0
+        return (glyph + deltas[index]) & 0xFFFF
+    return 0
+
+
+def _ttf_glyph_bytes(data, tables, glyph: int) -> bytes:
+    import struct
+
+    head = tables[b"head"][0]
+    loca = tables[b"loca"][0]
+    glyf = tables[b"glyf"][0]
+    if struct.unpack_from(">H", data, head + 50)[0] == 0:
+        start = struct.unpack_from(">H", data, loca + glyph * 2)[0] * 2
+        end = struct.unpack_from(">H", data, loca + (glyph + 1) * 2)[0] * 2
+    else:
+        start = struct.unpack_from(">I", data, loca + glyph * 4)[0]
+        end = struct.unpack_from(">I", data, loca + (glyph + 1) * 4)[0]
+    return data[glyf + start:glyf + end]
+
+
+def _ttf_oncurve_points(blob: bytes):
+    """On-curve outline points. Composite glyphs return the raw bytes instead."""
+    import struct
+
+    if len(blob) < 10:
+        return blob
+    contours = struct.unpack_from(">h", blob, 0)[0]
+    if contours <= 0:
+        return blob
+    ends = list(struct.unpack_from(">" + "H" * contours, blob, 10))
+    inst = struct.unpack_from(">H", blob, 10 + contours * 2)[0]
+    cursor = 12 + contours * 2 + inst
+    count = ends[-1] + 1
+    flags = []
+    while len(flags) < count:
+        flag = blob[cursor]
+        cursor += 1
+        flags.append(flag)
+        if flag & 8:
+            repeat = blob[cursor]
+            cursor += 1
+            flags.extend([flag] * repeat)
+    xs = []
+    x = 0
+    for flag in flags:
+        if flag & 2:
+            delta = blob[cursor]
+            cursor += 1
+            if not flag & 16:
+                delta = -delta
+        elif flag & 16:
+            delta = 0
+        else:
+            delta = struct.unpack_from(">h", blob, cursor)[0]
+            cursor += 2
+        x += delta
+        xs.append(x)
+    ys = []
+    y = 0
+    for flag in flags:
+        if flag & 4:
+            delta = blob[cursor]
+            cursor += 1
+            if not flag & 32:
+                delta = -delta
+        elif flag & 32:
+            delta = 0
+        else:
+            delta = struct.unpack_from(">h", blob, cursor)[0]
+            cursor += 2
+        y += delta
+        ys.append(y)
+    return tuple((xs[i], ys[i]) for i in range(count) if flags[i] & 1)
+
+
+def _ink_mask(points, size: int = 22, em: int = 1024) -> int:
+    """Nonzero-winding mask. The old K differed from H by a one-pixel notch."""
+    mask = 0
+    count = len(points)
+    bit = 0
+    for row in range(size):
+        sample_y = em - (row + 0.5) / size * em
+        for col in range(size):
+            sample_x = (col + 0.5) / size * em
+            wind = 0
+            for index in range(count):
+                x1, y1 = points[index]
+                x2, y2 = points[(index + 1) % count]
+                if (y1 <= sample_y < y2) or (y2 <= sample_y < y1):
+                    hit = x1 + (x2 - x1) * (sample_y - y1) / (y2 - y1)
+                    if hit > sample_x:
+                        wind += 1 if y2 > y1 else -1
+            if wind:
+                mask |= 1 << bit
+            bit += 1
+    return mask
+
+
+def _rects_overlap(a, b) -> bool:
+    return a[0] < b[2] and a[2] > b[0] and a[1] < b[3] and a[3] > b[1]
+
+
+def test_boss_name_band_and_hud_glyphs() -> None:
+    """Boss name stays one line above the bar, and K is not the H glyph."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    layout = (root / "Assets/Scripts/Core/PlayHudLayout.cs").read_text(encoding="utf-8")
+    boss = (root / "Assets/Scripts/UI/GameUi.Boss.cs").read_text(encoding="utf-8")
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    assert "BossNameClearsTrack()" in layout
+    assert "if (!BossNameClearsTrack())" in layout
+
+    def const(name: str) -> float:
+        match = re.search(rf"public const float {name} = ([0-9.]+)f;", layout)
+        assert match, name
+        return float(match.group(1))
+
+    name_min = const("BossNameMinY")
+    name_max_x = const("BossNameMaxX")
+    count_min = const("BossCountMinX")
+    label_max_y = const("BossLabelMaxY")
+    track_top = const("RackBarTop") - 0.04
+    name_rect = (0.0, name_min, name_max_x, label_max_y)
+    track_rect = (0.012, 0.06, 0.988, track_top)
+    count_rect = (count_min, name_min, 1.0, label_max_y)
+    assert name_min > track_top
+    assert label_max_y < 1.0
+    assert not _rects_overlap(name_rect, track_rect)
+    assert not _rects_overlap(name_rect, count_rect)
+    assert "FitBossName()" in ui
+    fit = boss.split("private void FitBossName()")[1].split("private void PlaceBossCount()")[0]
+    assert "HorizontalWrapMode.Overflow" in fit
+    assert "HorizontalWrapMode.Wrap" not in fit
+    assert "resizeTextForBestFit = true" in fit
+    assert "VerticalWrapMode.Truncate" in fit
+    assert "PlayHudLayout.BossNameMinY" in fit and "PlayHudLayout.BossNameMaxX" in fit
+    assert "PlayHudLayout.BossLabelMaxY" in fit
+    place = boss.split("private void PlaceBossCount()")[1].split("private void FitBossCount()")[0]
+    assert "HorizontalWrapMode.Overflow" in place
+    assert "HorizontalWrapMode.Wrap" not in place
+    assert "TextAnchor.MiddleRight" in place
+    assert "PlayHudLayout.BossCountMinX" in place and "PlayHudLayout.BossLabelMaxY" in place
+    fit_count = boss.split("private void FitBossCount()")[1].split("private void EnsureBossTicks()")[0]
+    assert "resizeTextForBestFit = true" in fit_count
+    assert "PlaceBossCount()" in ui
+    row = 280.0 * 0.92
+    count_width = (1.0 - count_min) * row
+    name_width = name_max_x * row
+    assert count_width >= 100.0
+    assert name_width >= 140.0
+    for sample in ("120 / 243", "9999 / 9999"):
+        assert _kenney_narrow_width(sample, 14) <= count_width + 0.5, sample
+    assert "_bossFill.transform.parent" in boss
+    ticks = boss.split("private Image CreateBossTick")[1]
+    assert "new Vector2(x, 0f)" in ticks
+    assert ", 1f)" in ticks
+
+    letters = list("ABCDEFGHIJKLMNOPQRSTUVWXYZ") + ["Å", "Ä", "Ö"]
+    for font_name in ("KenneyFuture.ttf", "KenneyFutureNarrow.ttf"):
+        data, tables = _ttf_tables(root / "Assets/Resources/Fonts" / font_name)
+        seen = {}
+        masks = {}
+        for letter in letters:
+            blob = _ttf_glyph_bytes(data, tables, _ttf_glyph_id(data, tables, ord(letter)))
+            assert blob, font_name + " " + letter
+            points = _ttf_oncurve_points(blob)
+            assert isinstance(points, tuple) and len(points) >= 3, font_name + " " + letter
+            previous = seen.get(points)
+            assert previous is None, font_name + " " + letter + " matches " + str(previous)
+            seen[points] = letter
+            masks[letter] = _ink_mask(points)
+        k_vs_h = (masks["K"] ^ masks["H"]).bit_count()
+        x_vs_h = (masks["X"] ^ masks["H"]).bit_count()
+        assert k_vs_h >= 24, font_name + " K/H " + str(k_vs_h)
+        assert x_vs_h >= 24, font_name + " X/H " + str(x_vs_h)
+
+
 def test_ship_catalog_fallback() -> None:
     """Missing Dart/Anvil meshes force Ship_Hero. Invalid ids collapse to Arrow."""
     from pathlib import Path
@@ -20158,6 +20409,131 @@ def test_ship_models_axes_and_hitbox() -> None:
     assert "Thrust = 28f" in (root / "Assets/Scripts/Player/ShipController.cs").read_text(encoding="utf-8")
 
 
+def test_meta_ship_tiles() -> None:
+    """Wing tiles preview Arrow, Dart, and Anvil and keep the existing lock lines."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    meta = (root / "Assets/Scripts/UI/GameUi.Meta.cs").read_text(encoding="utf-8")
+    thumb = (root / "Assets/Scripts/UI/MetaShipThumb.cs").read_text(encoding="utf-8")
+    assert "ShipThumb" in meta and "MetaShipThumb" in meta
+    assert "ShipCatalog.Arrow" in meta and "ShipCatalog.Dart" in meta and "ShipCatalog.Anvil" in meta
+    assert 'Loc.T("meta.need.boss3"' in meta and 'Loc.T("meta.need.boss5"' in meta
+    assert 'Loc.T("meta.missing", "Model missing")' in meta
+    assert "title + \"\\n\" + lockedLine" in meta
+    assert "ShopTileState.Equipped" in meta and "ShopTileState.Locked" in meta
+    assert "PlaceShopFocus" in meta
+    label = meta.split("if (index < ShipCatalog.Count)")[1].split("}")[0]
+    assert "0.42f" in label and "resizeTextForBestFit = true" in label
+    portrait = meta.split('new GameObject("ShipThumb")')[1].split("ShipMissing")[0]
+    assert "MetaShipThumb.BandMinY" in portrait and "MetaShipThumb.FallbackSquareMinX" in portrait
+    assert "FitPortrait" in meta and "FitShipThumbs" in meta
+    assert "RenderTexture" in thumb and "ShipCatalog.FileName" in thumb
+    assert "ArtImport.TryInstantiate" in thumb
+    assert "cullingMask = 1 << PreviewLayer" in thumb
+    assert "PreviewLayer = 10" in thumb
+    assert "EnsureTarget(TextureSize, TextureSize)" in thumb
+    assert "new RenderTexture(width, height, 16, RenderTextureFormat.ARGB32)" in thumb
+    fit = thumb.split("public void FitPortrait()")[1].split("public bool Show(")[0]
+    assert "BandMinY" in fit and "BandMaxY" in fit
+    assert "side / cellW" in fit and "side / cellH" in fit
+    loc = (root / "Assets/Scripts/Core/Loc.cs").read_text(encoding="utf-8")
+    assert "Besegra väktaren i värld 3" in loc and "Besegra väktaren i värld 5" in loc
+    assert "Defeat the guardian in world 3" in loc and "Defeat the guardian in world 5" in loc
+    paint = meta.split("private void PaintMetaCell(")[1]
+    assert "title + \"\\n\" + lockedLine" in paint
+    cell_w = 0.13 * 1920.0
+    label_w = 0.92 * cell_w
+    for line in (
+        "Besegra väktaren i värld 3",
+        "Besegra väktaren i värld 5",
+        "Defeat the guardian in world 3",
+        "Defeat the guardian in world 5",
+    ):
+        assert _kenney_narrow_width(line, 12) <= label_w + 0.5, line
+        assert _wrapped_line_count(line, label_w, 12) <= 2, line
+
+
+def test_hangar_top_right_controls_clear() -> None:
+    """SVÅRIGHET, UPPLÅSNINGAR, and INSTÄLLNINGAR stay in separate top-right slots."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    layout = (root / "Assets/Scripts/Core/HangarHudLayout.cs").read_text(encoding="utf-8")
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    meta = (root / "Assets/Scripts/UI/GameUi.Meta.cs").read_text(encoding="utf-8")
+    assert "TopRightControlsClear()" in layout
+    assert "if (!TopRightControlsClear())" in layout
+    assert "MetaEntryMin" in meta and "MetaEntryMax" in meta
+    assert "new Vector2(0.74f, 0.905f)" not in meta
+    diff = (0.748, 0.905, 0.888, 0.995)
+    gear = (0.900, 0.951, 0.988, 0.995)
+    unlocks = (0.900, 0.905, 0.988, 0.947)
+    doctrine = (0.562, 0.608, 0.986, 0.898)
+    medals = (0.490, 0.954, 0.742, 0.998)
+    world = (0.490, 0.906, 0.735, 0.948)
+    for width, height in ((1280, 720), (1920, 1080), (1280, 800), (1024, 768), (1366, 768)):
+        scale = _canvas_scale(width, height)
+        canvas_w = width / scale
+        unlocks_w = (unlocks[2] - unlocks[0]) * canvas_w
+        gear_w = (gear[2] - gear[0]) * canvas_w
+        assert _kenney_narrow_width("UPPLÅSNINGAR", 16) <= unlocks_w + 8.0, (width, height, unlocks_w)
+        assert _kenney_narrow_width("INSTÄLLNINGAR", 14) <= gear_w + 8.0, (width, height, gear_w)
+        for left, right in (
+            (diff, gear),
+            (diff, unlocks),
+            (gear, unlocks),
+            (unlocks, doctrine),
+            (gear, doctrine),
+            (diff, doctrine),
+            (unlocks, medals),
+            (diff, medals),
+            (unlocks, world),
+        ):
+            assert not _rects_overlap(left, right), (width, height, left, right)
+    assert "HangarHudLayout.MetaEntry.MinX" in ui
+
+
+def test_settings_opaque_and_reduce_row() -> None:
+    """Settings plate and scrim stay opaque, and the long effects row cannot cover Tipsrad."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    loc = (root / "Assets/Scripts/Core/Loc.cs").read_text(encoding="utf-8")
+    scroll = (root / "Assets/Scripts/Core/SettingsScroll.cs").read_text(encoding="utf-8")
+    scrim = ui.split("SettingsScrim")[1].split("SettingsPanel")[0]
+    assert "WithAlpha(UiTheme.Void, 1f)" in scrim
+    assert "raycastTarget = true" in scrim
+    panel = ui.split("_settingsPanel = UiTheme.BuildPanel(")[1].split("SettingsTitle")[0]
+    assert "plate.a = 1f" in panel
+    motion = ui.split("private void ApplyPanelMotion()")[1].split("private void ApplyScreenVeil()")[0]
+    assert "_settingsOpen" in motion and "alpha = 1f" in motion
+    feel = ui.split("private void ApplyFeelCard()")[1].split("private void SlideCard")[0]
+    assert "_settingsOpen" in feel and "_menuGroup.interactable = false" in feel
+    lock = ui.split("private void SetSettingsNavigationLock")[1].split("private void StepSettingsNav")[0]
+    assert "sendNavigationEvents = !locked" in lock
+    assert "_menuGroup.interactable = false" in lock
+    reduce = ui.split("private void BuildSettingsReduceRow")[1].split("private void BuildSettingsAssistRow")[0]
+    assert "resizeTextForBestFit = true" in reduce
+    assert "HorizontalWrapMode.Overflow" in reduce
+    assert "ReduceRowHeight" in scroll
+    height = float(re.search(r"ReduceRowHeight = ([0-9.]+)f", scroll).group(1))
+    row = float(re.search(r"RowHeight = ([0-9.]+)f", scroll).group(1))
+    gap = float(re.search(r"RowGap = ([0-9.]+)f", scroll).group(1))
+    assert height > row
+    assert height + gap > row
+    en = "Fewer effects: less shake, flashes and particles"
+    sv = "Färre effekter: mindre skak, blixtar och partiklar"
+    assert en in ui and sv in loc
+    for width, height_px in ((1280, 800), (1920, 1080), (2560, 1440)):
+        scale = _canvas_scale(width, height_px)
+        canvas_w = width / scale
+        label_w = (0.78 - 0.03) * (0.94 - 0.06) * (0.70 - 0.30) * canvas_w
+        for line in (en, sv):
+            assert _kenney_narrow_width(line, 14) <= label_w + 0.5, (width, line, label_w)
+            assert _wrapped_line_count(line, label_w, 14) == 1
 def test_standalone_win64_build_entry() -> None:
     """Editor batch entry builds enabled scenes and exits non-zero on failure."""
     from pathlib import Path

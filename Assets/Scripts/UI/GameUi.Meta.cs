@@ -14,6 +14,8 @@ namespace AsteroidsGoneRogue
         private Text _metaHint;
         private Button[] _metaCells;
         private Text[] _metaCellLabels;
+        private MetaShipThumb[] _shipThumbs;
+        private Text[] _shipMissing;
         private bool _metaOpen;
         private int _metaFocus;
         private int _metaOpenedFrame = -1;
@@ -26,10 +28,15 @@ namespace AsteroidsGoneRogue
                 "MetaEntry",
                 transform,
                 body,
-                new Vector2(0.74f, 0.905f),
-                new Vector2(0.985f, 0.965f));
+                MetaEntryMin,
+                MetaEntryMax);
             _metaEntryLabel = _metaEntry.GetComponentInChildren<Text>();
             _metaEntryLabel.fontSize = 16;
+            _metaEntryLabel.resizeTextForBestFit = true;
+            _metaEntryLabel.resizeTextMinSize = 10;
+            _metaEntryLabel.resizeTextMaxSize = 16;
+            _metaEntryLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _metaEntryLabel.verticalOverflow = VerticalWrapMode.Truncate;
             _metaEntry.onClick.AddListener(OpenMetaUnlocks);
             UiTheme.ApplyButton(_metaEntry, false, false, false);
 
@@ -82,10 +89,72 @@ namespace AsteroidsGoneRogue
                 cell.onClick.AddListener(() => OnMetaCell(captured));
                 _metaCells[index] = cell;
                 _metaCellLabels[index] = label;
+                if (index < ShipCatalog.Count)
+                {
+                    Stretch(label.rectTransform, new Vector2(0.04f, 0.02f), new Vector2(0.96f, 0.42f));
+                    label.fontSize = 12;
+                    label.resizeTextForBestFit = true;
+                    label.resizeTextMinSize = 9;
+                    label.resizeTextMaxSize = 13;
+                    label.alignment = TextAnchor.MiddleCenter;
+                    label.horizontalOverflow = HorizontalWrapMode.Wrap;
+                    label.verticalOverflow = VerticalWrapMode.Truncate;
+                }
+            }
+
+            _shipThumbs = new MetaShipThumb[ShipCatalog.Count];
+            _shipMissing = new Text[ShipCatalog.Count];
+            for (int ship = 0; ship < ShipCatalog.Count; ship++)
+            {
+                Button shipCell = _metaCells[ship];
+                GameObject viewGo = new GameObject("ShipThumb");
+                viewGo.transform.SetParent(shipCell.transform, false);
+                RawImage raw = viewGo.AddComponent<RawImage>();
+                raw.raycastTarget = false;
+                raw.color = Color.white;
+                Stretch(
+                    raw.rectTransform,
+                    new Vector2(MetaShipThumb.FallbackSquareMinX, MetaShipThumb.BandMinY),
+                    new Vector2(MetaShipThumb.FallbackSquareMaxX, MetaShipThumb.BandMaxY));
+                Text missing = CreateText(
+                    "ShipMissing",
+                    shipCell.transform,
+                    body,
+                    12,
+                    TextAnchor.MiddleCenter,
+                    FontStyle.Bold);
+                Stretch(missing.rectTransform, new Vector2(0.06f, 0.46f), new Vector2(0.94f, 0.94f));
+                missing.color = UiTheme.Danger;
+                missing.raycastTarget = false;
+                missing.horizontalOverflow = HorizontalWrapMode.Wrap;
+                missing.verticalOverflow = VerticalWrapMode.Truncate;
+                missing.gameObject.SetActive(false);
+                _shipMissing[ship] = missing;
+                GameObject rigGo = new GameObject("MetaShipThumb" + ship);
+                MetaShipThumb thumb = rigGo.AddComponent<MetaShipThumb>();
+                thumb.Bind(raw, ship);
+                thumb.SetLive(false);
+                _shipThumbs[ship] = thumb;
             }
 
             _metaRoot.SetActive(false);
             RefreshMetaUnlocks();
+        }
+
+        private void SetShipThumbsLive(bool live)
+        {
+            if (_shipThumbs == null)
+            {
+                return;
+            }
+
+            for (int index = 0; index < _shipThumbs.Length; index++)
+            {
+                if (_shipThumbs[index] != null)
+                {
+                    _shipThumbs[index].SetLive(live);
+                }
+            }
         }
 
         private bool MetaUnlocksOpen()
@@ -119,6 +188,8 @@ namespace AsteroidsGoneRogue
             _metaOpenedFrame = Time.frameCount;
             _metaFocus = 0;
             _metaRoot.SetActive(true);
+            SetShipThumbsLive(true);
+            FitShipThumbs();
             RefreshMetaUnlocks();
             FocusMetaCell(_metaFocus);
         }
@@ -127,6 +198,7 @@ namespace AsteroidsGoneRogue
         {
             _metaOpen = false;
             _metaHeld = false;
+            SetShipThumbsLive(false);
             if (_metaRoot != null)
             {
                 _metaRoot.SetActive(false);
@@ -309,6 +381,54 @@ namespace AsteroidsGoneRogue
             PaintMetaCell(10, Loc.T("meta.paint.chrome", "Chrome"), MetaUnlocks.Has(unlock, MetaUnlocks.PaintChrome), meta.SelectedPaint == ShopSinkCatalog.PaintChrome, Loc.T("meta.need.chrome", "Clear wave 35 on Hard"));
             PaintMetaCell(11, Loc.T("meta.trail.magenta", "Magenta"), MetaUnlocks.Has(unlock, MetaUnlocks.TrailMagenta), meta.SelectedTrail == ShopSinkCatalog.TrailMagenta, Loc.T("meta.need.violet", "Deep Orbit or the world 2 guardian"));
             PaintMetaCell(12, Loc.T("meta.trail.white", "White Ion"), MetaUnlocks.Has(unlock, MetaUnlocks.TrailWhiteIon), meta.SelectedTrail == ShopSinkCatalog.TrailWhiteIon, Loc.T("meta.need.chrome", "Clear wave 35 on Hard"));
+            RefreshShipThumbs();
+        }
+
+        private void FitShipThumbs()
+        {
+            if (_shipThumbs == null)
+            {
+                return;
+            }
+
+            for (int index = 0; index < _shipThumbs.Length; index++)
+            {
+                if (_shipThumbs[index] != null)
+                {
+                    _shipThumbs[index].FitPortrait();
+                }
+            }
+        }
+
+        private void RefreshShipThumbs()
+        {
+            FitShipThumbs();
+            PresentShipThumb(0, ShipCatalog.Arrow);
+            PresentShipThumb(1, ShipCatalog.Dart);
+            PresentShipThumb(2, ShipCatalog.Anvil);
+        }
+
+        private void PresentShipThumb(int index, int shipId)
+        {
+            if (_shipThumbs == null || index < 0 || index >= _shipThumbs.Length)
+            {
+                return;
+            }
+
+            MetaShipThumb thumb = _shipThumbs[index];
+            bool shown = thumb != null && thumb.Show(shipId);
+            if (thumb != null && thumb.Portrait != null)
+            {
+                thumb.Portrait.enabled = shown;
+            }
+
+            if (_shipMissing == null || index >= _shipMissing.Length || _shipMissing[index] == null)
+            {
+                return;
+            }
+
+            _shipMissing[index].text = Loc.T("meta.missing", "Model missing");
+            _shipMissing[index].gameObject.SetActive(!shown);
         }
 
         private void PaintMetaCell(int index, string title, bool open, bool equipped, string lockedLine)
@@ -349,10 +469,13 @@ namespace AsteroidsGoneRogue
             }
             else
             {
+                // Locked wing tiles keep the ship name and the requirement
+                // on the label band under the portrait (0.02–0.42).
                 label.text = title + "\n" + lockedLine;
             }
 
             cell.interactable = open || index == 3;
+            UiTheme.PlaceShopFocus(cell.gameObject, label, focused || (open && equipped));
         }
 
         private string AppendMetaSummary(string stats)

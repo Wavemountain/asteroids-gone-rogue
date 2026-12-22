@@ -68,7 +68,7 @@ namespace AsteroidsGoneRogue
             { "ui.settings.on", "På" },
             { "ui.settings.off", "Av" },
             { "ui.settings.shake", "Skärmskak" },
-            { "ui.settings.reduce", "Minska effekter: mindre skärmskak, blixtar och partiklar" },
+            { "ui.settings.reduce", "Färre effekter: mindre skak, blixtar och partiklar" },
             { "ui.settings.grain", "Filmkorn" },
             { "ui.settings.turn", "Svänghastighet" },
             { "ui.settings.shake_intensity", "Skakintensitet" },
