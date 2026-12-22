@@ -53,7 +53,7 @@ namespace AsteroidsGoneRogue
             Stretch(
                 label.rectTransform,
                 new Vector2(0f, PlayHudLayout.BossNameMinY),
-                new Vector2(PlayHudLayout.BossNameMaxX, 1f));
+                new Vector2(PlayHudLayout.BossNameMaxX, PlayHudLayout.BossLabelMaxY));
             label.alignment = TextAnchor.MiddleLeft;
             // One line. Overflow disables word wrap; best fit shrinks long names
             // (VÄRLDSVÄKTARE, WORLD GUARDIAN) into the band above the track.
@@ -90,7 +90,41 @@ namespace AsteroidsGoneRogue
             Stretch(
                 _bossCount.rectTransform,
                 new Vector2(PlayHudLayout.BossCountMinX, PlayHudLayout.BossNameMinY),
-                new Vector2(1f, 1f));
+                new Vector2(1f, PlayHudLayout.BossLabelMaxY));
+            _bossCount.alignment = TextAnchor.MiddleRight;
+            // Legacy UI Text: Overflow is the no-wrap mode. TMP NoWrap is unused here.
+            _bossCount.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _bossCount.verticalOverflow = VerticalWrapMode.Truncate;
+            FitBossCount();
+        }
+
+        private void FitBossCount()
+        {
+            Text count = _bossCount;
+            if (count == null)
+            {
+                return;
+            }
+
+            count.resizeTextMinSize = 8;
+            int size = (int)PremiumLook.HudLabel;
+            count.fontSize = size;
+            count.resizeTextForBestFit = false;
+            RectTransform rect = count.rectTransform;
+            float width = rect.rect.width;
+            float height = rect.rect.height;
+            if (width > 1f && height > 1f)
+            {
+                int floor = count.resizeTextMinSize;
+                while (size > floor && (count.preferredWidth > width || count.preferredHeight > height))
+                {
+                    size -= 1;
+                    count.fontSize = size;
+                }
+            }
+
+            count.resizeTextMaxSize = size;
+            count.resizeTextForBestFit = true;
         }
 
         private void EnsureBossTicks()

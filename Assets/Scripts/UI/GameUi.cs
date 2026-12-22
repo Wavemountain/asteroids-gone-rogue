@@ -383,10 +383,12 @@ namespace AsteroidsGoneRogue
         private static readonly Vector2 HangarMedalMax = new Vector2(HangarHudLayout.MedalRow.MaxX, HangarHudLayout.MedalRow.MaxY);
         private const float HintScrimAlpha = 0.62f;
         // Gear stays on the top-right. Mute / SFX / Music live in the settings panel.
-        public static readonly Vector2 SettingsGearMin = new Vector2(0.900f, 0.905f);
-        public static readonly Vector2 SettingsGearMax = new Vector2(0.988f, 0.995f);
-        public static readonly Vector2 DifficultyMin = new Vector2(0.748f, 0.905f);
-        public static readonly Vector2 DifficultyMax = new Vector2(0.888f, 0.995f);
+        public static readonly Vector2 SettingsGearMin = new Vector2(HangarHudLayout.SettingsGear.MinX, HangarHudLayout.SettingsGear.MinY);
+        public static readonly Vector2 SettingsGearMax = new Vector2(HangarHudLayout.SettingsGear.MaxX, HangarHudLayout.SettingsGear.MaxY);
+        public static readonly Vector2 MetaEntryMin = new Vector2(HangarHudLayout.MetaEntry.MinX, HangarHudLayout.MetaEntry.MinY);
+        public static readonly Vector2 MetaEntryMax = new Vector2(HangarHudLayout.MetaEntry.MaxX, HangarHudLayout.MetaEntry.MaxY);
+        public static readonly Vector2 DifficultyMin = new Vector2(HangarHudLayout.Difficulty.MinX, HangarHudLayout.Difficulty.MinY);
+        public static readonly Vector2 DifficultyMax = new Vector2(HangarHudLayout.Difficulty.MaxX, HangarHudLayout.Difficulty.MaxY);
         public static readonly Vector2 FirstFlightMin = new Vector2(0.02f, 0.800f);
         public static readonly Vector2 FirstFlightMax = new Vector2(0.98f, 0.995f);
         public const float FailedPreviewMaxY = 0.468f;
@@ -7302,6 +7304,7 @@ namespace AsteroidsGoneRogue
 
             PlaceBossCount();
             FitBossName();
+            FitBossCount();
             _bossRoot.SetActive(false);
         }
 
@@ -7343,6 +7346,7 @@ namespace AsteroidsGoneRogue
             if (_bossCount != null)
             {
                 _bossCount.text = bossHp + " / " + bossMax;
+                PlaceBossCount();
             }
         }
 
@@ -7614,6 +7618,7 @@ namespace AsteroidsGoneRogue
             PlaceAnchored(_utilityHud, PlayHudLayout.UtilityMinX, PlayHudLayout.UtilityMinY, PlayHudLayout.UtilityMaxX, PlayHudLayout.UtilityMaxY);
             PlaceAnchored(_bossRoot, barMin, PlayHudLayout.BossMinY, barMax, PlayHudLayout.BossMaxY);
             FitBossName();
+            PlaceBossCount();
             bool failed = _session != null && _session.Phase == GamePhase.Failed;
             if (!failed)
             {

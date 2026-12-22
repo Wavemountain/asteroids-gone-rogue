@@ -28,10 +28,15 @@ namespace AsteroidsGoneRogue
                 "MetaEntry",
                 transform,
                 body,
-                new Vector2(0.74f, 0.905f),
-                new Vector2(0.985f, 0.965f));
+                MetaEntryMin,
+                MetaEntryMax);
             _metaEntryLabel = _metaEntry.GetComponentInChildren<Text>();
             _metaEntryLabel.fontSize = 16;
+            _metaEntryLabel.resizeTextForBestFit = true;
+            _metaEntryLabel.resizeTextMinSize = 10;
+            _metaEntryLabel.resizeTextMaxSize = 16;
+            _metaEntryLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _metaEntryLabel.verticalOverflow = VerticalWrapMode.Truncate;
             _metaEntry.onClick.AddListener(OpenMetaUnlocks);
             UiTheme.ApplyButton(_metaEntry, false, false, false);
 
@@ -107,7 +112,10 @@ namespace AsteroidsGoneRogue
                 RawImage raw = viewGo.AddComponent<RawImage>();
                 raw.raycastTarget = false;
                 raw.color = Color.white;
-                Stretch(raw.rectTransform, new Vector2(0.08f, 0.46f), new Vector2(0.92f, 0.96f));
+                Stretch(
+                    raw.rectTransform,
+                    new Vector2(MetaShipThumb.FallbackSquareMinX, MetaShipThumb.BandMinY),
+                    new Vector2(MetaShipThumb.FallbackSquareMaxX, MetaShipThumb.BandMaxY));
                 Text missing = CreateText(
                     "ShipMissing",
                     shipCell.transform,
@@ -181,6 +189,7 @@ namespace AsteroidsGoneRogue
             _metaFocus = 0;
             _metaRoot.SetActive(true);
             SetShipThumbsLive(true);
+            FitShipThumbs();
             RefreshMetaUnlocks();
             FocusMetaCell(_metaFocus);
         }
@@ -375,8 +384,25 @@ namespace AsteroidsGoneRogue
             RefreshShipThumbs();
         }
 
+        private void FitShipThumbs()
+        {
+            if (_shipThumbs == null)
+            {
+                return;
+            }
+
+            for (int index = 0; index < _shipThumbs.Length; index++)
+            {
+                if (_shipThumbs[index] != null)
+                {
+                    _shipThumbs[index].FitPortrait();
+                }
+            }
+        }
+
         private void RefreshShipThumbs()
         {
+            FitShipThumbs();
             PresentShipThumb(0, ShipCatalog.Arrow);
             PresentShipThumb(1, ShipCatalog.Dart);
             PresentShipThumb(2, ShipCatalog.Anvil);
@@ -443,6 +469,8 @@ namespace AsteroidsGoneRogue
             }
             else
             {
+                // Locked wing tiles keep the ship name and the requirement
+                // on the label band under the portrait (0.02–0.42).
                 label.text = title + "\n" + lockedLine;
             }
 

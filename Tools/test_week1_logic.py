@@ -3641,8 +3641,12 @@ def test_hotfix_042_flags_colliders() -> None:
     assert "LanguageFlagRect" not in ui
     assert "BuildUsFlag" not in ui and "BuildSwedishFlag" not in ui
     assert "0.635f, 0.905f" not in ui
-    assert "DifficultyMin = new Vector2(0.748f, 0.905f)" in ui
-    assert "SettingsGearMin = new Vector2(0.900f, 0.905f)" in ui
+    layout = (root / "Assets/Scripts/Core/HangarHudLayout.cs").read_text(encoding="utf-8")
+    assert "DifficultyMin = new Vector2(HangarHudLayout.Difficulty.MinX, HangarHudLayout.Difficulty.MinY)" in ui
+    assert "SettingsGearMin = new Vector2(HangarHudLayout.SettingsGear.MinX, HangarHudLayout.SettingsGear.MinY)" in ui
+    assert "ScreenBand Difficulty = new ScreenBand(0.748f, 0.905f, 0.888f, 0.995f)" in layout
+    assert "ScreenBand SettingsGear = new ScreenBand(0.900f, 0.951f, 0.988f, 0.995f)" in layout
+    assert "ScreenBand MetaEntry = new ScreenBand(0.900f, 0.905f, 0.988f, 0.947f)" in layout
     assert "0.548f, 0.778f" not in ui
     assert "0.475f, 0.72f" not in ui
     assert "OnPickLanguage" in ui
@@ -4396,7 +4400,8 @@ def test_hangar_wave_clear_layout() -> None:
     doctrine = (0.562, 0.608, 0.986, 0.898)
     hint = (0.14, 0.008, 0.86, 0.064)
     credits_btn = (0.014, 0.010, 0.128, 0.070)
-    gear = (0.900, 0.905, 0.988, 0.995)
+    gear = (0.900, 0.951, 0.988, 0.995)
+    unlocks = (0.900, 0.905, 0.988, 0.947)
     diff = (0.748, 0.905, 0.888, 0.995)
     assert not _overlap(top_bar, hangar_panel)
     assert not _overlap(preview, doctrine)
@@ -4409,7 +4414,12 @@ def test_hangar_wave_clear_layout() -> None:
     assert not _overlap(gear, diff)
     assert not _overlap(gear, hangar_panel)
     assert not _overlap(diff, hangar_panel)
+    assert not _overlap(unlocks, gear)
+    assert not _overlap(unlocks, diff)
+    assert not _overlap(unlocks, doctrine)
     assert gear[0] > diff[2]
+    assert unlocks[0] > diff[2]
+    assert unlocks[3] < gear[1]
     assert "AudioPanel" not in ui and "BuildAudioControls" not in ui
     assert abs(hangar_panel[1] - preview[1]) < 0.0001
     assert hangar_panel[3] < top_bar[1]
@@ -6350,8 +6360,10 @@ def test_settings_shell() -> None:
     assert "x = 6" in padnav and "y = -3" in padnav
     assert "SettingsGear" in ui and "SettingsPanel" in ui and "SettingsScrim" in ui
     assert "AudioPanel" not in ui and "BuildAudioControls" not in ui
-    assert "new Vector2(0.900f, 0.905f)" in ui
-    assert "new Vector2(0.988f, 0.995f)" in ui
+    hangar_layout = (root / "Assets/Scripts/Core/HangarHudLayout.cs").read_text(encoding="utf-8")
+    assert "HangarHudLayout.SettingsGear.MinX" in ui
+    assert "ScreenBand SettingsGear = new ScreenBand(0.900f, 0.951f, 0.988f, 0.995f)" in hangar_layout
+    assert "0.988f, 0.995f" in hangar_layout
     assert "new Vector2(0.30f, 0.12f)" in ui
     assert "new Vector2(0.70f, 0.88f)" in ui
     assert "SetMusicVolume" in ui and "SetSfxVolume" in ui and "ToggleMute" in ui
@@ -6450,7 +6462,8 @@ def test_settings_shell() -> None:
     assert "invert: 1" in inputs
     assert "m_Name: Vertical" in inputs
 
-    gear = (0.900, 0.905, 0.988, 0.995)
+    gear = (0.900, 0.951, 0.988, 0.995)
+    unlocks = (0.900, 0.905, 0.988, 0.947)
     panel = (0.30, 0.12, 0.70, 0.88)
     diff = (0.748, 0.905, 0.888, 0.995)
     doctrine = (0.562, 0.608, 0.986, 0.898)
@@ -6459,6 +6472,10 @@ def test_settings_shell() -> None:
     # Gear stays top-right. The settings card is a centered modal under a scrim,
     # so it stays off the top bar while covering the hangar behind it.
     assert not _overlap(panel, gear)
+    assert not _overlap(panel, unlocks)
+    assert not _overlap(gear, unlocks)
+    assert not _overlap(gear, diff)
+    assert not _overlap(unlocks, diff)
     assert panel[3] < gear[1]
     resolutions = ((1280, 800), (1600, 900), (1920, 1080), (2560, 1440), (3440, 1440))
     for width, height in resolutions:
@@ -10161,6 +10178,7 @@ def main() -> int:
     test_longrun_harness()
     test_longrun_boss_log()
     test_boss_name_band_and_hud_glyphs()
+    test_hangar_top_right_controls_clear()
     print("Week 1 logic tests passed (Hangar → Play → Clear/Fail + shop persist)")
     return 0
 
@@ -10668,7 +10686,8 @@ def test_world_continue_and_hangar_readability() -> None:
         preview = (0.562, 0.080, 0.986, 0.596)
         failed_preview = (0.562, 0.080, 0.986, 0.468)
         doctrine = (0.562, 0.608, 0.986, 0.898)
-        gear = (0.900, 0.905, 0.988, 0.995)
+        gear = (0.900, 0.951, 0.988, 0.995)
+        unlocks = (0.900, 0.905, 0.988, 0.947)
         difficulty = (0.748, 0.905, 0.888, 0.995)
         toast = (0.500, 0.912, 0.735, 0.988)
         hint = (0.14, 0.008, 0.86, 0.064)
@@ -10713,6 +10732,7 @@ def test_world_continue_and_hangar_readability() -> None:
             "primary": primary_screen,
             "preview": preview,
             "gear": gear,
+            "unlocks": unlocks,
             "difficulty": difficulty,
             "toast": toast,
             "hint": hint,
@@ -17684,6 +17704,9 @@ class Program
     {
         if (!AsteroidsGoneRogue.OpeningView.SelfCheck()) throw new Exception("view");
         if (!AsteroidsGoneRogue.PlayHudLayout.SelfCheck()) throw new Exception("hud");
+        if (!AsteroidsGoneRogue.PlayHudLayout.BossCountFitsBar()) throw new Exception("boss count");
+        if (!AsteroidsGoneRogue.HangarHudLayout.HudClearsNeighbours()) throw new Exception("hangar hud");
+        if (!AsteroidsGoneRogue.HangarHudLayout.TopRightControlsClear()) throw new Exception("top right");
         if (!AsteroidsGoneRogue.HangarHudLayout.WeaponsGroupInsideInner()) throw new Exception("weapons inner");
         if (!AsteroidsGoneRogue.HangarHudLayout.ShopColumnsInsideInner()) throw new Exception("shop inner");
         if (!AsteroidsGoneRogue.HangarHudLayout.ExtendsAboveInnerTop(0.80f)) throw new Exception("above inner");
@@ -20717,11 +20740,13 @@ def test_boss_name_band_and_hud_glyphs() -> None:
     name_min = const("BossNameMinY")
     name_max_x = const("BossNameMaxX")
     count_min = const("BossCountMinX")
+    label_max_y = const("BossLabelMaxY")
     track_top = const("RackBarTop") - 0.04
-    name_rect = (0.0, name_min, name_max_x, 1.0)
+    name_rect = (0.0, name_min, name_max_x, label_max_y)
     track_rect = (0.012, 0.06, 0.988, track_top)
-    count_rect = (count_min, name_min, 1.0, 1.0)
+    count_rect = (count_min, name_min, 1.0, label_max_y)
     assert name_min > track_top
+    assert label_max_y < 1.0
     assert not _rects_overlap(name_rect, track_rect)
     assert not _rects_overlap(name_rect, count_rect)
     assert "FitBossName()" in ui
@@ -20731,6 +20756,22 @@ def test_boss_name_band_and_hud_glyphs() -> None:
     assert "resizeTextForBestFit = true" in fit
     assert "VerticalWrapMode.Truncate" in fit
     assert "PlayHudLayout.BossNameMinY" in fit and "PlayHudLayout.BossNameMaxX" in fit
+    assert "PlayHudLayout.BossLabelMaxY" in fit
+    place = boss.split("private void PlaceBossCount()")[1].split("private void FitBossCount()")[0]
+    assert "HorizontalWrapMode.Overflow" in place
+    assert "HorizontalWrapMode.Wrap" not in place
+    assert "TextAnchor.MiddleRight" in place
+    assert "PlayHudLayout.BossCountMinX" in place and "PlayHudLayout.BossLabelMaxY" in place
+    fit_count = boss.split("private void FitBossCount()")[1].split("private void EnsureBossTicks()")[0]
+    assert "resizeTextForBestFit = true" in fit_count
+    assert "PlaceBossCount()" in ui
+    row = 280.0 * 0.92
+    count_width = (1.0 - count_min) * row
+    name_width = name_max_x * row
+    assert count_width >= 100.0
+    assert name_width >= 140.0
+    for sample in ("120 / 243", "9999 / 9999"):
+        assert _kenney_narrow_width(sample, 14) <= count_width + 0.5, sample
     assert "_bossFill.transform.parent" in boss
     ticks = boss.split("private Image CreateBossTick")[1]
     assert "new Vector2(x, 0f)" in ticks
@@ -20927,11 +20968,72 @@ def test_meta_ship_tiles() -> None:
     label = meta.split("if (index < ShipCatalog.Count)")[1].split("}")[0]
     assert "0.42f" in label and "resizeTextForBestFit = true" in label
     portrait = meta.split('new GameObject("ShipThumb")')[1].split("ShipMissing")[0]
-    assert "0.46f" in portrait
+    assert "MetaShipThumb.BandMinY" in portrait and "MetaShipThumb.FallbackSquareMinX" in portrait
+    assert "FitPortrait" in meta and "FitShipThumbs" in meta
     assert "RenderTexture" in thumb and "ShipCatalog.FileName" in thumb
     assert "ArtImport.TryInstantiate" in thumb
     assert "cullingMask = 1 << PreviewLayer" in thumb
     assert "PreviewLayer = 10" in thumb
+    assert "EnsureTarget(TextureSize, TextureSize)" in thumb
+    assert "new RenderTexture(width, height, 16, RenderTextureFormat.ARGB32)" in thumb
+    fit = thumb.split("public void FitPortrait()")[1].split("public bool Show(")[0]
+    assert "BandMinY" in fit and "BandMaxY" in fit
+    assert "side / cellW" in fit and "side / cellH" in fit
+    loc = (root / "Assets/Scripts/Core/Loc.cs").read_text(encoding="utf-8")
+    assert "Besegra väktaren i värld 3" in loc and "Besegra väktaren i värld 5" in loc
+    assert "Defeat the guardian in world 3" in loc and "Defeat the guardian in world 5" in loc
+    paint = meta.split("private void PaintMetaCell(")[1]
+    assert "title + \"\\n\" + lockedLine" in paint
+    cell_w = 0.13 * 1920.0
+    label_w = 0.92 * cell_w
+    for line in (
+        "Besegra väktaren i värld 3",
+        "Besegra väktaren i värld 5",
+        "Defeat the guardian in world 3",
+        "Defeat the guardian in world 5",
+    ):
+        assert _kenney_narrow_width(line, 12) <= label_w + 0.5, line
+        assert _wrapped_line_count(line, label_w, 12) <= 2, line
+
+
+def test_hangar_top_right_controls_clear() -> None:
+    """SVÅRIGHET, UPPLÅSNINGAR, and INSTÄLLNINGAR stay in separate top-right slots."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    layout = (root / "Assets/Scripts/Core/HangarHudLayout.cs").read_text(encoding="utf-8")
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    meta = (root / "Assets/Scripts/UI/GameUi.Meta.cs").read_text(encoding="utf-8")
+    assert "TopRightControlsClear()" in layout
+    assert "if (!TopRightControlsClear())" in layout
+    assert "MetaEntryMin" in meta and "MetaEntryMax" in meta
+    assert "new Vector2(0.74f, 0.905f)" not in meta
+    diff = (0.748, 0.905, 0.888, 0.995)
+    gear = (0.900, 0.951, 0.988, 0.995)
+    unlocks = (0.900, 0.905, 0.988, 0.947)
+    doctrine = (0.562, 0.608, 0.986, 0.898)
+    medals = (0.490, 0.954, 0.742, 0.998)
+    world = (0.490, 0.906, 0.735, 0.948)
+    for width, height in ((1280, 720), (1920, 1080), (1280, 800), (1024, 768), (1366, 768)):
+        scale = _canvas_scale(width, height)
+        canvas_w = width / scale
+        unlocks_w = (unlocks[2] - unlocks[0]) * canvas_w
+        gear_w = (gear[2] - gear[0]) * canvas_w
+        assert _kenney_narrow_width("UPPLÅSNINGAR", 16) <= unlocks_w + 8.0, (width, height, unlocks_w)
+        assert _kenney_narrow_width("INSTÄLLNINGAR", 14) <= gear_w + 8.0, (width, height, gear_w)
+        for left, right in (
+            (diff, gear),
+            (diff, unlocks),
+            (gear, unlocks),
+            (unlocks, doctrine),
+            (gear, doctrine),
+            (diff, doctrine),
+            (unlocks, medals),
+            (diff, medals),
+            (unlocks, world),
+        ):
+            assert not _rects_overlap(left, right), (width, height, left, right)
+    assert "HangarHudLayout.MetaEntry.MinX" in ui
 
 
 def test_settings_opaque_and_reduce_row() -> None:
