@@ -10156,6 +10156,7 @@ def main() -> int:
     test_meta_unlocks()
     test_ship_catalog_fallback()
     test_ship_models_axes_and_hitbox()
+    test_standalone_win64_build_entry()
     print("Week 1 logic tests passed (Hangar → Play → Clear/Fail + shop persist)")
     return 0
 
@@ -20155,6 +20156,24 @@ def test_ship_models_axes_and_hitbox() -> None:
     smoke = (root / "Docs/HUB_SMOKE.md").read_text(encoding="utf-8")
     assert "98/98" in smoke and "Ship_Dart" in smoke and "Ship_Anvil" in smoke
     assert "Thrust = 28f" in (root / "Assets/Scripts/Player/ShipController.cs").read_text(encoding="utf-8")
+
+
+def test_standalone_win64_build_entry() -> None:
+    """Editor batch entry builds enabled scenes and exits non-zero on failure."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    script = root / "Assets/Editor/Build/StandaloneBuild.cs"
+    assert script.is_file(), script
+    source = script.read_text(encoding="utf-8")
+    assert "StandaloneWindows64" in source
+    assert "public static void BuildWin64()" in source
+    assert "EditorBuildSettings.scenes" in source
+    assert "EditorApplication.Exit(1)" in source
+    bat = root / "Tools/build_win64.bat"
+    assert bat.is_file(), bat
+    command = bat.read_text(encoding="utf-8")
+    assert "-executeMethod AsteroidsGoneRogue.EditorTools.StandaloneBuild.BuildWin64" in command
 
 
 if __name__ == "__main__":
