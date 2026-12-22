@@ -15,6 +15,15 @@ namespace AsteroidsGoneRogue
         public const int TextureSize = 256;
         public const float ModelSpan = 2.4f;
         public const float SpinDegrees = 14f;
+        public const float BandMinX = 0.08f;
+        public const float BandMaxX = 0.92f;
+        public const float BandMinY = 0.46f;
+        public const float BandMaxY = 0.96f;
+        // 16:9 fallback: cell 0.13 x 0.12 of a 1920x1080 canvas. The portrait
+        // band is wider than it is tall, so a square RawImage is letterboxed
+        // in that band and the RenderTexture stays square.
+        public const float FallbackSquareMinX = 0.3702f;
+        public const float FallbackSquareMaxX = 0.6298f;
 
         private static readonly Vector3 CameraLocal = new Vector3(0.85f, 1.35f, -3.6f);
         private static readonly Vector3 LookLocal = new Vector3(0f, 0.12f, 0.15f);
@@ -26,6 +35,8 @@ namespace AsteroidsGoneRogue
         private GameObject _visual;
         private int _shownId = -1;
         private int _slot;
+        private int _targetWidth;
+        private int _targetHeight;
 
         public RawImage Portrait
         {
@@ -42,6 +53,7 @@ namespace AsteroidsGoneRogue
             enabled = live;
             if (live)
             {
+                FitPortrait();
                 RenderNow();
             }
         }
@@ -57,12 +69,54 @@ namespace AsteroidsGoneRogue
 
             transform.position = new Vector3(_slot * 48f, -600f, -800f);
             transform.rotation = Quaternion.identity;
+            FitPortrait();
             EnsureRig();
             if (_portrait != null)
             {
                 _portrait.texture = _target;
                 _portrait.raycastTarget = false;
             }
+        }
+
+        /// <summary>
+        /// Sizes the RawImage to a square inside the tile portrait band so
+        /// the square RenderTexture is not stretched across the wide slot.
+        /// </summary>
+        public void FitPortrait()
+        {
+            if (_portrait == null)
+            {
+                return;
+            }
+
+            RectTransform rect = _portrait.rectTransform;
+            RectTransform parent = rect.parent as RectTransform;
+            float minX = FallbackSquareMinX;
+            float maxX = FallbackSquareMaxX;
+            float minY = BandMinY;
+            float maxY = BandMaxY;
+            if (parent != null && parent.rect.width > 1f && parent.rect.height > 1f)
+            {
+                float cellW = parent.rect.width;
+                float cellH = parent.rect.height;
+                float bandW = (BandMaxX - BandMinX) * cellW;
+                float bandH = (BandMaxY - BandMinY) * cellH;
+                float side = bandW < bandH ? bandW : bandH;
+                float sideX = side / cellW;
+                float sideY = side / cellH;
+                float midX = (BandMinX + BandMaxX) * 0.5f;
+                float midY = (BandMinY + BandMaxY) * 0.5f;
+                minX = midX - (sideX * 0.5f);
+                maxX = midX + (sideX * 0.5f);
+                minY = midY - (sideY * 0.5f);
+                maxY = midY + (sideY * 0.5f);
+            }
+
+            rect.anchorMin = new Vector2(minX, minY);
+            rect.anchorMax = new Vector2(maxX, maxY);
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+            EnsureTarget(TextureSize, TextureSize);
         }
 
         /// <summary>
@@ -118,6 +172,7 @@ namespace AsteroidsGoneRogue
             }
 
             IsolateFromWorldCameras();
+            FitPortrait();
             RenderNow();
         }
 
@@ -159,15 +214,7 @@ namespace AsteroidsGoneRogue
                 SetLayer(camObject, PreviewLayer);
             }
 
-            if (_target == null)
-            {
-                _target = new RenderTexture(TextureSize, TextureSize, 16, RenderTextureFormat.ARGB32);
-                _target.name = "MetaShipThumbRT" + _slot;
-                _target.antiAliasing = 1;
-                _target.useMipMap = false;
-                _target.Create();
-            }
-
+            EnsureTarget(TextureSize, TextureSize);
             _camera.targetTexture = _target;
             if (_portrait != null)
             {
@@ -185,6 +232,53 @@ namespace AsteroidsGoneRogue
                 _key.color = new Color(1f, 0.96f, 0.9f);
                 _key.cullingMask = 1 << PreviewLayer;
                 _key.shadows = LightShadows.None;
+            }
+        }
+
+        private void EnsureTarget(int width, int height)
+        {
+            if (width < 8)
+            {
+                width = 8;
+            }
+
+            if (height < 8)
+            {
+                height = 8;
+            }
+
+            if (_target != null && _targetWidth == width && _targetHeight == height)
+            {
+                if (_portrait != null)
+                {
+                    _portrait.texture = _target;
+                }
+
+                return;
+            }
+
+            if (_camera != null)
+            {
+                _camera.targetTexture = null;
+            }
+
+            if (_target != null)
+            {
+                _target.Release();
+                Destroy(_target);
+                _target = null;
+            }
+
+            _targetWidth = width;
+            _targetHeight = height;
+            _target = new RenderTexture(width, height, 16, RenderTextureFormat.ARGB32);
+            _target.name = "MetaShipThumbRT" + _slot;
+            _target.antiAliasing = 1;
+            _target.useMipMap = false;
+            _target.Create();
+            if (_portrait != null)
+            {
+                _portrait.texture = _target;
             }
         }
 

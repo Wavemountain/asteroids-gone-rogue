@@ -27,8 +27,11 @@ namespace AsteroidsGoneRogue
         // (CreateBarRow track top is RackBarTop - 0.04) by a fixed gap, so
         // the title cannot cover the bar or the phase ticks on that track.
         public const float BossNameMinY = 0.54f;
-        public const float BossNameMaxX = 0.62f;
-        public const float BossCountMinX = 0.64f;
+        // Name keeps the left band. Count starts after a gap so 4-digit HP
+        // such as 1200 / 2430 stays on one line at the 1920 HUD bar width.
+        public const float BossNameMaxX = 0.56f;
+        public const float BossCountMinX = 0.58f;
+        public const float BossLabelMaxY = 0.96f;
         // Fractions of the health rack. Title is HEALTH. The two bar rows
         // are SHIELD then HULL. Label glyphs stay off the neighbouring row.
         public const float RackTitleMinY = 0.80f;
@@ -170,6 +173,11 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
+            if (!BossCountFitsBar())
+            {
+                return false;
+            }
+
             float[] widths = { 1280f, 1920f, 2560f, 3440f };
             float[] heights = { 800f, 1080f, 1440f };
             for (int widthIndex = 0; widthIndex < widths.Length; widthIndex++)
@@ -261,6 +269,12 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
+            float labelMax = BossLabelMaxY;
+            if (!(labelMax < 1f) || !(labelMax > BossNameMinY))
+            {
+                return false;
+            }
+
             // Boss row is y 0.06..0.94 of the 0.040-tall panel. The gap must
             // stay at least 4 px at the heights the rest of the HUD checks.
             float row = 0.94f - 0.06f;
@@ -276,6 +290,18 @@ namespace AsteroidsGoneRogue
             }
 
             return true;
+        }
+
+        public static bool BossCountFitsBar()
+        {
+            float countMin = BossCountMinX;
+            float nameMax = BossNameMaxX;
+            // 1920 bar is BarMaxPx 280. Inner row is 0.92 of that. Four-digit
+            // HP "9999 / 9999" at HudLabel 14 needs about 93 px on the digit face.
+            float row = 280f * 0.92f;
+            float countWidth = (1f - countMin) * row;
+            float nameWidth = nameMax * row;
+            return countMin > nameMax && countMin < 1f && countWidth >= 100f && nameWidth >= 140f;
         }
 
         private static bool StatusLabelsClear()
