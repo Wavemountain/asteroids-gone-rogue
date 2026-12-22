@@ -92,6 +92,23 @@ namespace AsteroidsGoneRogue
         public const float NestTellScale = 1.00f;
         public const float BossAimedTellScale = 1.00f;
         public const float BossRadialTellScale = 1.00f;
+        public const float BossPhase2Scale = 0.95f;
+        public const float BossPhase3Scale = 1.05f;
+        public const float BossPhaseDuckScale = 0.45f;
+        public const float BossPhaseDuckSeconds = 0.60f;
+        public const float MetaUnlockScale = 0.80f;
+        public const float MetaUnlockDelaySeconds = 0.45f;
+        public const float MetaUnlockRecordDelaySeconds = 0.90f;
+        public const float MetaUnlockRecordWindowSeconds = 0.50f;
+        public const float ShotPitchMin = 0.8f;
+        public const float ShotPitchMax = 1.25f;
+        public const float ThrustAttackSeconds = 0.08f;
+        public const float ThrustReleaseSeconds = 0.18f;
+        public const float ThrustTellDuck = 0.5f;
+        public const int ThrustPriority = 160;
+        public static readonly float[] ShipShotPitch = { 1.00f, 1.08f, 0.91f };
+        public static readonly float[] ShipShotScale = { 1.00f, 0.90f, 1.06f };
+        public static readonly float[] ThrustScale = { 0.16f, 0.13f, 0.18f };
         public const float GunnerTellScale = 0.60f;
         public const float SpikeTickScale = 1.00f;
         public const float InvulnEndScale = 0.80f;
@@ -133,6 +150,7 @@ namespace AsteroidsGoneRogue
         private AudioSource _hangarLayer;
         private AudioSource _railRise;
         private AudioSource _railHold;
+        private AudioSource _thrust;
         private AudioClip _shoot;
         private AudioClip[] _boltShots;
         private AudioClip _shootSpread;
@@ -211,6 +229,10 @@ namespace AsteroidsGoneRogue
         private AudioClip _tellNest;
         private AudioClip _tellBossAimed;
         private AudioClip _tellBossRadial;
+        private AudioClip _bossPhase2;
+        private AudioClip _bossPhase3;
+        private AudioClip _metaUnlock;
+        private AudioClip[] _thrustClips;
         private AudioClip _tellSpikeNear;
         private AudioClip _invulnEnd;
         private float _hitGapT;
@@ -248,6 +270,10 @@ namespace AsteroidsGoneRogue
         private AudioClip _waveWhoosh;
         private float _waveClearAt;
         private AudioClip _recordCue;
+        private float _recordPlayedAt = -999f;
+        private bool _metaUnlockPlayed;
+        private float _thrustAmount;
+        private float _thrustLevel;
         public float StingerAt { get; private set; }
         private MusicLowPassState _lp = MusicLowPass.OpenState();
         private int _lpPhase = -1;
@@ -290,6 +316,15 @@ namespace AsteroidsGoneRogue
             _hangarLayer = CreateSource("HangarLayerSource", true);
             _railRise = CreateSource("RailRiseSource", false);
             _railHold = CreateSource("RailHoldSource", true);
+            _thrust = CreateSource("ThrustSource", true);
+            if (_thrust != null)
+            {
+                _thrust.priority = ThrustPriority;
+                _thrust.loop = true;
+                _thrust.spatialBlend = 0f;
+                _thrust.volume = 0f;
+            }
+
             LoadClips();
             _muted = PlayerPrefs.GetInt(MuteKey, 0) == 1;
             LoadMixSliders();
@@ -299,19 +334,27 @@ namespace AsteroidsGoneRogue
         public void PlayShoot()
         {
             UseVoice(VoiceRoster.CatWeapon, false);
-            PlayPooledPitched(_boltShots, 1f, _shoot, BoltPitchJitter);
+            AudioClip clip = PickClip(_boltShots);
+            PlayShipShot(
+                clip != null ? clip : _shoot,
+                1f,
+                1f + Random.Range(-BoltPitchJitter, BoltPitchJitter));
         }
 
         public void PlayShootSpread()
         {
             UseVoice(VoiceRoster.CatWeapon, false);
-            PlayPooled(_spreadShots, SpreadShotScale, _shootSpread != null ? _shootSpread : _shoot);
+            AudioClip clip = PickClip(_spreadShots);
+            PlayShipShot(
+                clip != null ? clip : (_shootSpread != null ? _shootSpread : _shoot),
+                SpreadShotScale,
+                1f);
         }
 
         public void PlayShootPierce()
         {
             UseVoice(VoiceRoster.CatWeapon, false);
-            Play(_shootPierce != null ? _shootPierce : _shoot, PierceShotScale);
+            PlayShipShot(_shootPierce != null ? _shootPierce : _shoot, PierceShotScale, 1f);
         }
 
         public void PlayShootRail()
@@ -403,9 +446,9 @@ namespace AsteroidsGoneRogue
         public void PlayRailRelease()
         {
             AudioClip shot = _railShot != null ? _railShot : _shootPierce;
-            float pitch = RailShotPitch + Random.Range(-RailShotPitchJitter, RailShotPitchJitter);
+            float pitch = ClampShotPitch((RailShotPitch + Random.Range(-RailShotPitchJitter, RailShotPitchJitter)) * ShipPitchMul());
             UseVoice(VoiceRoster.CatWeapon, true);
-            PlayPitched(shot, RailShotScale, pitch);
+            PlayPitched(shot, ShipShotGain(RailShotScale), pitch);
             AudioClip thump = _railThump != null ? _railThump : _bruteDeathLayer;
             UseVoice(VoiceRoster.CatWeapon, true);
             Play(thump, RailThumpLayerScale);
@@ -422,21 +465,21 @@ namespace AsteroidsGoneRogue
         public void PlayShootSeeker()
         {
             UseVoice(VoiceRoster.CatWeapon, false);
-            Play(_shootSeeker != null ? _shootSeeker : _shootPierce, SeekerShotScale);
+            PlayShipShot(_shootSeeker != null ? _shootSeeker : _shootPierce, SeekerShotScale, 1f);
         }
 
         public void PlayShootTwin()
         {
             UseVoice(VoiceRoster.CatWeapon, false);
-            Play(_shootEnemy != null ? _shootEnemy : _shoot, 1f);
+            PlayShipShot(_shootEnemy != null ? _shootEnemy : _shoot, 1f, 1f);
             UseVoice(VoiceRoster.CatWeapon, false);
-            Play(_shootTwin != null ? _shootTwin : _shoot, TwinLayerScale);
+            PlayShipShot(_shootTwin != null ? _shootTwin : _shoot, TwinLayerScale, 1f);
         }
 
         public void PlayShootRicochet()
         {
             UseVoice(VoiceRoster.CatWeapon, false);
-            PlayPitched(
+            PlayShipShot(
                 _shootRicochet != null ? _shootRicochet : _shootSpread,
                 RicochetShotScale,
                 1f + Random.Range(-RicochetPitchJitter, RicochetPitchJitter));
@@ -770,10 +813,50 @@ namespace AsteroidsGoneRogue
 
             _radTellT = Time.unscaledTime;
             _tellAnyT = _radTellT;
+            AudioClip clip = finalPhase ? _bossPhase3 : _bossPhase2;
+            if (clip == null)
+            {
+                clip = _tellBossRadial != null ? _tellBossRadial : _tellBossAimed;
+            }
+
             PlayTellAtPitch(
-                _tellBossRadial != null ? _tellBossRadial : _tellBossAimed,
-                BossRadialTellScale,
-                finalPhase ? 0.82f : 1f);
+                clip,
+                finalPhase ? BossPhase3Scale : BossPhase2Scale,
+                1f);
+            DuckMusic(BossPhaseDuckSeconds, BossPhaseDuckScale);
+        }
+
+        public void PlayMetaUnlock()
+        {
+            if (_metaUnlockPlayed)
+            {
+                return;
+            }
+
+            _metaUnlockPlayed = true;
+            float delay = MetaUnlockDelaySeconds;
+            if (_recordPlayedAt > 0f && Time.unscaledTime - _recordPlayedAt <= MetaUnlockRecordWindowSeconds)
+            {
+                delay = MetaUnlockRecordDelaySeconds;
+            }
+
+            StartCoroutine(PlayMetaUnlockAfter(delay));
+        }
+
+        public void SetThrust(float amount01)
+        {
+            float amount = amount01;
+            if (amount < 0f)
+            {
+                amount = 0f;
+            }
+
+            if (amount > 1f)
+            {
+                amount = 1f;
+            }
+
+            _thrustAmount = amount;
         }
 
         public void PlaySpikeNearTick(float p01)
@@ -1060,6 +1143,7 @@ namespace AsteroidsGoneRogue
             AudioClip clip = _recordCue != null ? _recordCue : _doctrinePick;
             Play(clip, 0.55f);
             UseVoice(VoiceRoster.CatUi, false);
+            _recordPlayedAt = Time.unscaledTime;
         }
 
         public void PlayWorldChange()
@@ -1114,6 +1198,8 @@ namespace AsteroidsGoneRogue
             _creditsMusic = false;
             if (phase == GamePhase.Playing)
             {
+                _metaUnlockPlayed = false;
+                EnsureThrustLoop();
                 if (MusicPlan.UsesBossTrack(waveIndex))
                 {
                     PlayBossMusic(waveIndex);
@@ -1456,6 +1542,7 @@ namespace AsteroidsGoneRogue
                 refresh = true;
             }
 
+            TickThrust();
             HoldMusicForPause();
             if (_crossfading && !_musicHeld)
             {
@@ -2082,6 +2169,15 @@ namespace AsteroidsGoneRogue
             _tellNest = Resources.Load<AudioClip>("Audio/Sfx/agr_tell_nest");
             _tellBossAimed = Resources.Load<AudioClip>("Audio/Sfx/agr_tell_boss_aimed");
             _tellBossRadial = Resources.Load<AudioClip>("Audio/Sfx/agr_tell_boss_radial");
+            _bossPhase2 = Resources.Load<AudioClip>("Audio/Sfx/agr_boss_phase2");
+            _bossPhase3 = Resources.Load<AudioClip>("Audio/Sfx/agr_boss_phase3");
+            _metaUnlock = Resources.Load<AudioClip>("Audio/Sfx/agr_meta_unlock");
+            _thrustClips = new AudioClip[]
+            {
+                Resources.Load<AudioClip>("Audio/Sfx/agr_thruster_arrow"),
+                Resources.Load<AudioClip>("Audio/Sfx/agr_thruster_dart"),
+                Resources.Load<AudioClip>("Audio/Sfx/agr_thruster_anvil"),
+            };
             _tellSpikeNear = Resources.Load<AudioClip>("Audio/Sfx/agr_tell_spike_near");
             _invulnEnd = Resources.Load<AudioClip>("Audio/Sfx/agr_invuln_end");
             _hazardActivate = Resources.Load<AudioClip>("Audio/Sfx/forceField_001");
@@ -2126,6 +2222,171 @@ namespace AsteroidsGoneRogue
             if (_creditsClose == null)
             {
                 _creditsClose = _farDriftAward;
+            }
+        }
+
+        private IEnumerator PlayMetaUnlockAfter(float delay)
+        {
+            if (delay > 0f)
+            {
+                yield return new WaitForSecondsRealtime(delay);
+            }
+
+            AudioClip clip = _metaUnlock;
+            if (clip == null)
+            {
+                yield break;
+            }
+
+            UseVoice(VoiceRoster.CatUi, false);
+            Play(clip, MetaUnlockScale);
+        }
+
+        private void PlayShipShot(AudioClip clip, float scale, float pitch)
+        {
+            PlayPitched(clip, ShipShotGain(scale), ClampShotPitch(pitch * ShipPitchMul()));
+        }
+
+        private static int ShipAudioId()
+        {
+            int id = ShipCatalog.RequestedId;
+            if (id < ShipCatalog.Arrow || id > ShipCatalog.Anvil)
+            {
+                return ShipCatalog.Arrow;
+            }
+
+            return id;
+        }
+
+        private static float ShipPitchMul()
+        {
+            return ShipShotPitch[ShipAudioId()];
+        }
+
+        private static float ShipShotGain(float scale)
+        {
+            return scale * ShipShotScale[ShipAudioId()];
+        }
+
+        private static float ClampShotPitch(float pitch)
+        {
+            if (pitch < ShotPitchMin)
+            {
+                return ShotPitchMin;
+            }
+
+            if (pitch > ShotPitchMax)
+            {
+                return ShotPitchMax;
+            }
+
+            return pitch;
+        }
+
+        private void EnsureThrustLoop()
+        {
+            if (_thrust == null)
+            {
+                return;
+            }
+
+            AudioClip clip = ThrustClipForShip();
+            if (clip == null)
+            {
+                return;
+            }
+
+            if (_thrust.clip != clip)
+            {
+                _thrust.clip = clip;
+            }
+
+            _thrust.loop = true;
+            _thrust.spatialBlend = 0f;
+            _thrust.priority = ThrustPriority;
+            if (!_thrust.isPlaying && !_muted)
+            {
+                _thrust.volume = 0f;
+                _thrust.Play();
+            }
+        }
+
+        private AudioClip ThrustClipForShip()
+        {
+            if (_thrustClips == null || _thrustClips.Length == 0)
+            {
+                return null;
+            }
+
+            int id = ShipAudioId();
+            if (id >= _thrustClips.Length)
+            {
+                id = 0;
+            }
+
+            AudioClip clip = _thrustClips[id];
+            return clip != null ? clip : _thrustClips[0];
+        }
+
+        private bool ThrustSilent()
+        {
+            if (_muted || Time.timeScale <= 0.0001f)
+            {
+                return true;
+            }
+
+            GameManager live = GameManager.Live;
+            if (live == null || live.Session == null || live.Session.Phase != GamePhase.Playing)
+            {
+                return true;
+            }
+
+            if (live.TutorialActive)
+            {
+                return true;
+            }
+
+            if (live.Session.Phase == GamePhase.Failed)
+            {
+                return true;
+            }
+
+            if (GameUi.Instance != null && GameUi.Instance.TutorialOverlayVisible)
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        private void TickThrust()
+        {
+            if (_thrust == null)
+            {
+                return;
+            }
+
+            EnsureThrustLoop();
+            float target = 0f;
+            if (!ThrustSilent())
+            {
+                target = _thrustAmount;
+            }
+
+            float span = target > _thrustLevel ? ThrustAttackSeconds : ThrustReleaseSeconds;
+            float step = span <= 0.0001f ? 1f : Time.unscaledDeltaTime / span;
+            _thrustLevel = Mathf.MoveTowards(_thrustLevel, target, step);
+            float gain = ThrustScale[ShipAudioId()] * _thrustLevel * SfxGain();
+            if (_tell != null && _tell.isPlaying)
+            {
+                gain *= ThrustTellDuck;
+            }
+
+            _thrust.pitch = 0.96f + 0.08f * _thrustLevel;
+            _thrust.volume = gain;
+            if (_muted)
+            {
+                _thrust.volume = 0f;
             }
         }
 

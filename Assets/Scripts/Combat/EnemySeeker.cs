@@ -317,6 +317,12 @@ namespace AsteroidsGoneRogue
             {
                 _grade = 2;
             }
+
+            if (_factory != null)
+            {
+                _factory.AdoptWorldGuardian(transform);
+                _factory.ApplyWorldGuardianPhase(transform, _phase);
+            }
         }
 
         public void ApplyDamage(int amount)
@@ -922,6 +928,11 @@ namespace AsteroidsGoneRogue
         private void BeginStagger(int entering)
         {
             _phase = entering;
+            if (_factory != null)
+            {
+                _factory.ApplyWorldGuardianPhase(transform, _phase);
+            }
+
             _stepIndex = 0;
             _extraBurst = 0;
             _secondWind = false;

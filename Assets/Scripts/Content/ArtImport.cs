@@ -118,6 +118,7 @@ namespace AsteroidsGoneRogue
             "FX_Debris_04",
             "FX_ShockRing",
             "FX_MuzzleCard",
+            "Boss_WorldGuardian",
         };
 
         private static readonly Dictionary<string, GameObject> Cache = new Dictionary<string, GameObject>();
@@ -177,6 +178,8 @@ namespace AsteroidsGoneRogue
                     return new[] { "Ship_Dart" };
                 case "Ship_Anvil":
                     return new[] { "Ship_Anvil" };
+                case "Boss_WorldGuardian":
+                    return new[] { "Boss_WorldGuardian" };
                 case "Hangar_LaunchSign":
                     return new[] { "Hangar_LaunchSign", "Hangar_LaunchSign_Buffer_v2" };
                 case "Projectile_Bolt":

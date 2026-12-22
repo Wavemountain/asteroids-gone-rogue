@@ -21,6 +21,7 @@ namespace AsteroidsGoneRogue
         public const int Sniper = 8;
         public const int SwarmPod = 9;
         public const int Mid = 10;
+        public const int WorldGuardian = 11;
 
         public const float LegacyBruteRadius = 1.625f;
         public const float LegacyBruteHeight = 3.250f;
@@ -42,6 +43,7 @@ namespace AsteroidsGoneRogue
         public const float RefSniperExtent = 7.565f;
         public const float RefSwarmPodExtent = 3.085f;
         public const float RefMidExtent = 5.207f;
+        public const float RefWorldGuardianExtent = 4.36f;
         public const float ExtentBand = 0.15f;
 
         // Imported v4 hitbox max-axis before the fit. SelfCheck scales these.
@@ -55,6 +57,10 @@ namespace AsteroidsGoneRogue
         public const float V4SniperExtent = 2.202f;
         public const float V4SwarmPodExtent = 2.360f;
         public const float V4MidExtent = 2.332f;
+        public const float V4WorldGuardianExtent = 4.36f;
+        public const float WorldGuardianWidth = 4.36f;
+        public const float WorldGuardianRadius = 2.18f;
+        public const float WorldGuardianHeight = 4.36f;
         public const float SwarmRawRadius = 0.757f;
         public const float SwarmLookScale = 0.80f;
         public const bool SwarmShrinksGameplay = false;
@@ -141,6 +147,11 @@ namespace AsteroidsGoneRogue
                 return RefMidExtent;
             }
 
+            if (id == WorldGuardian)
+            {
+                return RefWorldGuardianExtent;
+            }
+
             return 0f;
         }
 
@@ -200,6 +211,24 @@ namespace AsteroidsGoneRogue
             if (sizeZ > height)
             {
                 height = sizeZ;
+            }
+        }
+
+        /// <summary>
+        /// WorldGuardian capsule from the authored width so phase-2 weapon
+        /// pods stay inside the collider even when they are hidden.
+        /// </summary>
+        public static void WorldGuardianCapsule(out float radius, out float height)
+        {
+            Capsule(WorldGuardianWidth, 1.63f, 3.85f, out radius, out height);
+            if (radius < WorldGuardianRadius)
+            {
+                radius = WorldGuardianRadius;
+            }
+
+            if (height < WorldGuardianHeight)
+            {
+                height = WorldGuardianHeight;
             }
         }
 
@@ -542,7 +571,25 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
+            if (!ExtentNearReference(V4WorldGuardianExtent, RefWorldGuardianExtent))
+            {
+                return false;
+            }
+
+            float guardianRadius;
+            float guardianHeight;
+            WorldGuardianCapsule(out guardianRadius, out guardianHeight);
+            if (guardianRadius != WorldGuardianRadius || guardianHeight != WorldGuardianHeight)
+            {
+                return false;
+            }
+
             if (ReferenceExtent(Scout) <= 0f || ReferenceExtent(None) != 0f)
+            {
+                return false;
+            }
+
+            if (ReferenceExtent(WorldGuardian) != RefWorldGuardianExtent)
             {
                 return false;
             }

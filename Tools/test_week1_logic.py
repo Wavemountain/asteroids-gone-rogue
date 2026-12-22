@@ -2496,7 +2496,7 @@ def test_monsters_arenas_040() -> None:
     assert "DressPulse" in hazard
 
     warm = art.split("PlayModeAssets")[1].split("};")[0]
-    assert warm.count("\n            \"") == 98
+    assert warm.count("\n            \"") == 99
     assert "Monster_Brute" in warm
     assert "Monster_Swarm" in warm
     assert "Arena_Hazard_Spike" in warm
@@ -2824,7 +2824,7 @@ def test_art_parity_040c() -> None:
     require_mesh = enemies.split("public static bool RequiresImportedMesh")[1].split("public static")[0]
     assert "EnemyKind.Bomber" in require_mesh
     warm = art.split("PlayModeAssets")[1].split("};")[0]
-    assert warm.count("\n            \"") == 98
+    assert warm.count("\n            \"") == 99
     assert "Ship_Complete" in warm and "Enemy_Bomber" in warm
     assert "Ship_Body_Upgrade02" not in warm
 
@@ -3136,7 +3136,7 @@ def test_astro_env_040() -> None:
     assert "Arena_AstroFloor_v2" in blockout
     assert "Arena_AstroFloor" in blockout
     warm = art.split("PlayModeAssets")[1].split("};")[0]
-    assert warm.count("\n            \"") == 98
+    assert warm.count("\n            \"") == 99
     assert "Arena_AstroFloor" not in warm
     assert "AstroFloor_v2" not in warm
     assert "Arena_AstroFloor_v2" not in warm
@@ -10175,6 +10175,8 @@ def main() -> int:
     test_meta_ship_tiles()
     test_ship_catalog_fallback()
     test_ship_models_axes_and_hitbox()
+    test_world_guardian_boss_model()
+    test_atmosbot_audio_pass()
     test_boss_name_band_and_hud_glyphs()
     test_hangar_top_right_controls_clear()
     test_standalone_win64_build_entry()
@@ -20405,7 +20407,7 @@ def test_ship_models_axes_and_hitbox() -> None:
     assert "Mat_Ship_Hull" in factory and "Mat_Ship_AccentHot_Hero" in factory
     assert "ShipPaint.TryTrail" in factory
     smoke = (root / "Docs/HUB_SMOKE.md").read_text(encoding="utf-8")
-    assert "98/98" in smoke and "Ship_Dart" in smoke and "Ship_Anvil" in smoke
+    assert "99/99" in smoke and "Ship_Dart" in smoke and "Ship_Anvil" in smoke
     assert "Thrust = 28f" in (root / "Assets/Scripts/Player/ShipController.cs").read_text(encoding="utf-8")
 
 
@@ -20534,6 +20536,256 @@ def test_settings_opaque_and_reduce_row() -> None:
         for line in (en, sv):
             assert _kenney_narrow_width(line, 14) <= label_w + 0.5, (width, line, label_w)
             assert _wrapped_line_count(line, label_w, 14) == 1
+def test_world_guardian_boss_model() -> None:
+    """WorldGuardian FBX, phase parts, ArtImport, and width-fitted capsule."""
+    import os
+    import shutil
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    tools = Path(__file__).resolve().parent
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    from ship_fbx import load_ship, _rx90
+
+    art = (root / "Assets/Scripts/Content/ArtImport.cs").read_text(encoding="utf-8")
+    warm = art.split("PlayModeAssets")[1].split("};")[0]
+    assert '"Boss_WorldGuardian"' in warm
+    factory = (root / "Assets/Scripts/Content/ContentFactory.cs").read_text(encoding="utf-8")
+    seeker = (root / "Assets/Scripts/Combat/EnemySeeker.cs").read_text(encoding="utf-8")
+    fit = (root / "Assets/Scripts/Core/MeshFit.cs").read_text(encoding="utf-8")
+    mesh = (root / "Assets/Scripts/Core/WorldGuardianMesh.cs").read_text(encoding="utf-8")
+    assert "AdoptWorldGuardian" in factory and "ApplyWorldGuardianPhase" in factory
+    assert "AdoptWorldGuardian" in seeker and "ApplyWorldGuardianPhase" in seeker
+    assert "MeshFit.WorldGuardian" in factory and "WorldGuardianCapsule" in factory
+    assert "RefWorldGuardianExtent = 4.36f" in fit
+    assert "WorldGuardianWidth = 4.36f" in fit
+    assert "WorldGuardianRadius = 2.18f" in fit
+    assert "WorldGuardianHeight = 4.36f" in fit
+    assert "VisualScale = 1f" in mesh
+    for part in (
+        "WG_Base_Hull",
+        "WG_Thrusters",
+        "WG_Phase1_Armor",
+        "WG_Phase12_CoreShroud",
+        "WG_Phase2_WeaponPods",
+        "WG_Phase3_CoreExposed",
+    ):
+        assert part in mesh
+    assert "WorldGuardianMesh.Hull" in factory and "WorldGuardianMesh.Phase2Pods" in factory
+    for mat in (
+        "Mat_Enemy_Body",
+        "Mat_Enemy_Trim",
+        "Mat_Enemy_Core",
+        "Mat_Enemy_Thruster",
+        "Mat_Enemy_Telegraph",
+    ):
+        assert mat in factory
+
+    for folder in ("Assets/Art/Import", "Assets/Resources/Art/Import"):
+        fbx = root / folder / "Boss_WorldGuardian.fbx"
+        meta = root / folder / "Boss_WorldGuardian.fbx.meta"
+        assert fbx.is_file() and fbx.read_bytes()[:8] == b"Kaydara "
+        text = meta.read_text(encoding="utf-8")
+        assert "addColliders: 0" in text and "globalScale: 1" in text
+
+    parsed = load_ship(root / "Assets/Art/Import/Boss_WorldGuardian.fbx")
+    hero = load_ship(root / "Assets/Art/Import/Ship_Hero.fbx")
+    brute = load_ship(root / "Assets/Art/Import/Enemy_Brute_v4.fbx")
+    assert parsed["axes"]["UpAxis"] == hero["axes"]["UpAxis"]
+    assert parsed["axes"]["FrontAxis"] == brute["axes"]["FrontAxis"]
+    roots = [model for model in parsed["models"].values() if model["name"] == "Boss_WorldGuardian"]
+    assert len(roots) == 1
+    root_model = roots[0]
+    assert root_model["translation"] == (0.0, 0.0, 0.0)
+    assert abs(root_model["rotation"][0] + 90.0) < 0.01
+    names = {model["name"] for model in parsed["models"].values()}
+    for part in (
+        "WG_Base_Hull",
+        "WG_Thrusters",
+        "WG_Phase1_Armor",
+        "WG_Phase12_CoreShroud",
+        "WG_Phase2_WeaponPods",
+        "WG_Phase3_CoreExposed",
+    ):
+        assert part in names
+    for mat in (
+        "Mat_Enemy_Body",
+        "Mat_Enemy_Trim",
+        "Mat_Enemy_Core",
+        "Mat_Enemy_Thruster",
+        "Mat_Enemy_Telegraph",
+    ):
+        assert mat in parsed["materials"]
+
+    pts = []
+    parents = parsed["parents"]
+    models = parsed["models"]
+    name_by_id = {mid: model["name"] for mid, model in models.items()}
+    for geo_id, geo in parsed["geos"].items():
+        raw = geo["verts"] or ()
+        for i in range(0, len(raw), 3):
+            pts.append(_rx90(raw[i], raw[i + 1], raw[i + 2]))
+        assert name_by_id.get(parents.get(geo_id))
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    zs = [p[2] for p in pts]
+    assert abs((max(xs) - min(xs)) - 4.36) < 0.01
+    assert abs((max(zs) - min(zs)) - 3.85) < 0.01
+    assert abs((max(ys) - min(ys)) - 1.63) < 0.01
+
+    from roslyn_core_check import find_dotnet
+
+    dotnet = find_dotnet()
+    assert dotnet, "world guardian tests need dotnet"
+    work = Path(os.environ.get("TMPDIR", "/tmp")) / "agr-world-guardian"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    shutil.copyfile(root / "Assets/Scripts/Core/WorldGuardianMesh.cs", work / "WorldGuardianMesh.cs")
+    shutil.copyfile(root / "Assets/Scripts/Core/MeshFit.cs", work / "MeshFit.cs")
+    (work / "Program.cs").write_text(
+        """
+using System;
+using AsteroidsGoneRogue;
+class Program
+{
+    static void Main()
+    {
+        if (!WorldGuardianMesh.SelfCheck()) throw new Exception("guardian");
+        if (!WorldGuardianMesh.PartActive(0, "WG_Phase1_Armor")) throw new Exception("p1");
+        if (WorldGuardianMesh.PartActive(0, "WG_Phase2_WeaponPods")) throw new Exception("p1pods");
+        if (!WorldGuardianMesh.PartActive(1, "WG_Phase2_WeaponPods")) throw new Exception("p2");
+        if (WorldGuardianMesh.PartActive(1, "WG_Phase1_Armor")) throw new Exception("p2armor");
+        if (!WorldGuardianMesh.PartActive(2, "WG_Phase3_CoreExposed")) throw new Exception("p3");
+        if (WorldGuardianMesh.PartActive(2, "WG_Phase12_CoreShroud")) throw new Exception("p3shroud");
+        if (!MeshFit.SelfCheck()) throw new Exception("mesh");
+        float radius;
+        float height;
+        MeshFit.WorldGuardianCapsule(out radius, out height);
+        if (radius != 2.18f || height != 4.36f) throw new Exception("capsule");
+        Console.WriteLine("guardian-ok");
+    }
+}
+""",
+        encoding="utf-8",
+    )
+    (work / "guardian.csproj").write_text(
+        "\n".join(
+            (
+                '<Project Sdk="Microsoft.NET.Sdk">',
+                "  <PropertyGroup>",
+                "    <OutputType>Exe</OutputType>",
+                "    <TargetFramework>net8.0</TargetFramework>",
+                "    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>",
+                "    <Nullable>disable</Nullable>",
+                "    <ImplicitUsings>disable</ImplicitUsings>",
+                "  </PropertyGroup>",
+                "  <ItemGroup>",
+                '    <Compile Include="WorldGuardianMesh.cs" />',
+                '    <Compile Include="MeshFit.cs" />',
+                '    <Compile Include="Program.cs" />',
+                "  </ItemGroup>",
+                "</Project>",
+                "",
+            )
+        ),
+        encoding="utf-8",
+    )
+    env = os.environ.copy()
+    env["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
+    env["DOTNET_NOLOGO"] = "1"
+    env["DOTNET_ROOT"] = str(Path(dotnet).resolve().parent)
+    built = subprocess.run(
+        [dotnet, "run", "--project", str(work / "guardian.csproj")],
+        cwd=work,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert built.returncode == 0, built.stdout + built.stderr
+    assert "guardian-ok" in built.stdout
+
+
+def test_atmosbot_audio_pass() -> None:
+    """Phase stingers, meta unlock sting, per-ship shots, and thruster loop."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    audio = (root / "Assets/Scripts/Content/AudioCues.cs").read_text(encoding="utf-8")
+    manager = (root / "Assets/Scripts/Core/GameManager.cs").read_text(encoding="utf-8")
+    ship = (root / "Assets/Scripts/Player/ShipController.cs").read_text(encoding="utf-8")
+    phase = audio.split("public void PlayBossPhaseTell(bool finalPhase)")[1].split("public void")[0]
+    assert "agr_boss_phase2" in audio and "agr_boss_phase3" in audio
+    assert "BossPhase2Scale = 0.95f" in audio and "BossPhase3Scale = 1.05f" in audio
+    assert "0.82f" not in phase
+    assert "DuckMusic(BossPhaseDuckSeconds, BossPhaseDuckScale)" in phase
+    assert "BossPhaseDuckScale = 0.45f" in audio and "BossPhaseDuckSeconds = 0.60f" in audio
+    assert "AllowTell" in phase and "PlayTellAtPitch" in phase
+
+    grant = manager.split("private void TryGrantMetaUnlocks")[1].split("private int ApplyMetaWave")[0]
+    assert "PlayMetaUnlock" in grant
+    assert "ApplyMetaWave(0" not in grant
+    fold = manager.split("private void FoldMetaHistory")[1].split("private void FoldBestWave")[0]
+    assert "PlayMetaUnlock" not in fold
+    meta = audio.split("public void PlayMetaUnlock()")[1].split("public void")[0]
+    assert "MetaUnlockDelaySeconds = 0.45f" in audio
+    assert "MetaUnlockRecordDelaySeconds = 0.90f" in audio
+    assert "_metaUnlockPlayed" in meta
+    delayed = audio.split("private IEnumerator PlayMetaUnlockAfter")[1].split("private void")[0]
+    assert "MetaUnlockScale" in delayed and "CatUi" in delayed
+    assert "WaitForSecondsRealtime" in delayed
+
+    assert "ShipShotPitch = { 1.00f, 1.08f, 0.91f }" in audio
+    assert "ShipShotScale = { 1.00f, 0.90f, 1.06f }" in audio
+    assert "ShotPitchMin = 0.8f" in audio and "ShotPitchMax = 1.25f" in audio
+    for method in (
+        "PlayShoot()",
+        "PlayShootSpread()",
+        "PlayShootPierce()",
+        "PlayShootSeeker()",
+        "PlayShootTwin()",
+        "PlayShootRicochet()",
+        "PlayShootRail()",
+    ):
+        body = audio.split("public void " + method)[1].split("public void")[0]
+        assert "PlayShipShot" in body or "ShipShotGain" in body or "ShipPitchMul" in body or "PlayRailRelease" in body
+    rail = audio.split("public void PlayRailRelease()")[1].split("public void")[0]
+    assert "ShipPitchMul" in rail and "ShipShotGain" in rail
+
+    assert "SetThrust" in audio and "SetThrust" in ship
+    assert "ThrustScale = { 0.16f, 0.13f, 0.18f }" in audio
+    assert "ThrustPriority = 160" in audio
+    assert "ThrustAttackSeconds = 0.08f" in audio and "ThrustReleaseSeconds = 0.18f" in audio
+    tick = audio.split("private void TickThrust()")[1].split("private AudioSource CreateSource")[0]
+    assert "MoveTowards" in tick and "ThrustTellDuck" in tick
+    assert "0.96f + 0.08f" in tick
+    silent = audio.split("private bool ThrustSilent()")[1].split("private void TickThrust")[0]
+    assert "timeScale" in silent and "TutorialActive" in silent
+    assert "TutorialOverlayVisible" in silent and "GamePhase.Playing" in silent
+    assert "agr_thruster_arrow" in audio and "agr_thruster_dart" in audio and "agr_thruster_anvil" in audio
+
+    sfx = root / "Assets/Resources/Audio/Sfx"
+    for name, loop in (
+        ("agr_boss_phase2.ogg", False),
+        ("agr_boss_phase3.ogg", False),
+        ("agr_meta_unlock.ogg", False),
+        ("agr_thruster_arrow.ogg", True),
+        ("agr_thruster_dart.ogg", True),
+        ("agr_thruster_anvil.ogg", True),
+    ):
+        assert (sfx / name).is_file()
+        meta = (sfx / (name + ".meta")).read_text(encoding="utf-8")
+        assert "loadInBackground: 0" in meta
+        if loop:
+            assert "loadType: 1" in meta
+        else:
+            assert "loadType: 0" in meta
+
+
 def test_standalone_win64_build_entry() -> None:
     """Editor batch entry builds enabled scenes and exits non-zero on failure."""
     from pathlib import Path
