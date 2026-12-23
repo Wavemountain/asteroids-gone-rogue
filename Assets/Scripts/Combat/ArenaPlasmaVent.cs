@@ -44,8 +44,8 @@ namespace AsteroidsGoneRogue
         private void Update()
         {
             bool easy = DifficultySettings.Current == DifficultyGrade.Easy;
-            float time = Time.time;
-            int phase = ArenaVentRules.PhaseAt(time, PairIndex, easy);
+            float time = ArenaMechanicsDirector.VentTime;
+            int phase = ArenaVentRules.PhaseAtExclusive(time, PairIndex, easy);
             int stamp = Mathf.FloorToInt((time - ArenaVentRules.PairOffset(PairIndex)) / ArenaVentRules.CycleSeconds);
             if (stamp != _cycleStamp)
             {

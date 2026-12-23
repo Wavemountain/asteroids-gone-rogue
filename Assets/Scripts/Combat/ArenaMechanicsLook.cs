@@ -13,6 +13,56 @@ namespace AsteroidsGoneRogue
         public static readonly Color Steel = new Color(0x6A / 255f, 0xA8 / 255f, 0xC8 / 255f, 1f);
         public static readonly Color Body = new Color(74f / 255f, 84f / 255f, 99f / 255f, 1f);
 
+        public const float FloorRingAlpha = 0.72f;
+        public const float FloorFillAlpha = 0.15f;
+
+        public static Material MakeFloorRing(string name, Color tint)
+        {
+            Shader shader = Shader.Find("AGR/FloorRing");
+            if (shader == null)
+            {
+                shader = Shader.Find("Unlit/Transparent");
+            }
+
+            if (shader == null)
+            {
+                shader = Shader.Find("Sprites/Default");
+            }
+
+            Material material = new Material(shader);
+            material.name = name;
+            Color color = tint;
+            color.a = 1f;
+            material.color = color;
+            if (material.HasProperty("_Color"))
+            {
+                material.SetColor("_Color", color);
+            }
+
+            if (material.HasProperty("_RingAlpha"))
+            {
+                material.SetFloat("_RingAlpha", FloorRingAlpha);
+            }
+
+            if (material.HasProperty("_FillAlpha"))
+            {
+                material.SetFloat("_FillAlpha", FloorFillAlpha);
+            }
+
+            if (material.HasProperty("_RingInner"))
+            {
+                material.SetFloat("_RingInner", 0.86f);
+            }
+
+            if (material.HasProperty("_ZWrite"))
+            {
+                material.SetInt("_ZWrite", 0);
+            }
+
+            material.renderQueue = 3000;
+            return material;
+        }
+
         public static Material MakeLit(string name, Color albedo, Color emit, float emitScale)
         {
             Shader shader = Shader.Find("Standard");

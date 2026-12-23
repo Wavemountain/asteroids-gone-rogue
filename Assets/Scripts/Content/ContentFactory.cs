@@ -3281,6 +3281,11 @@ namespace AsteroidsGoneRogue
 
             PinEnemyLayer(root.gameObject);
             DressWorldGuardianLook(root, (int)BossPhase.One);
+            if (telegraph != null)
+            {
+                telegraph.Collect(root);
+            }
+
             CastFormShadow(root);
             ContactBlob.Attach(root);
             return true;
@@ -3317,6 +3322,11 @@ namespace AsteroidsGoneRogue
             }
 
             DressWorldGuardianLook(root, phase);
+            EnemyMeshTelegraph telegraph = root.GetComponent<EnemyMeshTelegraph>();
+            if (telegraph != null)
+            {
+                telegraph.Collect(root);
+            }
         }
 
         public void TickWorldGuardianLook(Transform root, int phase)
@@ -3330,6 +3340,7 @@ namespace AsteroidsGoneRogue
             float coreR = ClampEmit((240f / 255f) * pulse, PostGrade.ClampFull);
             float coreG = ClampEmit((90f / 255f) * pulse, PostGrade.ClampFull);
             float coreB = ClampEmit((64f / 255f) * pulse, PostGrade.ClampFull);
+            Color emit = new Color(coreR, coreG, coreB, 1f);
             Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < renderers.Length; i++)
             {
@@ -3339,10 +3350,24 @@ namespace AsteroidsGoneRogue
                     continue;
                 }
 
-                Material material = renderer.sharedMaterial;
-                if (material != null && material.HasProperty("_EmissionColor"))
+                Material[] slots = renderer.sharedMaterials;
+                if (slots == null)
                 {
-                    material.SetColor("_EmissionColor", new Color(coreR, coreG, coreB, 1f));
+                    continue;
+                }
+
+                for (int slot = 0; slot < slots.Length; slot++)
+                {
+                    Material material = slots[slot];
+                    if (material == null || !GuardianCoreSlot(renderer.gameObject.name, material.name))
+                    {
+                        continue;
+                    }
+
+                    if (material.HasProperty("_EmissionColor"))
+                    {
+                        material.SetColor("_EmissionColor", emit);
+                    }
                 }
             }
         }
@@ -3387,9 +3412,17 @@ namespace AsteroidsGoneRogue
             }
 
             float clamp = PostGrade.ClampFull;
+            hullEmitR = ClampEmit(hullEmitR, clamp);
+            hullEmitG = ClampEmit(hullEmitG, clamp);
+            hullEmitB = ClampEmit(hullEmitB, clamp);
             coreEmitR = ClampEmit(coreEmitR, clamp);
             coreEmitG = ClampEmit(coreEmitG, clamp);
             coreEmitB = ClampEmit(coreEmitB, clamp);
+
+            Color rim = new Color(rimR, rimG, rimB, 1f);
+            Color hullEmit = new Color(hullEmitR, hullEmitG, hullEmitB, 1f);
+            Color coreEmit = new Color(coreEmitR, coreEmitG, coreEmitB, 1f);
+            Shader rimShader = Shader.Find("AGR/RimLit");
 
             Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < renderers.Length; i++)
@@ -3401,47 +3434,143 @@ namespace AsteroidsGoneRogue
                 }
 
                 string part = renderer.gameObject.name;
-                bool trim = part == WorldGuardianMesh.Phase2Pods || part == WorldGuardianMesh.Thrusters;
-                bool core = part == WorldGuardianMesh.Phase3Core || part == WorldGuardianMesh.Phase12Shroud || part == WorldGuardianMesh.Phase2Pods;
-                Material material = renderer.material;
-                Shader rimShader = Shader.Find("AGR/RimLit");
-                if (rimShader != null)
+                Material[] source = renderer.sharedMaterials;
+                if (source == null || source.Length == 0)
                 {
-                    material.shader = rimShader;
+                    Material fallback = renderer.sharedMaterial;
+                    if (fallback == null)
+                    {
+                        continue;
+                    }
+
+                    source = new Material[] { fallback };
                 }
 
-                if (trim)
+                Material[] painted = new Material[source.Length];
+                for (int slot = 0; slot < source.Length; slot++)
                 {
-                    material.color = new Color(WorldArenaPalette.GuardianTrimR, WorldArenaPalette.GuardianTrimG, WorldArenaPalette.GuardianTrimB, 1f);
-                    material.SetFloat("_Metallic", WorldArenaPalette.GuardianTrimMetallic);
-                    material.SetFloat("_Glossiness", WorldArenaPalette.GuardianTrimSmooth);
-                }
-                else
-                {
-                    material.color = new Color(WorldArenaPalette.GuardianHullR, WorldArenaPalette.GuardianHullG, WorldArenaPalette.GuardianHullB, 1f);
-                    material.SetFloat("_Metallic", WorldArenaPalette.GuardianHullMetallic);
-                    material.SetFloat("_Glossiness", WorldArenaPalette.GuardianHullSmooth);
-                }
-
-                if (material.HasProperty("_RimColor"))
-                {
-                    material.SetColor("_RimColor", new Color(rimR, rimG, rimB, 1f));
-                    material.SetFloat("_RimPower", rimPower);
-                    material.SetFloat("_RimStrength", rimStrength);
+                    string slotName = source[slot] != null ? source[slot].name : string.Empty;
+                    painted[slot] = PaintGuardianSlot(
+                        part,
+                        slotName,
+                        rimShader,
+                        rim,
+                        rimPower,
+                        rimStrength,
+                        hullEmit,
+                        coreEmit,
+                        phase);
                 }
 
-                Color emit = new Color(hullEmitR, hullEmitG, hullEmitB, 1f);
-                if (core)
-                {
-                    emit = new Color(coreEmitR, coreEmitG, coreEmitB, 1f);
-                }
-
-                if (material.HasProperty("_EmissionColor"))
-                {
-                    material.SetColor("_EmissionColor", emit);
-                    material.EnableKeyword("_EMISSION");
-                }
+                renderer.sharedMaterials = painted;
             }
+        }
+
+        private static Material PaintGuardianSlot(
+            string part,
+            string slotName,
+            Shader rimShader,
+            Color rim,
+            float rimPower,
+            float rimStrength,
+            Color hullEmit,
+            Color coreEmit,
+            int phase)
+        {
+            bool coreSlot = GuardianCoreSlot(part, slotName);
+            bool trimSlot = GuardianTrimSlot(part, slotName);
+            Shader shader = rimShader;
+            if (shader == null)
+            {
+                shader = Shader.Find("Standard");
+            }
+
+            Material material = new Material(shader);
+            if (coreSlot)
+            {
+                material.name = "Mat_WG_Core";
+                material.color = new Color(WorldArenaPalette.GuardianTrimR, WorldArenaPalette.GuardianTrimG, WorldArenaPalette.GuardianTrimB, 1f);
+                material.SetFloat("_Metallic", WorldArenaPalette.GuardianTrimMetallic);
+                material.SetFloat("_Glossiness", WorldArenaPalette.GuardianTrimSmooth);
+            }
+            else if (trimSlot)
+            {
+                material.name = "Mat_WG_Trim";
+                material.color = new Color(WorldArenaPalette.GuardianTrimR, WorldArenaPalette.GuardianTrimG, WorldArenaPalette.GuardianTrimB, 1f);
+                material.SetFloat("_Metallic", WorldArenaPalette.GuardianTrimMetallic);
+                material.SetFloat("_Glossiness", WorldArenaPalette.GuardianTrimSmooth);
+            }
+            else
+            {
+                material.name = "Mat_WG_Hull";
+                material.color = new Color(WorldArenaPalette.GuardianHullR, WorldArenaPalette.GuardianHullG, WorldArenaPalette.GuardianHullB, 1f);
+                material.SetFloat("_Metallic", WorldArenaPalette.GuardianHullMetallic);
+                material.SetFloat("_Glossiness", WorldArenaPalette.GuardianHullSmooth);
+            }
+
+            if (material.HasProperty("_RimColor"))
+            {
+                material.SetColor("_RimColor", rim);
+                material.SetFloat("_RimPower", rimPower);
+                material.SetFloat("_RimStrength", rimStrength);
+            }
+
+            Color emit = hullEmit;
+            if (coreSlot)
+            {
+                emit = coreEmit;
+            }
+            else if (part == WorldGuardianMesh.Phase12Shroud && phase < 2)
+            {
+                emit = coreEmit;
+            }
+
+            if (material.HasProperty("_EmissionColor"))
+            {
+                material.SetColor("_EmissionColor", emit);
+                material.EnableKeyword("_EMISSION");
+            }
+
+            return material;
+        }
+
+        private static bool GuardianCoreSlot(string part, string slotName)
+        {
+            string slot = slotName ?? string.Empty;
+            string node = part ?? string.Empty;
+            if (slot.IndexOf("Core", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || slot.IndexOf("Mat_WG_Core", System.StringComparison.Ordinal) >= 0)
+            {
+                return true;
+            }
+
+            if (node == WorldGuardianMesh.Phase3Core
+                && slot.IndexOf("Thruster", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+
+            if (node == WorldGuardianMesh.Phase2Pods
+                && slot.IndexOf("Telegraph", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool GuardianTrimSlot(string part, string slotName)
+        {
+            string slot = slotName ?? string.Empty;
+            string node = part ?? string.Empty;
+            if (node == WorldGuardianMesh.Thrusters || node == WorldGuardianMesh.Phase2Pods)
+            {
+                return true;
+            }
+
+            return slot.IndexOf("Trim", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || slot.IndexOf("Mat_WG_Trim", System.StringComparison.Ordinal) >= 0
+                || slot.IndexOf("Thruster", System.StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private static float ClampEmit(float value, float clamp)
