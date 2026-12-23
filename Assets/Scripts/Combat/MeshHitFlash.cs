@@ -285,6 +285,11 @@ namespace AsteroidsGoneRogue
                     _flashBlock.SetColor(EmissionId, _emission);
                     _renderers[i].SetPropertyBlock(_flashBlock);
                 }
+                else if (BossHull())
+                {
+                    // Drop any _Color override so the dressed gunmetal material shows.
+                    _renderers[i].SetPropertyBlock(null);
+                }
                 else if (_saved != null && i < _saved.Length && _saved[i] != null)
                 {
                     _renderers[i].SetPropertyBlock(_saved[i]);
@@ -294,6 +299,12 @@ namespace AsteroidsGoneRogue
                     _renderers[i].SetPropertyBlock(null);
                 }
             }
+        }
+
+        private bool BossHull()
+        {
+            EnemySeeker seeker = GetComponent<EnemySeeker>();
+            return seeker != null && seeker.IsBoss;
         }
 
         private static bool SameRenderers(Renderer[] left, Renderer[] right)
