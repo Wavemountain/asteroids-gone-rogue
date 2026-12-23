@@ -7,6 +7,16 @@ namespace AsteroidsGoneRogue
     /// Visual-only authored debris for WorldGuardian death, phase shed, and
     /// player wrecks. No colliders, no damage, no rigidbodies.
     /// Missing models return false so callers keep the previous VFX.
+    ///
+    /// FBX root convention: Ship_Hero / Ship_Dart / Ship_Anvil, the three
+    /// Ship_*_Wreck files, Boss_WorldGuardian, Boss_WorldGuardian_Debris,
+    /// Boss_WorldGuardian_Shed, and the cover rocks all import with the FBX
+    /// root rotated -90 degrees around X. ArtImport.TryInstantiate keeps that
+    /// root rotation, so a live model sits under its parent with
+    /// localRotation -90 X. Wreck packs must keep that imported root rotation
+    /// (ship.rotation * prefab root). Shed packs parented under the live
+    /// Boss_WorldGuardian visual must use localRotation identity, because the
+    /// visual already carries the -90 X conversion.
     /// </summary>
     public sealed class DetailDebrisFx : MonoBehaviour
     {
@@ -139,6 +149,12 @@ namespace AsteroidsGoneRogue
                 visual = boss;
             }
 
+            // Death debris: host.rotation = visual.rotation already includes
+            // the live model's -90 X root. Reparenting each WG_Debris piece
+            // with worldPositionStays=false keeps the piece localRotation
+            // authored under that same FBX root, and host.localScale =
+            // visual.lossyScale matches the live boss mesh scale (boss
+            // VisualScale times the fitted visual child).
             GameObject pack = Object.Instantiate(prefab);
             if (pack == null)
             {
@@ -213,6 +229,12 @@ namespace AsteroidsGoneRogue
             }
 
             pack.name = DetailDebrisRules.ShedAsset;
+            // visual already has the imported -90 X root. Keep the shed pack
+            // in that space: localPosition zero, localRotation identity,
+            // localScale one so the visual's fitted scale still applies.
+            pack.transform.localPosition = Vector3.zero;
+            pack.transform.localRotation = Quaternion.identity;
+            pack.transform.localScale = Vector3.one;
             StripPhysics(pack);
             PaintGuardian(pack, enteringPhase - 1);
 
@@ -231,6 +253,8 @@ namespace AsteroidsGoneRogue
 
                 GameObject host = new GameObject(DetailDebrisRules.ShedHostName(enteringPhase, index - 1));
                 host.layer = 0;
+                // Detach after the pack is aligned, so the host keeps the
+                // piece world rotation and lossy scale from the live boss.
                 host.transform.SetPositionAndRotation(piece.position, piece.rotation);
                 host.transform.localScale = piece.lossyScale;
                 piece.SetParent(host.transform, true);
@@ -272,7 +296,11 @@ namespace AsteroidsGoneRogue
             }
 
             pack.name = asset;
-            pack.transform.SetPositionAndRotation(ship.position, ship.rotation);
+            // Live ship models keep the imported -90 X root under Slots.
+            // Compose that root onto the ship pose so wreck offsets land on
+            // the live parts instead of standing 90 degrees off.
+            Quaternion importedRoot = pack.transform.localRotation;
+            pack.transform.SetPositionAndRotation(ship.position, ship.rotation * importedRoot);
             pack.transform.localScale = Vector3.one;
             ArtImport.SanitizeImportedVisual(pack);
             StripPhysics(pack);

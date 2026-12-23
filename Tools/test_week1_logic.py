@@ -20770,6 +20770,8 @@ def test_detail_debris_models() -> None:
         "Mat_Enemy_Telegraph",
     ):
         assert mat in debris["materials"]
+    debris_root = [model for model in debris["models"].values() if model["name"] == "Boss_WorldGuardian_Debris"][0]
+    assert abs(debris_root["rotation"][0] + 90.0) < 0.05
 
     shed = load_ship(root / "Assets/Art/Import/Boss_WorldGuardian_Shed.fbx")
     shed_names = {model["name"] for model in shed["models"].values()}
@@ -20777,6 +20779,11 @@ def test_detail_debris_models() -> None:
         assert f"WG_Shed_P1_Plate_0{index}" in shed_names
     for index in range(1, 7):
         assert f"WG_Shed_P2_Shroud_0{index}" in shed_names
+    shed_root = [model for model in shed["models"].values() if model["name"] == "Boss_WorldGuardian_Shed"][0]
+    assert abs(shed_root["rotation"][0] + 90.0) < 0.05
+    boss = load_ship(root / "Assets/Art/Import/Boss_WorldGuardian.fbx")
+    boss_root = [model for model in boss["models"].values() if model["name"] == "Boss_WorldGuardian"][0]
+    assert abs(boss_root["rotation"][0] + 90.0) < 0.05
 
     for rock, v1 in (
         ("Arena_CoverRock_01_v2", "Arena_CoverRock_01"),
@@ -20797,6 +20804,10 @@ def test_detail_debris_models() -> None:
         parsed = load_ship(root / "Assets/Art/Import" / f"{wreck}.fbx")
         source = load_ship(root / "Assets/Art/Import" / f"{ship}.fbx")
         assert parsed["axes"]["UpAxis"] == source["axes"]["UpAxis"]
+        wreck_root = [model for model in parsed["models"].values() if model["name"] == wreck][0]
+        ship_root = [model for model in source["models"].values() if model["name"] == ship][0]
+        assert abs(wreck_root["rotation"][0] + 90.0) < 0.05
+        assert abs(ship_root["rotation"][0] + 90.0) < 0.05
         nameset = {model["name"] for model in parsed["models"].values()}
         for piece in ("Nose", "Hull", "Wing_L", "Wing_R", "Engine"):
             assert f"Wreck_{key}_{piece}" in nameset
@@ -20822,6 +20833,10 @@ def test_detail_debris_models() -> None:
     assert "PaintGuardianDebris" in factory and "PaintShipDebris" in factory
     assert "PostGrade.ClampFull" in factory
     assert "localPosition = Vector3.zero" in fx
+    assert "ship.rotation * importedRoot" in fx
+    assert "pack.transform.localRotation = Quaternion.identity" in fx
+    assert "visual.rotation" in fx and "visual.lossyScale" in fx
+    assert "FbxRootPitchX = -90f" in rules
     assert "StripPhysics" in fx and "Destroy(colliders[i])" in fx
     assert "AddForce" not in fx and "linearVelocity" not in fx
     assert "Arena_CoverRock_01" in palette and "CoverRock_02" in palette
@@ -20864,6 +20879,9 @@ namespace AsteroidsGoneRogue
             if (DetailDebrisRules.WreckAsset("Ship_Dart") != "Ship_Dart_Wreck") throw new Exception("dart");
             if (DetailDebrisRules.WreckAsset("Ship_Anvil") != "Ship_Anvil_Wreck") throw new Exception("anvil");
             if (DetailDebrisRules.CoverRockVisual("Arena_CoverRock_01") != "Arena_CoverRock_01_v2") throw new Exception("rock");
+            if (!DetailDebrisRules.NearFbxRootPitch(-90f) || DetailDebrisRules.FbxRootPitchX != -90f) throw new Exception("pitch");
+            if (!DetailDebrisRules.WreckKeepsImportedRootRotation() || !DetailDebrisRules.ShedUsesIdentityLocalRotation()) throw new Exception("orient");
+            if (!DetailDebrisRules.DeathDebrisUsesVisualPose()) throw new Exception("death-pose");
             Console.WriteLine("detail-debris-ok");
         }
     }

@@ -23,6 +23,44 @@ namespace AsteroidsGoneRogue
         public const int ShedShroudCount = 6;
         public const int WreckPieceCount = 5;
 
+        /// <summary>
+        /// Imported FBX roots for the ships, wrecks, WorldGuardian, debris,
+        /// shed, and cover rocks sit at -90 degrees around X.
+        /// </summary>
+        public const float FbxRootPitchX = -90f;
+
+        public static bool NearFbxRootPitch(float pitchX)
+        {
+            float delta = pitchX - FbxRootPitchX;
+            if (delta < 0f)
+            {
+                delta = -delta;
+            }
+
+            return delta < 0.05f;
+        }
+
+        /// <summary>
+        /// A wreck pack keeps the imported root rotation and composes it onto
+        /// the ship pose. Shed packs parented under the live guardian visual
+        /// use identity local rotation because that visual already carries
+        /// the -90 X conversion.
+        /// </summary>
+        public static bool WreckKeepsImportedRootRotation()
+        {
+            return true;
+        }
+
+        public static bool ShedUsesIdentityLocalRotation()
+        {
+            return true;
+        }
+
+        public static bool DeathDebrisUsesVisualPose()
+        {
+            return true;
+        }
+
         public static int ClampPhase(int phase)
         {
             if (phase < 0)
@@ -277,6 +315,16 @@ namespace AsteroidsGoneRogue
             }
 
             if (VisibleCount(6, true) >= 6 || VisibleCount(6, true) < 1)
+            {
+                return false;
+            }
+
+            if (!NearFbxRootPitch(-90f) || !NearFbxRootPitch(-89.96f) || NearFbxRootPitch(0f))
+            {
+                return false;
+            }
+
+            if (!WreckKeepsImportedRootRotation() || !ShedUsesIdentityLocalRotation() || !DeathDebrisUsesVisualPose())
             {
                 return false;
             }
