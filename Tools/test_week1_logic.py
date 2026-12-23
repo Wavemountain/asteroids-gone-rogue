@@ -10181,6 +10181,10 @@ def main() -> int:
     test_hangar_top_right_controls_clear()
     test_arena_lift_stage1()
     test_arena_lift_stage2()
+    test_longrun_harness()
+    test_longrun_boss_log()
+    test_longrun_bosses_survive_resume()
+    test_longrun_arena_lift()
     test_standalone_win64_build_entry()
     print("Week 1 logic tests passed (Hangar → Play → Clear/Fail + shop persist)")
     return 0
@@ -21139,6 +21143,676 @@ def test_standalone_win64_build_entry() -> None:
     assert bat.is_file(), bat
     command = bat.read_text(encoding="utf-8")
     assert "-executeMethod AsteroidsGoneRogue.EditorTools.StandaloneBuild.BuildWin64" in command
+
+
+
+def _run_pilot_self_check(root) -> str:
+    import os
+    import subprocess
+    import tempfile
+    from pathlib import Path
+
+    from roslyn_core_check import find_dotnet
+
+    dotnet = find_dotnet()
+    if not dotnet:
+        return "dotnet missing"
+    pilot = Path(root) / "Assets/Editor/LongRun/LongRunPilot.cs"
+    with tempfile.TemporaryDirectory() as folder:
+        work = Path(folder)
+        (work / "LongRunPilot.cs").write_text(pilot.read_text(encoding="utf-8"), encoding="utf-8")
+        (work / "Program.cs").write_text(
+            "var reason = AsteroidsGoneRogue.EditorTools.LongRunPilot.SelfCheck();\n"
+            "if (reason.Length > 0) { System.Console.Error.WriteLine(reason); return 1; }\n"
+            "return 0;\n",
+            encoding="utf-8",
+        )
+        (work / "probe.csproj").write_text(
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType>"
+            "<TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings>"
+            "</PropertyGroup></Project>\n",
+            encoding="utf-8",
+        )
+        env = dict(os.environ)
+        env["DOTNET_ROOT"] = str(Path(dotnet).resolve().parent)
+        env["PATH"] = str(Path(dotnet).resolve().parent) + os.pathsep + env.get("PATH", "")
+        run = subprocess.run(
+            [dotnet, "run", "--project", str(work / "probe.csproj"), "-v", "q"],
+            cwd=work,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        if run.returncode != 0:
+            return (run.stdout + run.stderr).strip()
+    return ""
+
+
+def test_longrun_harness() -> None:
+    """Editor long-run: player builds exclude it, save backup hashes, INCOMPLETE vs PASS."""
+    import tempfile
+    from pathlib import Path
+
+    from longrun_policy import (
+        ABSENT,
+        DEFAULT_MINUTES,
+        ENV_PROFILE,
+        HITCH_SECONDS,
+        MIN_WAVE_INDEX_FOR_PASS,
+        SAVE_NAMES,
+        backup_verified,
+        classify,
+        classify_campaign,
+        classify_pref,
+        copy_and_verify,
+        frame_account_ok,
+        hash_file,
+        live_untouched,
+        prefs_restore_plan,
+        prefs_run_allowed,
+        profile_isolated,
+        progressed,
+        reject_prefs_backup,
+        render_prefs,
+        restore_action,
+        verify_pref,
+    )
+
+    root = Path(__file__).resolve().parents[1]
+    editor = root / "Assets/Editor/LongRun"
+    assert editor.is_dir()
+    harness_sources = list(editor.glob("*.cs"))
+    assert harness_sources, "long-run harness sources"
+    for source in harness_sources:
+        text = source.read_text(encoding="utf-8")
+        assert "UnityEngine.InputSystem" not in text
+        assert source.parts[-3] == "Editor"
+
+    verdict = (editor / "LongRunVerdict.cs").read_text(encoding="utf-8")
+    guard = (editor / "LongRunSaveGuard.cs").read_text(encoding="utf-8")
+    assert f"MinWaveIndexForPass = {MIN_WAVE_INDEX_FOR_PASS}" in verdict
+    assert f"DefaultMinutes = {DEFAULT_MINUTES}" in verdict
+    assert "0.05f" in verdict
+    assert HITCH_SECONDS == 0.05
+    classify_body = verdict.split("public static string Classify")[1].split("public static", 1)[0]
+    assert classify_body.index("return \"FAIL\"") < classify_body.index("return \"INCOMPLETE\"")
+    assert classify_body.index("return \"INCOMPLETE\"") < classify_body.index("return \"PASS\"")
+    assert "saveFailed || resumeFailed || harnessFault" in classify_body
+    assert "!ranFullTime || !progressed || diedEarly || resumeNotRun" in classify_body
+    assert "SHA256" in guard
+    assert f"\"{ENV_PROFILE}\"" in guard
+    assert "BackupVerified" in guard
+    assert "ProfileIsIsolated" in guard
+    for name in SAVE_NAMES:
+        assert name in guard
+
+    scripts = root / "Assets/Scripts"
+    for source in scripts.rglob("*.cs"):
+        text = source.read_text(encoding="utf-8")
+        if "LongRun" not in text and ENV_PROFILE not in text:
+            continue
+        assert "#if UNITY_EDITOR" in text, source
+
+    store = (root / "Assets/Scripts/Core/RunSaveStore.cs").read_text(encoding="utf-8")
+    save_root = store.split("private static string SaveRoot()")[1].split("public static bool TryLoadRun")[0]
+    assert "#if UNITY_EDITOR" in save_root
+    assert ENV_PROFILE in save_root
+    assert save_root.index("#endif") < save_root.index("return Application.persistentDataPath")
+    assert "Path.Combine(Application.persistentDataPath" not in store
+    assert store.count("Path.Combine(SaveRoot()") == 4
+    pad = (root / "Assets/Scripts/Core/GamepadInput.cs").read_text(encoding="utf-8")
+    assert "Input.GetAxisRaw" in pad
+    assert "UnityEngine.InputSystem" not in pad
+    pump = pad.split("#if UNITY_EDITOR")[-1]
+    assert "SetEditorPump" in pump
+    assert "SetEditorPump" not in pad.split("#if UNITY_EDITOR")[0]
+    runner = (editor / "LongRun.cs").read_text(encoding="utf-8")
+    assert "public static void Run()" in runner
+    assert "namespace AsteroidsGoneRogue.EditorTools" in runner
+    assert "SetEditorPump" in runner
+    assert "game.ConfirmFirstStart" not in runner
+    assert "game.AcceptContinue" not in runner
+    assert "game.StartWave" not in runner
+    assert "TryBuy(" not in runner
+    assert "SetEditorMenu" in runner
+    assert "submitHandler" in runner
+    assert "hangar input repeated without a phase change" in runner
+    assert "hangar-input.txt" in runner
+    assert "start-exit" in runner
+    assert "LongRun play phase=Playing" in runner
+    assert "boon-input.txt" in runner
+    assert "LongRun boon " in runner
+    assert "unknown-panel" in runner
+    assert "watchdog no-combat-progress" in runner
+    assert "fireReason=" in runner
+    assert "waveRemaining=" in runner
+    assert "pendingSpawns=" in runner
+    assert "enemiesAll=" in runner
+    assert "search=" in runner
+    assert "ShooterStandoff" in (editor / "LongRunPilot.cs").read_text(encoding="utf-8")
+    assert "menus within 60s and combat within 90s" in runner
+    assert "evade=" in runner
+    assert "shots=" in runner
+    assert "metric=surface" in runner
+    assert "Highest wave reached" in runner
+    assert "Tools/LongRun/Run L10 Visual" in runner
+    assert "best cleared" in runner
+    assert "longrun10_latest.log" in runner
+    assert "ScreenCapture.CaptureScreenshot" in runner
+    assert "CaptureScreenshotAsTexture" in runner
+    assert "WaitForEndOfFrame" in runner
+    assert "\"menu_capture\"" in runner
+    assert "menu_main.png" in runner
+    assert "unlocks_arrow.png" in runner
+    assert "unlocks_dart.png" in runner
+    assert "unlocks_anvil.png" in runner
+    assert "settings.png" in runner
+    assert "MenuMetaKept" in runner
+    assert "score=" in runner
+    assert "runner=" in runner
+    assert "FillBoltVelocity" in (editor / "LongRunPilot.cs").read_text(encoding="utf-8")
+    assert "longrun10_latest.log" in (root / "Docs/LONGRUN.md").read_text(encoding="utf-8")
+    probe = _run_pilot_self_check(root)
+    assert probe == "", probe
+    assert "prio=" in runner
+    assert "no-combat-progress 90s" in runner
+    assert "CombatWatchdogSeconds = 90" in verdict
+    assert "timeScale=" in runner
+    assert "path=" in runner
+    assert "shipSpeed" in runner
+    assert "\"credits\"" in runner
+    assert "handler=" in runner
+    assert "control=" in runner
+    assert "Random.InitState" in runner
+    assert "SkipTutorial" not in runner
+    assert "SkipFirstStart" not in runner
+    assert "SetDaily" not in runner
+    assert "CaptureWaveClear" not in runner
+    assert "PresentForCapture" not in runner
+    assert "InputSystem" not in runner
+    assert "public static void RestorePrefs()" in runner
+    assert "UnrestoredBackup" in runner
+    assert "LongRunPrefs.Capture" in runner
+    assert "LongRunPrefs.RestoreAndVerify" in runner
+    assert "PlayerPrefs.Set" not in runner
+    assert "PlayerPrefs.Delete" not in runner
+    assert "PlayerPrefs.Save" not in runner
+    assert "PlayerPrefs" not in guard
+    doc = (root / "Docs/LONGRUN.md").read_text(encoding="utf-8")
+    assert "LongRun.RestorePrefs" in doc
+    assert "prefs-unrestored.txt" in doc
+    assert "prefs-verify.txt" in doc
+    assert "RESULT MATCH" in doc
+    assert "Autopilot does not test human fun." in doc
+    assert "-executeMethod AsteroidsGoneRogue.EditorTools.LongRun.Run" in doc
+    assert "-nographics" in doc
+    assert "do not pass `-nographics`" in doc
+    assert "INCOMPLETE" in doc and "PASS" in doc and "FAIL" in doc
+    assert "manifest.txt" in doc
+
+    assert classify_campaign(False, False, False, True, 10, 10, False, True, False, False) == "DIAGNOSTIC"
+    assert classify_campaign(False, False, False, False, 10, 10, False, True, False, False) == "PASS"
+    assert classify_campaign(False, False, False, False, 10, 9, True, True, False, False) == "INCOMPLETE"
+    assert classify_campaign(True, False, False, False, 10, 10, True, True, False, False) == "FAIL"
+    assert classify_campaign(False, False, False, False, 0, 0, True, True, False, False) == "PASS"
+    pilot = (editor / "LongRunPilot.cs").read_text(encoding="utf-8")
+    assert "ReactionSeconds = 0.22f" in pilot
+    assert "InputHoldSeconds = 0.20f" in pilot
+    assert "sidestep" in pilot
+    assert "stick.Utility = bodyThreat" in pilot
+    fail_run = (root / "Assets/Scripts/Core/GameManager.cs").read_text(encoding="utf-8")
+    fail_body = fail_run.split("private void FailRun(")[1].split("public void AcceptContinue()")[0]
+    assert "PendingContinue = null" in fail_body
+    assert "DeleteRun()" in fail_body
+    assert "FailRun sets PendingContinue null" in runner
+    assert "sidestep-shot" in pilot
+    assert "\"standoff\"" in pilot
+    assert "\"contact\"" in pilot
+    assert "KindShot" in pilot
+    assert "ClosestApproach" in pilot
+    assert "pilot_decision" in runner
+    # Pilot may only steer with player inputs. These tokens are writes or
+    # future-state reads a player does not have: god mode, teleport, velocity
+    # writes, spawn queue, and time scale.
+    pilot_forbidden = (
+        "SetInvulnerable",
+        "transform.position=",
+        "transform.position =",
+        ".position =",
+        "linearVelocity =",
+        ".velocity =",
+        "angularVelocity =",
+        "timeScale =",
+        "Time.timeScale",
+        "SpawnQueue",
+        "PendingSpawn",
+        "pendingSpawns",
+        "RemainingThreats",
+        "Random.InitState",
+        "SetHull(",
+        "lives =",
+        "Credits =",
+    )
+    for token in pilot_forbidden:
+        assert token not in pilot, token
+    harness_writes = (
+        "SetInvulnerable",
+        "transform.position=",
+        "transform.position =",
+        ".linearVelocity =",
+        ".angularVelocity =",
+        ".velocity =",
+        "Time.timeScale =",
+    )
+    for source in editor.glob("*.cs"):
+        harness_text = source.read_text(encoding="utf-8")
+        for token in harness_writes:
+            assert token not in harness_text, (source.name, token)
+    assert "WatchdogSeconds = 60" in verdict
+    assert "LogCapBytes = 20 * 1024 * 1024" in verdict
+    assert "summary.json" in runner
+    assert "-targetWave" in runner
+    assert "-diagnosticInvulnerable" in runner
+    assert "-startWorld" in runner
+    assert "WorldToViewportPoint" in runner
+    assert "life-loss.txt" in runner
+    assert "continue-reachable" in runner
+    assert "zero-credits" in runner
+    assert "SetHull" not in runner
+    assert "watchdog 60s" in doc
+    assert "summary.json" in doc
+    assert "-targetWave 10" in doc
+    assert classify(False, False, False, True, True, False, False) == "PASS"
+    assert classify(False, False, False, False, True, False, False) == "INCOMPLETE"
+    assert classify(False, False, False, True, False, False, False) == "INCOMPLETE"
+    assert classify(False, False, False, True, True, True, False) == "INCOMPLETE"
+    assert classify(False, False, False, False, False, True, False) == "INCOMPLETE"
+    assert classify(False, False, False, True, True, False, True) == "INCOMPLETE"
+    assert classify(True, False, False, True, True, False, True) == "FAIL"
+    assert classify(False, True, False, False, False, True, False) == "FAIL"
+    assert classify(False, False, True, True, True, False, False) == "FAIL"
+    assert progressed(1) is False
+    assert progressed(MIN_WAVE_INDEX_FOR_PASS) is True
+
+    assert profile_isolated("", "/tmp/profile") is False
+    assert profile_isolated("/tmp/live", "/tmp/live") is False
+    assert profile_isolated("/tmp/live", "/tmp/live/profile") is False
+    assert profile_isolated("/tmp/live/profile", "/tmp/live") is False
+    assert profile_isolated("/tmp/live", "/tmp/longrun-profile") is True
+
+    with tempfile.TemporaryDirectory() as tmp:
+        live = Path(tmp) / "live"
+        backup = Path(tmp) / "backup"
+        live.mkdir()
+        payload = b'{"Version":7,"WaveIndex":2,"Credits":40}\n'
+        live_file = live / "run_save.json"
+        live_file.write_bytes(payload)
+        source_hash = copy_and_verify(str(live_file), str(backup / "run_save.json"))
+        assert source_hash == hash_file(str(live_file))
+        assert backup_verified(source_hash, hash_file(str(backup / "run_save.json")))
+        assert live_untouched(str(live_file), source_hash)
+        assert source_hash != ABSENT
+        (backup / "run_save.json").write_bytes(payload + b" ")
+        assert not backup_verified(source_hash, hash_file(str(backup / "run_save.json")))
+        live_file.write_bytes(payload + b"x")
+        assert not live_untouched(str(live_file), source_hash)
+        missing = live / "meta_save.json"
+        missing_hash = copy_and_verify(str(missing), str(backup / "meta_save.json"))
+        assert missing_hash == ABSENT
+        assert not (backup / "meta_save.json").exists()
+        assert live_untouched(str(missing), ABSENT)
+
+    assert classify_pref(False, False, 0, False, 0.0, False, "") == ("", "")
+    assert classify_pref(True, True, 7, False, 0.0, False, "") == ("int", "7")
+    kind, raw = classify_pref(True, False, 0, True, 1.5, False, "")
+    assert kind == "float"
+    kind, raw = classify_pref(True, False, 0, True, 1.0, False, "")
+    assert kind == "float"
+    assert classify_pref(True, False, 0, False, 0.0, True, "normal") == ("string", "normal")
+    assert classify_pref(True, True, 7, True, 7.0, True, "7.0") == ("ambiguous", "")
+    assert classify_pref(True, False, 0, True, 1.5, True, "1.5") == ("ambiguous", "")
+    assert restore_action(False, "") == "delete"
+    assert restore_action(True, "float") == "set-float"
+    assert verify_pref(False, "", "", False, "", "") == "MATCH"
+    assert verify_pref(False, "", "", True, "int", "1") == "MISMATCH"
+    assert verify_pref(True, "int", "7", True, "int", "7") == "MATCH"
+    assert verify_pref(True, "float", "1", True, "int", "1") == "MISMATCH"
+    assert prefs_run_allowed(False) is True
+    assert prefs_run_allowed(True) is False
+    prefs = (editor / "LongRunPrefs.cs").read_text(encoding="utf-8")
+    assert "Flush(true)" in prefs
+    assert "public static void Classify(" in prefs
+    assert "\"I\\t" not in prefs
+    assert "PlayerPrefs.DeleteKey" in prefs
+    assert "RestoreAndVerify" in prefs
+    assert "stableCount != 1" in prefs
+    assert 'type = "ambiguous"' in prefs
+    restore_body = prefs.split("public static bool RestoreAndVerify")[1].split("static void Apply")[0]
+    assert restore_body.index("RejectReason") < restore_body.index("Apply(")
+    assert restore_body.index("return false") < restore_body.index("Apply(")
+    import re
+    names = re.findall(r'"([^"]+)"', prefs.split("static string[] KeyNames()")[1].split("struct PrefEntry")[0])
+    assert len(names) == len(set(names)) and len(names) > 10
+    whole = [(name, False, "", "") for name in names]
+    valid_backup = render_prefs(whole)
+    assert valid_backup.rstrip("\n").endswith("]")
+    assert reject_prefs_backup(valid_backup, names) == ""
+    assert prefs_restore_plan("") == {"mutate": True, "match": True, "clear_marker": True}
+    missing_bracket = valid_backup.rstrip("\n")[:-1] + "\n"
+    missing_brace = valid_backup.rstrip("\n")
+    brace_at = missing_brace.rfind("}")
+    missing_brace = missing_brace[:brace_at] + missing_brace[brace_at + 1 :] + "\n"
+    for broken in (missing_bracket, missing_brace):
+        broken_reason = reject_prefs_backup(broken, names)
+        assert broken_reason == "truncated", broken_reason
+        assert prefs_restore_plan(broken_reason) == {"mutate": False, "match": False, "clear_marker": False}
+
+    blob_src = (root / "Assets/Scripts/Content/ContactBlob.cs").read_text(encoding="utf-8")
+    factory = (root / "Assets/Scripts/Content/ContentFactory.cs").read_text(encoding="utf-8")
+    attach = blob_src.split("public static void Attach")[1].split("private void LateUpdate")[0]
+    assert "DestroyImmediate" not in attach
+    assert "CreatePrimitive" not in attach
+    assert "AddComponent<MeshFilter>" in attach
+    assert "AddComponent<Collider>" not in attach
+    assert "MeshCollider" not in attach
+    shadow = factory.split("private static void CastFormShadow")[1].split("private Material MakeShipRim")[0]
+    assert "DestroyImmediate" not in shadow
+    assert "ContactBlob.Attach" in shadow
+    asteroid = factory.split("private Asteroid CreateAsteroid")[1].split("public GameObject CreatePickup")[0]
+    assert "AddComponent<SphereCollider>" in asteroid
+    assert not frame_account_ok(1539063.5, 451.89, 68.58, 22441845)
+    assert frame_account_ok(451.9, 451.89, 20.0, 22595)
+    frames = (editor / "LongRunFrames.cs").read_text(encoding="utf-8")
+    summary = (editor / "LongRun.cs").read_text(encoding="utf-8")
+    assert "realtimeSinceStartup" in frames and "realtimeSinceStartup" in summary
+    assert "Playing seconds (realtimeSinceStartup)" in summary
+    assert "Frame sum seconds" in summary
+    assert "not display FPS" in summary
+    assert "unscaledDeltaTime" not in frames
+    assert not (editor / "LongRunDeathLog.cs").is_file()
+    death = (root / "Assets/Scripts/Core/LongRunDeathLog.cs").read_text(encoding="utf-8")
+    trace = (root / "Assets/Scripts/Core/LongRunTrace.cs").read_text(encoding="utf-8")
+    health = (root / "Assets/Scripts/Player/ShipHealth.cs").read_text(encoding="utf-8")
+    assert death.strip().startswith("#if UNITY_EDITOR")
+    assert trace.strip().startswith("#if UNITY_EDITOR")
+    assert "Capacity = 100" in death and "ThreatCap = 8" in death and "new Sample[Capacity]" in death
+    assert "public bool Recording" in death
+    assert "RunRng.Unit" not in death and "Random.value" not in death and "Random.Range" not in death
+    assert "Random.state" in death
+    assert "if (!Armed || Write == null)" in trace
+    assert "Time.time" in trace and "frameCount" in trace and "step=" in trace and "wave=" in trace
+    assert "logMessageReceivedThreaded" in summary
+    assert 'SessionState.SetInt("LongRun.ProbeTries", 0)' in summary
+    assert "found=null" in summary
+    assert "found-not-recording" in summary
+    assert "addcomponent-null" in summary
+    assert "addcomponent-exception:" in summary
+    assert "budget-exhausted" in summary
+    assert "play not ready" in summary
+    assert "LongRun FAIL: play mode did not start" in summary
+    assert "LongRun FAIL: GameSession missing" in summary
+    probe = summary.split("static string EnsureProbe()")[1].split("static bool ProbeReady()")[0]
+    assert "return false" not in probe
+    assert 'return "wait"' in probe
+    assert "LongRun death recorder recording" in summary
+    assert "FindAnyObjectByType<LongRunDeathLog>" not in summary
+    assert "DontDestroyOnLoad" in summary
+    assert "_probeHost" in summary
+    assert "_enterFrame + 10" in summary
+    assert "component null" in summary
+    assert "destroyed (Unity-null but C# ref alive)" in summary
+    assert "Recording=false" in summary
+    assert "host object changed" in summary
+    assert "active scene changed" in summary
+    assert "domain reload occurred" in summary
+    assert summary.index('return "wait"') < summary.index('SessionState.SetInt("LongRun.ProbeTries", attempt)')
+    assert "Native errors:" in summary
+    damage_at = health.index("LongRunTrace.Damage")
+    assert health.rfind("#if UNITY_EDITOR", 0, damage_at) > health.rfind("#endif", 0, damage_at)
+    refused = []
+    refused.append(("", "empty"))
+    refused.append((render_prefs(whole) + '{"name":"agr.difficulty","exists":true,"type":"int","value":"1"', "truncated"))
+    duplicated = list(whole)
+    duplicated.append(whole[0])
+    refused.append((render_prefs(duplicated), "duplicated"))
+    refused.append((render_prefs(whole[:-1]), "missing key"))
+    invalid = list(whole)
+    invalid[0] = (names[0], True, "bool", "1")
+    refused.append((render_prefs(invalid), "invalid type"))
+    ambiguous = list(whole)
+    ambiguous[0] = (names[0], True, "ambiguous", "")
+    refused.append((render_prefs(ambiguous), "ambiguous"))
+    for payload, expected in refused:
+        reason = reject_prefs_backup(payload, names)
+        assert reason == expected, (expected, reason)
+        plan = prefs_restore_plan(reason)
+        assert plan == {"mutate": False, "match": False, "clear_marker": False}
+
+
+def test_longrun_boss_log() -> None:
+    """Long-run boss notes stay in the harness and do not write gameplay state."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    editor = root / "Assets/Editor/LongRun"
+    boss = (editor / "LongRunBossLog.cs").read_text(encoding="utf-8")
+    runner = (editor / "LongRun.cs").read_text(encoding="utf-8")
+    kinds = (
+        "boss_spawn",
+        "boss_phase",
+        "boss_stagger_start",
+        "boss_stagger_end",
+        "boss_hp",
+        "boss_attack",
+        "boss_death",
+    )
+    for kind in kinds:
+        assert f'"{kind}"' in boss, kind
+    assert "during_stagger" in boss
+    assert 'SpecPhase3Order = "R2 A2 G A"' in boss
+    assert "HpHitGap = 0.10f" in boss
+    assert "HpBeat = 1f" in boss
+    assert "StaggerLow = 0.80f" in boss
+    assert "StaggerHigh = 1.20f" in boss
+    assert "StaggerMidSeconds = 0.5f" in boss
+    assert "FrameCadence = 2f" in boss
+    assert "stagger_mid" in boss
+    assert "bar_phases" in boss
+    assert "BossBar" in boss and "BossTick50" in boss and "BossTick20" in boss
+    assert "GetField(" in boss and "GetValue(" in boss
+    assert "PASS stagger ≈ 1.0 s" in boss and "FAIL stagger ≈ 1.0 s" in boss
+    assert "PASS 0 attacks in stagger" in boss and "FAIL 0 attacks in stagger" in boss
+    assert "PASS HP gate held" in boss and "FAIL HP gate held" in boss
+    assert "PASS phase order correct" in boss and "FAIL phase order correct" in boss
+    assert "phase 2 clamps to 20% HP" in boss and "phase 3 clamps to 1 HP" in boss
+    assert "Spawn time:" in boss and "Death time:" in boss and "Fight duration:" in boss
+    assert 'Path.Combine(state.OutDir, "summary.md")' in runner
+    assert "LongRunBossLog.SummaryText()" in runner
+    assert "LongRunBossLog.Poll(" in runner
+    assert "LongRunBossLog.Reset()" in runner
+    assert 'Path.Combine(state.OutDir, "events.jsonl")' in runner
+    assert 'Path.Combine(state.OutDir, "frames")' in runner
+    assert "LongRun boss frame failed" in runner
+    assert "note.Kind == LongRunBossLog.KindHp" in runner
+    assert "LogEventQuiet" in runner
+    forbidden = (
+        "SetValue(",
+        "ApplyDamage(",
+        "ConfigureBoss(",
+        "BeginStagger(",
+        "SetHull(",
+        "CurrentHp =",
+        "timeScale =",
+        "_hp =",
+        "_phase =",
+        "_staggerUntil =",
+    )
+    for source in editor.glob("*.cs"):
+        text = source.read_text(encoding="utf-8")
+        for token in forbidden:
+            assert token not in text, (source.name, token)
+    seeker = (root / "Assets/Scripts/Combat/EnemySeeker.cs").read_text(encoding="utf-8")
+    assert "LongRun" not in seeker
+    assert "LongRun" not in (root / "Assets/Scripts/Core/BossPhases.cs").read_text(encoding="utf-8")
+    assert "LongRun" not in (root / "Assets/Scripts/UI/GameUi.Boss.cs").read_text(encoding="utf-8")
+    assert 'KindHud = "boss_hud_capture"' in boss
+    assert "boss_hud_" in boss and "PushHud" in boss
+    hud = runner.split("static bool BeginHudShot")[1].split("static void PumpHudShot")[0]
+    assert "LongRunUiShot" in hud and "CaptureScreenshotAsTexture" in runner
+    assert "SettingsGroupAlpha" in runner and "Time.unscaledTime" in runner
+    assert "UiMotion.Base + SettingsFadeMargin" in runner and "alpha < 0.99f" in runner
+    assert '\\"alpha\\":' in runner
+    summary = boss.split("public static string SummaryText()")[1].split("public static string ApplyVerdict")[0]
+    assert "Encounters.Count" in summary
+    assert summary.count("for (int index = 0; index < Encounters.Count; index++)") == 2
+    assert "AppendBossRow" in summary and "AppendBoss(builder, watch)" in summary
+    assert "phase 1 order" in summary and "phase 3 order" in summary and "outcome" in summary
+    assert "Encounters.Add(created)" in boss
+    assert "Encounters.Clear()" in boss
+    mark = boss.split("static string PhaseOrderMark(")[1].split("static bool Phase3OrderObserved")[0]
+    assert "Phase3OrderObserved(watch)" in mark
+    assert 'return "INCOMPLETE"' in mark
+    assert mark.index("Phase3OrderObserved") < mark.index('return "FAIL"')
+    assert mark.index('return "FAIL"') < mark.index('return "PASS"')
+    observed = boss.split("static bool Phase3OrderObserved(")[1].split("static int TokenCount")[0]
+    assert "watch.Phase < (int)BossPhase.Three" in observed
+    assert "TokenCount(watch.Phase3) >= need" in observed
+    apply = boss.split("public static string ApplyVerdict(")[1].split("public static string BossResult")[0]
+    assert 'if (BossResult() != "FAIL")' in apply
+    assert apply.index('!= "FAIL"') < apply.index('return "FAIL"')
+    assert "INCOMPLETE must not turn the overall result into FAIL" in boss
+    assert 'marks.Order == "INCOMPLETE"' in boss
+    assert "INCOMPLETE phase order correct" in boss
+    assert "LongRunBossLog.ApplyVerdict(" in runner
+    assert 'Goal(json, text, ref first, "bosses"' in runner
+    assert "AbsorbEvents(" in boss and "AbsorbEventsOnce(" in boss
+    restore = runner.split("static void RestoreAndReport")[1].split("static void NoteDiagnostics")[0]
+    assert "LongRunBossLog.AbsorbEvents(" in restore
+    assert restore.index("LongRunBossLog.AbsorbEvents(") < restore.index("VerdictOf(")
+    assert restore.index("LongRunBossLog.AbsorbEvents(") < restore.index("Summary(")
+    assert "LongRunBossLog.AbsorbEventsOnce(" in runner
+    assert "events.jsonl" in boss or "AbsorbEvents" in runner
+
+
+def _bosses_from_events(lines: list[str]) -> list[dict]:
+    """Rebuild ## Bosses rows from events.jsonl the way LongRunBossLog.AbsorbEvents does."""
+    import json
+
+    encounters: list[dict] = []
+    current = None
+    for raw in lines:
+        line = raw.strip()
+        if not line:
+            continue
+        event = json.loads(line)
+        kind = event.get("kind", "")
+        if kind == "boss_spawn":
+            current = {
+                "wave": int(event.get("wave", 0)),
+                "world": int(event.get("world", 1)),
+                "name": event.get("name") or event.get("boss") or "WorldGuardian",
+                "dead": False,
+            }
+            encounters.append(current)
+            continue
+        if current is None:
+            continue
+        if kind == "boss_death":
+            current["dead"] = True
+            current = None
+    return encounters
+
+
+def test_longrun_bosses_survive_resume() -> None:
+    """Bosses logged before Play Mode Resume stay in ## Bosses after the domain reload."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    boss = (root / "Assets/Editor/LongRun/LongRunBossLog.cs").read_text(encoding="utf-8")
+    runner = (root / "Assets/Editor/LongRun/LongRun.cs").read_text(encoding="utf-8")
+    events = [
+        '{"t":40.000,"kind":"boss_spawn","name":"WorldGuardian","world":1,"wave":5,"credits":10,"lives":3,"shot":"","boss":"WorldGuardian","maxHp":180,"grade":1}',
+        '{"t":55.000,"kind":"boss_phase","name":"WorldGuardian","world":1,"wave":5,"credits":10,"lives":3,"shot":"","phase":2,"hp":90,"hpPercent":50.0}',
+        '{"t":70.000,"kind":"boss_death","name":"WorldGuardian","world":1,"wave":5,"credits":10,"lives":3,"shot":"","fight":30.000,"end":"killed"}',
+        '{"t":80.000,"kind":"resume","name":"resume","world":1,"wave":6,"credits":40,"lives":3,"shot":"","result":"PASS","mismatches":""}',
+        '{"t":140.000,"kind":"boss_spawn","name":"WorldGuardian","world":2,"wave":10,"credits":80,"lives":3,"shot":"","boss":"WorldGuardian","maxHp":243,"grade":1}',
+        '{"t":168.000,"kind":"boss_death","name":"WorldGuardian","world":2,"wave":10,"credits":80,"lives":3,"shot":"","fight":28.000,"end":"killed"}',
+    ]
+    rows = _bosses_from_events(events)
+    waves = [row["wave"] for row in rows]
+    assert waves == [5, 10], waves
+    assert rows[0]["world"] == 1 and rows[1]["world"] == 2
+    assert all(row["name"] == "WorldGuardian" for row in rows)
+    # A summary built only from post-resume memory would keep wave 10 alone.
+    post_resume = _bosses_from_events(events[3:])
+    assert [row["wave"] for row in post_resume] == [10]
+    absorb = boss.split("public static void AbsorbEvents(")[1].split("public static void AbsorbEventsOnce(")[0]
+    assert "KindSpawn" in absorb and "MergeEncounter" in absorb
+    assert "events.jsonl" in runner
+    summary = runner.split("static string Summary(")[1].split("static void WriteMachineSummary")[0]
+    assert "LongRunBossLog.SummaryText()" in summary
+    assert "FindEncounterIndex(spawned.World, spawned.Wave)" in boss
+
+
+def test_longrun_arena_lift() -> None:
+    """Arena Lift harness logs W1-W3 evidence and keeps the pilot on player inputs."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    editor = root / "Assets/Editor/LongRun"
+    arena = (editor / "LongRunArenaLog.cs").read_text(encoding="utf-8")
+    runner = (editor / "LongRun.cs").read_text(encoding="utf-8")
+    pilot = (editor / "LongRunPilot.cs").read_text(encoding="utf-8")
+    doc = (root / "Docs/LONGRUN.md").read_text(encoding="utf-8")
+    director = (root / "Assets/Scripts/Combat/ArenaMechanicsDirector.cs").read_text(encoding="utf-8")
+    waves = (root / "Assets/Scripts/Core/WaveManager.cs").read_text(encoding="utf-8")
+
+    assert "LongRun" not in director and "LongRun" not in waves
+    assert "## Arena Lift" in arena
+    assert "ArtImport.LoadPrefab" in arena
+    for key in (
+        "Arena_CoverRock_01",
+        "Arena_CoverRock_02",
+        "Arena_HazardPylon",
+        "Arena_NavBuoy",
+        "Edge_Wreck_Hull",
+        "Edge_SpokeStub",
+        "Edge_MiningRig",
+        "Edge_Monolith_Core",
+        "Boss_WorldGuardian",
+    ):
+        assert key in arena, key
+    for frame in (
+        "arena_w1.png",
+        "arena_w2.png",
+        "arena_w3.png",
+        "fuel_w1.png",
+        "vent_w2.png",
+        "ring_w3.png",
+    ):
+        assert frame in arena, frame
+    assert "fuel_spawn" in arena and "fuel_detonate" in arena
+    assert "vent_cycle" in arena and "ring_setup" in arena
+    assert "Player hits over 1 dmg" in arena
+    assert "Max vents active at once" in arena
+    assert "Spawns inside reactor pillar" in arena
+    assert "AbsorbEvents" in arena
+    assert "LongRunArenaLog.SummaryText()" in runner
+    assert "LongRunArenaLog.AbsorbEvents(" in runner
+    assert "LongRunArenaLog.AbsorbEventsOnce(" in runner
+    assert "KeepOutPillar" in runner and "KeepOutPillar" in pilot
+    assert "CollectArenaHazards" in runner
+    assert "SetEditorPump" in runner
+    assert "-targetWave 15 -seed 48048" in doc
+    assert "Arena Lift W1" in doc
+    summary = runner.split("static string Summary(")[1].split("static void WriteMachineSummary")[0]
+    assert "LongRunBossLog.SummaryText()" in summary
+    assert "LongRunArenaLog.SummaryText()" in summary
+    restore = runner.split("static void RestoreAndReport(")[1].split("static void NoteDiagnostics")[0]
+    assert restore.index("LongRunArenaLog.AbsorbEvents(") < restore.index("Summary(")
+    assert restore.index("LongRunBossLog.AbsorbEvents(") < restore.index("Summary(")
+    probe = _run_pilot_self_check(root)
+    assert probe == "", probe
 
 
 if __name__ == "__main__":
