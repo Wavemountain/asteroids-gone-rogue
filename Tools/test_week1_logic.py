@@ -10181,6 +10181,7 @@ def main() -> int:
     test_hangar_top_right_controls_clear()
     test_arena_lift_stage1()
     test_arena_lift_stage2()
+    test_arena_polish_2()
     test_standalone_win64_build_entry()
     print("Week 1 logic tests passed (Hangar → Play → Clear/Fail + shop persist)")
     return 0
@@ -21046,6 +21047,20 @@ def test_arena_lift_stage2() -> None:
     assert "MakeFloorRing" in director and "PrimitiveType.Quad" in director
     assert "ZWrite Off" in ring_shader and "Queue\"=\"Transparent\"" in ring_shader
     assert "_FillAlpha" in ring_shader and "_RingAlpha" in ring_shader
+    flash = (root / "Assets/Scripts/Combat/MeshHitFlash.cs").read_text(encoding="utf-8")
+    assert "RestoreIfExpired" in flash and "SyncLook" in flash
+    assert "until > _until" in flash
+    assert "GetComponentsInChildren<Renderer>(true)" in flash
+    assert "MeshHitFlash.SyncLook" in factory
+    assert "PaintFuelFill" in look and "FuelFillAlpha" in look
+    assert "PaintFuelFill" in director
+    assert "_FillColor" in ring_shader and "lerp(_FillColor.rgb, _Color.rgb, ring)" in ring_shader
+    assert "_warn" in cell and "transform == _warn" in cell
+    assert "HideBeams" in plasma and "OnEnable" in plasma
+    assert "DealsDamage" in plasma and "DealsDamage" in vent
+    assert "telegraph.SetActive(false)" in director and "lane.SetActive(false)" in director
+    assert "HideVentBeams" in director
+    assert "StartsHidden" in vent and "LaneVisible" in vent and "TelegraphVisible" in vent
     assert "ExplosionRadius * 2f * pulse" in cell
     assert "BoostRadius * 2f * pulse" in boost
     assert "ArenaMechanicsDirector.BeginWave" in waves
@@ -21103,6 +21118,16 @@ class Program
         if (AsteroidsGoneRogue.ArenaVentRules.MaxActiveDuringRun(true, 275.097f, 80f, 0.02f) > 1) throw new Exception("easy t");
         if (AsteroidsGoneRogue.ArenaVentRules.MaxActiveAcrossWaves(false, 5, 48f, 0.02f) > 1) throw new Exception("wave normal");
         if (AsteroidsGoneRogue.ArenaVentRules.MaxActiveAcrossWaves(true, 5, 48f, 0.02f) > 1) throw new Exception("wave easy");
+        if (!AsteroidsGoneRogue.ArenaVentRules.StartsHidden()) throw new Exception("vent hidden");
+        if (AsteroidsGoneRogue.ArenaVentRules.LaneVisible(AsteroidsGoneRogue.ArenaVentRules.PhaseIdle)) throw new Exception("idle lane");
+        if (AsteroidsGoneRogue.ArenaVentRules.LaneVisible(AsteroidsGoneRogue.ArenaVentRules.PhaseTelegraph)) throw new Exception("tele lane");
+        if (!AsteroidsGoneRogue.ArenaVentRules.LaneVisible(AsteroidsGoneRogue.ArenaVentRules.PhaseActive)) throw new Exception("active lane");
+        if (AsteroidsGoneRogue.ArenaVentRules.DealsDamage(AsteroidsGoneRogue.ArenaVentRules.PhaseIdle)) throw new Exception("idle dmg");
+        if (AsteroidsGoneRogue.ArenaVentRules.DealsDamage(AsteroidsGoneRogue.ArenaVentRules.PhaseTelegraph)) throw new Exception("tele dmg");
+        if (!AsteroidsGoneRogue.ArenaVentRules.DealsDamage(AsteroidsGoneRogue.ArenaVentRules.PhaseAtExclusive(1.3f, 0, false))) throw new Exception("owner dmg");
+        if (AsteroidsGoneRogue.ArenaVentRules.DealsDamage(AsteroidsGoneRogue.ArenaVentRules.PhaseAtExclusive(1.3f, 1, false))) throw new Exception("other dmg");
+        if (AsteroidsGoneRogue.ArenaVentRules.TelegraphVisible(AsteroidsGoneRogue.ArenaVentRules.PhaseIdle)) throw new Exception("idle tele");
+        if (!AsteroidsGoneRogue.ArenaVentRules.TelegraphVisible(AsteroidsGoneRogue.ArenaVentRules.PhaseTelegraph)) throw new Exception("tele show");
         int maxActiveVents = 0;
         for (int step = 0; step < 4000; step++)
         {
@@ -21171,6 +21196,46 @@ class Program
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "arena-stage2-ok" in result.stdout
+
+
+def test_arena_polish_2() -> None:
+    """Boss flash restore, W1 fuel fill, and W2 vent spawn visibility."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    flash = (root / "Assets/Scripts/Combat/MeshHitFlash.cs").read_text(encoding="utf-8")
+    factory = (root / "Assets/Scripts/Content/ContentFactory.cs").read_text(encoding="utf-8")
+    look = (root / "Assets/Scripts/Combat/ArenaMechanicsLook.cs").read_text(encoding="utf-8")
+    director = (root / "Assets/Scripts/Combat/ArenaMechanicsDirector.cs").read_text(encoding="utf-8")
+    plasma = (root / "Assets/Scripts/Combat/ArenaPlasmaVent.cs").read_text(encoding="utf-8")
+    vent = (root / "Assets/Scripts/Core/ArenaVentRules.cs").read_text(encoding="utf-8")
+    shader = (root / "Assets/Resources/Shaders/AgrFloorRing.shader").read_text(encoding="utf-8")
+    seeker = (root / "Assets/Scripts/Combat/EnemySeeker.cs").read_text(encoding="utf-8")
+
+    assert "RestoreIfExpired" in flash
+    assert "RebindAfterLookChange" in flash
+    assert "ClearBlocks" in flash
+    assert "if (until > _until)" in flash
+    assert "SetPropertyBlock(_saved[i])" in flash
+    assert "MeshHitFlash.SyncLook(root)" in factory
+    assert "ApplyWorldGuardianPhase" in seeker
+    palette = (root / "Assets/Scripts/Core/WorldArenaPalette.cs").read_text(encoding="utf-8")
+    juice = (root / "Assets/Scripts/Combat/CombatJuice.cs").read_text(encoding="utf-8")
+    assert "(194f / 255f) * 0.55f" in palette
+    assert "(224f / 255f) * 0.80f" in palette
+    assert "MeshHitFlash.Play(target, UiTheme.Accent, 0.07f)" in juice
+    assert "FuelFillAlpha = 0.48f" in look
+    assert "PaintFuelFill" in director
+    assert "_FillColor" in shader
+    assert "HideBeams" in plasma
+    assert "private void OnEnable()" in plasma
+    assert "ArenaVentRules.DealsDamage" in plasma
+    assert "if (!ArenaVentRules.DealsDamage(phase))" in plasma
+    assert "telegraph.SetActive(false)" in director
+    assert "lane.SetActive(false)" in director
+    assert "HideVentBeams" in director
+    assert "public static bool StartsHidden()" in vent
+    assert "LongRun" not in director and "LongRun" not in plasma
 
 
 def test_standalone_win64_build_entry() -> None:

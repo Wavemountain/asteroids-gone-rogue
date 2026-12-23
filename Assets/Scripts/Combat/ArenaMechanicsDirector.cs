@@ -365,6 +365,8 @@ namespace AsteroidsGoneRogue
                     new Vector3(0f, 0.18f, 0f),
                     new Vector3(ArenaVentRules.BeamWidth * 0.55f, 0.28f, ArenaVentRules.BeamLength),
                     Quaternion.identity);
+                telegraph.SetActive(false);
+                lane.SetActive(false);
                 ArenaPlasmaVent vent = ventRoot.AddComponent<ArenaPlasmaVent>();
                 vent.PairIndex = pair;
                 vent.Bind(telegraph.transform, lane.transform, telegraphMat, laneMat);
@@ -553,10 +555,34 @@ namespace AsteroidsGoneRogue
             }
         }
 
+        private static void HideVentBeams(Transform root)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            Transform[] nodes = root.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                Transform node = nodes[i];
+                if (node == null)
+                {
+                    continue;
+                }
+
+                if (node.name == "TelegraphVentLane" || node.name == "ArenaPlasmaLane")
+                {
+                    node.gameObject.SetActive(false);
+                }
+            }
+        }
+
         private void ClearRoot()
         {
             if (_root != null)
             {
+                HideVentBeams(_root);
                 _root.gameObject.SetActive(false);
                 Destroy(_root.gameObject);
                 _root = null;
@@ -575,6 +601,7 @@ namespace AsteroidsGoneRogue
             _cellBody = ArenaMechanicsLook.MakeLit("Mat_Arena_FuelCell", ArenaMechanicsLook.Body, ArenaMechanicsLook.Amber, 0.25f);
             _cellAccent = ArenaMechanicsLook.MakeLit("Mat_Arena_FuelCellAccent", ArenaMechanicsLook.Amber, ArenaMechanicsLook.Amber, 0.40f);
             _warnMat = ArenaMechanicsLook.MakeFloorRing("Mat_Arena_FuelWarn", ArenaMechanicsLook.Crimson);
+            ArenaMechanicsLook.PaintFuelFill(_warnMat);
             _pylonBody = ArenaMechanicsLook.MakeLit("Mat_Arena_VentPylon", ArenaMechanicsLook.Body, ArenaMechanicsLook.Steel, 0.18f);
             _pylonAccent = ArenaMechanicsLook.MakeLit("Mat_Arena_VentPylonAccent", ArenaMechanicsLook.Steel, ArenaMechanicsLook.Steel, 0.28f);
             _ventTelegraph = ArenaMechanicsLook.MakeLit("Mat_Arena_VentTelegraph", ArenaMechanicsLook.Amber, ArenaMechanicsLook.Amber, 0.55f);
