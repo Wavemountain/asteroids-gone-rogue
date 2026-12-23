@@ -380,7 +380,8 @@ namespace AsteroidsGoneRogue
 
                 ClearInvulnerability();
                 CombatJuice.PlayerDamaged(true);
-                VfxKit.Explode(transform.position, VfxBudget.Large, SettingsState.ReduceEffectsEnabled);
+                bool wrecked = DetailDebrisFx.TrySpawnShipWreck(transform);
+                VfxKit.Explode(transform.position, VfxBudget.Large, SettingsState.ReduceEffectsEnabled, !wrecked);
                 if (_game != null)
                 {
                     _game.NotifyPlayerDestroyed(cause, enemyKind);

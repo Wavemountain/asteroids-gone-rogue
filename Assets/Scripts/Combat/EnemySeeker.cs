@@ -362,6 +362,7 @@ namespace AsteroidsGoneRogue
                 }
 
                 CombatJuice.BossKill(transform.position);
+                DetailDebrisFx.TrySpawnGuardianDeath(transform, _phase);
             }
             else
             {
@@ -934,6 +935,8 @@ namespace AsteroidsGoneRogue
             {
                 _factory.ApplyWorldGuardianPhase(transform, _phase);
             }
+
+            DetailDebrisFx.TrySpawnGuardianShed(transform, entering);
 
             _stepIndex = 0;
             _extraBurst = 0;

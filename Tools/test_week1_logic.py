@@ -2496,7 +2496,7 @@ def test_monsters_arenas_040() -> None:
     assert "DressPulse" in hazard
 
     warm = art.split("PlayModeAssets")[1].split("};")[0]
-    assert warm.count("\n            \"") == 107
+    assert warm.count("\n            \"") == 114
     assert "Monster_Brute" in warm
     assert "Monster_Swarm" in warm
     assert "Arena_Hazard_Spike" in warm
@@ -2824,7 +2824,7 @@ def test_art_parity_040c() -> None:
     require_mesh = enemies.split("public static bool RequiresImportedMesh")[1].split("public static")[0]
     assert "EnemyKind.Bomber" in require_mesh
     warm = art.split("PlayModeAssets")[1].split("};")[0]
-    assert warm.count("\n            \"") == 107
+    assert warm.count("\n            \"") == 114
     assert "Ship_Complete" in warm and "Enemy_Bomber" in warm
     assert "Ship_Body_Upgrade02" not in warm
 
@@ -3136,7 +3136,7 @@ def test_astro_env_040() -> None:
     assert "Arena_AstroFloor_v2" in blockout
     assert "Arena_AstroFloor" in blockout
     warm = art.split("PlayModeAssets")[1].split("};")[0]
-    assert warm.count("\n            \"") == 107
+    assert warm.count("\n            \"") == 114
     assert "Arena_AstroFloor" not in warm
     assert "AstroFloor_v2" not in warm
     assert "Arena_AstroFloor_v2" not in warm
@@ -10176,6 +10176,7 @@ def main() -> int:
     test_ship_catalog_fallback()
     test_ship_models_axes_and_hitbox()
     test_world_guardian_boss_model()
+    test_detail_debris_models()
     test_atmosbot_audio_pass()
     test_boss_name_band_and_hud_glyphs()
     test_hangar_top_right_controls_clear()
@@ -20710,6 +20711,222 @@ class Program
     )
     assert built.returncode == 0, built.stdout + built.stderr
     assert "guardian-ok" in built.stdout
+
+
+def test_detail_debris_models() -> None:
+    """Authored boss debris, shed, cover-rock v2, and ship wreck import rules."""
+    import os
+    import shutil
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    tools = Path(__file__).resolve().parent
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    from ship_fbx import load_ship
+
+    assets = (
+        "Boss_WorldGuardian_Debris",
+        "Boss_WorldGuardian_Shed",
+        "Arena_CoverRock_01_v2",
+        "Arena_CoverRock_02_v2",
+        "Ship_Arrow_Wreck",
+        "Ship_Dart_Wreck",
+        "Ship_Anvil_Wreck",
+    )
+    art = (root / "Assets/Scripts/Content/ArtImport.cs").read_text(encoding="utf-8")
+    warm = art.split("PlayModeAssets")[1].split("};")[0]
+    names = art.split("CandidateNames")[1].split("public static GameObject LoadPrefab")[0]
+    for name in assets:
+        assert f'"{name}"' in warm
+        for folder in ("Assets/Art/Import", "Assets/Resources/Art/Import"):
+            fbx = root / folder / f"{name}.fbx"
+            meta = root / folder / f"{name}.fbx.meta"
+            assert fbx.is_file() and fbx.read_bytes()[:8] == b"Kaydara "
+            text = meta.read_text(encoding="utf-8")
+            assert "addColliders: 0" in text and "globalScale: 1" in text
+            assert "useFileScale: 1" in text and "bakeAxisConversion: 0" in text
+        art_fbx = root / "Assets/Art/Import" / f"{name}.fbx"
+        res_fbx = root / "Assets/Resources/Art/Import" / f"{name}.fbx"
+        assert art_fbx.read_bytes() == res_fbx.read_bytes()
+
+    assert '"Arena_CoverRock_01_v2", "Arena_CoverRock_01"' in names
+    assert '"Arena_CoverRock_02_v2", "Arena_CoverRock_02"' in names
+    assert (root / "Assets/Art/Import/Arena_CoverRock_01.fbx").is_file()
+    assert (root / "Assets/Art/Import/Arena_CoverRock_02.fbx").is_file()
+
+    debris = load_ship(root / "Assets/Art/Import/Boss_WorldGuardian_Debris.fbx")
+    debris_names = {model["name"] for model in debris["models"].values()}
+    for phase in (1, 2, 3):
+        for index in range(1, 7):
+            assert f"WG_Debris_P{phase}_0{index}" in debris_names
+    for mat in (
+        "Mat_Enemy_Body",
+        "Mat_Enemy_Trim",
+        "Mat_Enemy_Core",
+        "Mat_Enemy_Thruster",
+        "Mat_Enemy_Telegraph",
+    ):
+        assert mat in debris["materials"]
+    debris_root = [model for model in debris["models"].values() if model["name"] == "Boss_WorldGuardian_Debris"][0]
+    assert abs(debris_root["rotation"][0] + 90.0) < 0.05
+
+    shed = load_ship(root / "Assets/Art/Import/Boss_WorldGuardian_Shed.fbx")
+    shed_names = {model["name"] for model in shed["models"].values()}
+    for index in range(1, 5):
+        assert f"WG_Shed_P1_Plate_0{index}" in shed_names
+    for index in range(1, 7):
+        assert f"WG_Shed_P2_Shroud_0{index}" in shed_names
+    shed_root = [model for model in shed["models"].values() if model["name"] == "Boss_WorldGuardian_Shed"][0]
+    assert abs(shed_root["rotation"][0] + 90.0) < 0.05
+    boss = load_ship(root / "Assets/Art/Import/Boss_WorldGuardian.fbx")
+    boss_root = [model for model in boss["models"].values() if model["name"] == "Boss_WorldGuardian"][0]
+    assert abs(boss_root["rotation"][0] + 90.0) < 0.05
+
+    for rock, v1 in (
+        ("Arena_CoverRock_01_v2", "Arena_CoverRock_01"),
+        ("Arena_CoverRock_02_v2", "Arena_CoverRock_02"),
+    ):
+        parsed = load_ship(root / "Assets/Art/Import" / f"{rock}.fbx")
+        source = load_ship(root / "Assets/Art/Import" / f"{v1}.fbx")
+        assert parsed["axes"]["UpAxis"] == source["axes"]["UpAxis"]
+        assert parsed["axes"]["FrontAxis"] == source["axes"]["FrontAxis"]
+        assert "Mat_Arena_Body" in parsed["materials"] and "Mat_Arena_Accent" in parsed["materials"]
+        assert rock in {model["name"] for model in parsed["models"].values()}
+
+    for wreck, ship, key in (
+        ("Ship_Arrow_Wreck", "Ship_Hero", "Arrow"),
+        ("Ship_Dart_Wreck", "Ship_Dart", "Dart"),
+        ("Ship_Anvil_Wreck", "Ship_Anvil", "Anvil"),
+    ):
+        parsed = load_ship(root / "Assets/Art/Import" / f"{wreck}.fbx")
+        source = load_ship(root / "Assets/Art/Import" / f"{ship}.fbx")
+        assert parsed["axes"]["UpAxis"] == source["axes"]["UpAxis"]
+        wreck_root = [model for model in parsed["models"].values() if model["name"] == wreck][0]
+        ship_root = [model for model in source["models"].values() if model["name"] == ship][0]
+        assert abs(wreck_root["rotation"][0] + 90.0) < 0.05
+        assert abs(ship_root["rotation"][0] + 90.0) < 0.05
+        nameset = {model["name"] for model in parsed["models"].values()}
+        for piece in ("Nose", "Hull", "Wing_L", "Wing_R", "Engine"):
+            assert f"Wreck_{key}_{piece}" in nameset
+        for mat in (
+            "Mat_Ship_Hull",
+            "Mat_Preview_Accent",
+            "Mat_Preview_Cyan",
+            "Mat_Ship_AccentHot_Hero",
+        ):
+            assert mat in parsed["materials"]
+
+    rules = (root / "Assets/Scripts/Core/DetailDebrisRules.cs").read_text(encoding="utf-8")
+    fx = (root / "Assets/Scripts/Combat/DetailDebrisFx.cs").read_text(encoding="utf-8")
+    seeker = (root / "Assets/Scripts/Combat/EnemySeeker.cs").read_text(encoding="utf-8")
+    health = (root / "Assets/Scripts/Player/ShipHealth.cs").read_text(encoding="utf-8")
+    kit = (root / "Assets/Scripts/Combat/VfxKit.cs").read_text(encoding="utf-8")
+    factory = (root / "Assets/Scripts/Content/ContentFactory.cs").read_text(encoding="utf-8")
+    palette = (root / "Assets/Scripts/Core/WorldArenaPalette.cs").read_text(encoding="utf-8")
+    assert "DetailDebrisFx.TrySpawnGuardianDeath" in seeker
+    assert "DetailDebrisFx.TrySpawnGuardianShed" in seeker
+    assert "DetailDebrisFx.TrySpawnShipWreck" in health
+    assert "spawnDebris" in kit and "DetailDebrisFx.Clear" in kit
+    assert "PaintGuardianDebris" in factory and "PaintShipDebris" in factory
+    assert "PostGrade.ClampFull" in factory
+    assert "localPosition = Vector3.zero" in fx
+    assert "ship.rotation * importedRoot" in fx
+    assert "pack.transform.localRotation = Quaternion.identity" in fx
+    assert "visual.rotation" in fx and "visual.lossyScale" in fx
+    assert "FbxRootPitchX = -90f" in rules
+    assert "StripPhysics" in fx and "Destroy(colliders[i])" in fx
+    assert "AddForce" not in fx and "linearVelocity" not in fx
+    assert "Arena_CoverRock_01" in palette and "CoverRock_02" in palette
+    assert "WG_Debris_P" in rules and "Ship_Arrow_Wreck" in rules
+
+    from roslyn_core_check import find_dotnet
+
+    dotnet = find_dotnet()
+    assert dotnet, "detail debris tests need dotnet"
+    work = Path(os.environ.get("TMPDIR", "/tmp")) / "agr-detail-debris"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    shutil.copyfile(root / "Assets/Scripts/Core/DetailDebrisRules.cs", work / "DetailDebrisRules.cs")
+    shutil.copyfile(root / "Assets/Scripts/Core/VfxBudget.cs", work / "VfxBudget.cs")
+    shutil.copyfile(root / "Assets/Scripts/Core/EffectScale.cs", work / "EffectScale.cs")
+    (work / "Program.cs").write_text(
+        """
+using System;
+namespace AsteroidsGoneRogue
+{
+    public static class HitFlashLimiter
+    {
+        public const float MinGapSeconds = 0.333f;
+        public const float MaxAlpha = 0.20f;
+        public const float DefaultDecay = 0.18f;
+    }
+
+    class Program
+    {
+        static void Main()
+        {
+            if (!DetailDebrisRules.SelfCheck()) throw new Exception("rules");
+            if (DetailDebrisRules.DebrisPieceName(0, 0) != "WG_Debris_P1_01") throw new Exception("p1");
+            if (DetailDebrisRules.DebrisPieceName(1, 2) != "WG_Debris_P2_03") throw new Exception("p2");
+            if (DetailDebrisRules.DebrisPieceName(2, 5) != "WG_Debris_P3_06") throw new Exception("p3");
+            if (DetailDebrisRules.ShedPieceName(1, 0) != "WG_Shed_P1_Plate_01") throw new Exception("plate");
+            if (DetailDebrisRules.ShedPieceName(2, 5) != "WG_Shed_P2_Shroud_06") throw new Exception("shroud");
+            if (DetailDebrisRules.WreckAsset("Ship_Hero") != "Ship_Arrow_Wreck") throw new Exception("arrow");
+            if (DetailDebrisRules.WreckAsset("Ship_Dart") != "Ship_Dart_Wreck") throw new Exception("dart");
+            if (DetailDebrisRules.WreckAsset("Ship_Anvil") != "Ship_Anvil_Wreck") throw new Exception("anvil");
+            if (DetailDebrisRules.CoverRockVisual("Arena_CoverRock_01") != "Arena_CoverRock_01_v2") throw new Exception("rock");
+            if (!DetailDebrisRules.NearFbxRootPitch(-90f) || DetailDebrisRules.FbxRootPitchX != -90f) throw new Exception("pitch");
+            if (!DetailDebrisRules.WreckKeepsImportedRootRotation() || !DetailDebrisRules.ShedUsesIdentityLocalRotation()) throw new Exception("orient");
+            if (!DetailDebrisRules.DeathDebrisUsesVisualPose()) throw new Exception("death-pose");
+            Console.WriteLine("detail-debris-ok");
+        }
+    }
+}
+""",
+        encoding="utf-8",
+    )
+    (work / "debris.csproj").write_text(
+        "\n".join(
+            (
+                '<Project Sdk="Microsoft.NET.Sdk">',
+                "  <PropertyGroup>",
+                "    <OutputType>Exe</OutputType>",
+                "    <TargetFramework>net8.0</TargetFramework>",
+                "    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>",
+                "    <Nullable>disable</Nullable>",
+                "    <ImplicitUsings>disable</ImplicitUsings>",
+                "  </PropertyGroup>",
+                "  <ItemGroup>",
+                '    <Compile Include="DetailDebrisRules.cs" />',
+                '    <Compile Include="VfxBudget.cs" />',
+                '    <Compile Include="EffectScale.cs" />',
+                '    <Compile Include="Program.cs" />',
+                "  </ItemGroup>",
+                "</Project>",
+                "",
+            )
+        ),
+        encoding="utf-8",
+    )
+    env = os.environ.copy()
+    env["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
+    env["DOTNET_NOLOGO"] = "1"
+    env["DOTNET_ROOT"] = str(Path(dotnet).resolve().parent)
+    env["PATH"] = str(Path(dotnet).resolve().parent) + os.pathsep + env.get("PATH", "")
+    built = subprocess.run(
+        [dotnet, "run", "--project", str(work / "debris.csproj")],
+        cwd=work,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert built.returncode == 0, built.stdout + built.stderr
+    assert "detail-debris-ok" in built.stdout
 
 
 def test_atmosbot_audio_pass() -> None:

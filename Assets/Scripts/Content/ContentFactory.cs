@@ -3291,6 +3291,38 @@ namespace AsteroidsGoneRogue
             return true;
         }
 
+        /// <summary>
+        /// Paint authored guardian debris or shed with the live WorldGuardian
+        /// look. Emission stays under <see cref="PostGrade.ClampFull"/>.
+        /// </summary>
+        public void PaintGuardianDebris(GameObject root, int phase)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            DressWorldGuardianLook(root.transform, phase);
+        }
+
+        /// <summary>
+        /// Remap wreck slots onto the same combat ship materials as the live hull.
+        /// </summary>
+        public void PaintShipDebris(GameObject root)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            ArtImport.ApplyPalette(root, RemapImported, _hull);
+        }
+
+        public static void FitImportedVisual(GameObject visual, float authoredExtent)
+        {
+            FitImportedExtent(visual, authoredExtent);
+        }
+
         public void ApplyWorldGuardianPhase(Transform root, int phase)
         {
             if (root == null)
