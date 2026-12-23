@@ -108,6 +108,9 @@ namespace AsteroidsGoneRogue.EditorTools
         static bool _shotFuel;
         static bool _shotVent;
         static bool _shotRing;
+        static int _ventStartWave = -1;
+        static int _ventStartShot;
+        static bool _probeArmed;
         static bool _boostInside;
         static bool _boostActive;
         static float _boostLeftAt = -1f;
@@ -184,6 +187,9 @@ namespace AsteroidsGoneRogue.EditorTools
             _shotFuel = false;
             _shotVent = false;
             _shotRing = false;
+            _ventStartWave = -1;
+            _ventStartShot = 0;
+            Disarm();
             _boostInside = false;
             _boostActive = false;
             _boostLeftAt = -1f;
@@ -202,6 +208,23 @@ namespace AsteroidsGoneRogue.EditorTools
         public static void Bind(string outDir)
         {
             _outDir = outDir ?? string.Empty;
+            Arm();
+        }
+
+        public static void Arm()
+        {
+            ArenaHitProbe.Hit = OnArenaHit;
+            _probeArmed = true;
+        }
+
+        public static void Disarm()
+        {
+            if (ArenaHitProbe.Hit == OnArenaHit)
+            {
+                ArenaHitProbe.Hit = null;
+            }
+
+            _probeArmed = false;
         }
 
         public static void AbsorbEventsOnce(string path)
@@ -241,6 +264,7 @@ namespace AsteroidsGoneRogue.EditorTools
             }
 
             RecountArt();
+            Arm();
             _ventMaxActive = MaxActiveVentPairs(VentCycleT, VentCycleWave, VentCyclePair, VentCyclePhase);
             float boostSeconds;
             int boostActivations;
@@ -279,6 +303,8 @@ namespace AsteroidsGoneRogue.EditorTools
                 NoteEnemyDeaths(elapsed, world, wave, credits, lives);
                 _wave = wave;
                 _waveAge = 0f;
+                _ventStartWave = wave;
+                _ventStartShot = 0;
                 _cellsLive = 0;
                 _ventsLive = 0;
                 CellAt.Clear();
@@ -298,6 +324,11 @@ namespace AsteroidsGoneRogue.EditorTools
             if (!_artNoted)
             {
                 NoteArt(elapsed, world, wave, credits, lives);
+            }
+
+            if (!_probeArmed)
+            {
+                Arm();
             }
 
             ReadDamage(elapsed, world, wave, credits, lives);
@@ -526,16 +557,6 @@ namespace AsteroidsGoneRogue.EditorTools
             {
                 int gone = _cellsLive - live;
                 _fuelDetonations += gone;
-                int enemyHits = CountEnemyDrops(CellAt, ArenaFuelCellRules.ExplosionRadius, false);
-                int bossHits = CountEnemyDrops(CellAt, ArenaFuelCellRules.ExplosionRadius, true);
-                int enemyKills = CountEnemyKills(CellAt, ArenaFuelCellRules.ExplosionRadius, FuelKillIds);
-                int asteroidHits = CountRockDrops(CellAt, ArenaFuelCellRules.ExplosionRadius);
-                int asteroidDestroyed = asteroidHits;
-                _fuelEnemyHits += enemyHits;
-                _fuelBossHits += bossHits;
-                _fuelEnemyKills += enemyKills;
-                _fuelAsteroidHits += asteroidHits;
-                _fuelAsteroidDestroyed += asteroidDestroyed;
                 WriteEvent(
                     elapsed,
                     KindFuelDetonate,
@@ -545,18 +566,10 @@ namespace AsteroidsGoneRogue.EditorTools
                     credits,
                     lives,
                     ",\"gone\":" + gone.ToString(CultureInfo.InvariantCulture)
-                    + ",\"enemyHits\":" + enemyHits.ToString(CultureInfo.InvariantCulture)
-                    + ",\"enemyKills\":" + enemyKills.ToString(CultureInfo.InvariantCulture)
-                    + ",\"bossHits\":" + bossHits.ToString(CultureInfo.InvariantCulture)
-                    + ",\"asteroidHits\":" + asteroidHits.ToString(CultureInfo.InvariantCulture)
-                    + ",\"asteroidDestroyed\":" + asteroidDestroyed.ToString(CultureInfo.InvariantCulture));
-                if (!_shotFuel)
-                {
-                    _shotFuel = true;
-                    count = Offer(sink, capacity, count, "fuel_w1.png", elapsed, world, wave, credits, lives);
-                }
+                    + ",\"source\":\"cell\"");
             }
-            else if (live > 0 && !_shotFuel && _waveAge >= 1.2f && LayoutWorld(world) == 1)
+
+            if (live > 0 && !_shotFuel && _waveAge >= 1.2f && LayoutWorld(world) == 1)
             {
                 _shotFuel = true;
                 count = Offer(sink, capacity, count, "fuel_w1.png", elapsed, world, wave, credits, lives);
@@ -622,6 +635,7 @@ namespace AsteroidsGoneRogue.EditorTools
             }
 
             _ventsLive = live;
+            count = NoteVentWaveStart(sink, capacity, count, elapsed, world, wave, credits, lives);
 
             bool easy = DifficultySettings.Current == DifficultyGrade.Easy;
             float ventTime = ArenaMechanicsDirector.VentTime;
@@ -649,7 +663,6 @@ namespace AsteroidsGoneRogue.EditorTools
                         }
 
                         telegraphOrActive = true;
-                        NoteVentHits(pair, elapsed, world, wave, credits, lives);
                     }
                     else if (phase == ArenaVentRules.PhaseTelegraph)
                     {
@@ -690,6 +703,167 @@ namespace AsteroidsGoneRogue.EditorTools
             }
 
             return count;
+        }
+
+        static int NoteVentWaveStart(
+            Note[] sink,
+            int capacity,
+            int count,
+            float elapsed,
+            int world,
+            int wave,
+            int credits,
+            int lives)
+        {
+            if (LayoutWorld(world) != 2)
+            {
+                return count;
+            }
+
+            if (wave != 7 && wave != 9 && wave != 10)
+            {
+                return count;
+            }
+
+            if (_ventStartWave != wave)
+            {
+                _ventStartWave = wave;
+                _ventStartShot = 0;
+            }
+
+            int slot = -1;
+            if (_ventStartShot <= 0)
+            {
+                slot = 0;
+            }
+            else if (_ventStartShot == 1 && _waveAge >= 0.2f)
+            {
+                slot = 1;
+            }
+            else if (_ventStartShot == 2 && _waveAge >= 0.5f)
+            {
+                slot = 2;
+            }
+
+            if (slot < 0)
+            {
+                return count;
+            }
+
+            _ventStartShot = slot + 1;
+            string frame = "vent_wavestart_w" + wave.ToString(CultureInfo.InvariantCulture)
+                + "_f" + slot.ToString(CultureInfo.InvariantCulture) + ".png";
+            bool easy = DifficultySettings.Current == DifficultyGrade.Easy;
+            float ventTime = ArenaMechanicsDirector.VentTime;
+            string extra = ",\"frame\":\"" + frame + "\""
+                + ",\"slot\":" + slot.ToString(CultureInfo.InvariantCulture)
+                + ",\"age\":" + _waveAge.ToString("0.000", CultureInfo.InvariantCulture)
+                + ",\"p0\":" + ArenaVentRules.PhaseAtExclusive(ventTime, 0, easy).ToString(CultureInfo.InvariantCulture)
+                + ",\"p1\":" + ArenaVentRules.PhaseAtExclusive(ventTime, 1, easy).ToString(CultureInfo.InvariantCulture)
+                + ",\"p2\":" + ArenaVentRules.PhaseAtExclusive(ventTime, 2, easy).ToString(CultureInfo.InvariantCulture);
+            WriteEvent(elapsed, KindShot, frame, world, wave, credits, lives, extra);
+            if (sink != null && count < capacity)
+            {
+                sink[count].Frame = frame;
+                count += 1;
+            }
+
+            return count;
+        }
+
+        static void OnArenaHit(ArenaHitProbe.Sample sample)
+        {
+            bool cell = sample.Source == ArenaHitProbe.SourceCell;
+            bool vent = sample.Source == ArenaHitProbe.SourceVent;
+            if (!cell && !vent)
+            {
+                return;
+            }
+
+            string kind = cell ? KindFuelHit : KindVentHit;
+            string name = sample.Target ?? string.Empty;
+            if (sample.Target == ArenaHitProbe.TargetEnemy)
+            {
+                if (cell)
+                {
+                    _fuelEnemyHits += 1;
+                    if (sample.Killed)
+                    {
+                        _fuelEnemyKills += 1;
+                        if (sample.TargetId != 0)
+                        {
+                            FuelKillIds.Add(sample.TargetId);
+                        }
+                    }
+                }
+                else
+                {
+                    _ventEnemyHits += 1;
+                    if (sample.Killed)
+                    {
+                        _ventEnemyKills += 1;
+                        if (sample.TargetId != 0)
+                        {
+                            VentKillIds.Add(sample.TargetId);
+                        }
+                    }
+                }
+            }
+            else if (sample.Target == ArenaHitProbe.TargetBoss)
+            {
+                if (cell)
+                {
+                    _fuelBossHits += 1;
+                }
+                else
+                {
+                    _ventBossHits += 1;
+                }
+            }
+            else if (sample.Target == ArenaHitProbe.TargetAsteroid)
+            {
+                if (cell)
+                {
+                    _fuelAsteroidHits += 1;
+                    if (sample.Killed)
+                    {
+                        _fuelAsteroidDestroyed += 1;
+                    }
+                }
+            }
+            else if (sample.Target == ArenaHitProbe.TargetPlayer)
+            {
+                if (cell)
+                {
+                    _fuelPlayerHits += 1;
+                    if (sample.Damage > 1)
+                    {
+                        _fuelPlayerOver += 1;
+                    }
+                }
+                else
+                {
+                    _ventPlayerHits += 1;
+                    if (sample.Damage > 1)
+                    {
+                        _ventPlayerOver += 1;
+                    }
+                }
+            }
+
+            WriteEvent(
+                _lastElapsed,
+                kind,
+                name,
+                _lastWorld,
+                _lastWave,
+                _lastCredits,
+                _lastLives,
+                ",\"amount\":" + sample.Damage.ToString(CultureInfo.InvariantCulture)
+                + ",\"source\":\"" + (sample.Source ?? string.Empty) + "\""
+                + ",\"target\":\"" + name + "\""
+                + ",\"killed\":" + (sample.Killed ? "true" : "false")
+                + (sample.Killed ? ",\"kill\":true" : string.Empty));
         }
 
         static int NoteRing(
@@ -876,6 +1050,11 @@ namespace AsteroidsGoneRogue.EditorTools
             bool fuel = line.IndexOf("cause=FuelCell", StringComparison.Ordinal) >= 0;
             bool vent = line.IndexOf("cause=PlasmaVent", StringComparison.Ordinal) >= 0;
             if (!fuel && !vent)
+            {
+                return;
+            }
+
+            if (_probeArmed)
             {
                 return;
             }
@@ -1356,11 +1535,7 @@ namespace AsteroidsGoneRogue.EditorTools
             }
             else if (line.IndexOf("\"kind\":\"" + KindFuelHit + "\"", StringComparison.Ordinal) >= 0)
             {
-                _fuelPlayerHits += 1;
-                if (ReadInt(line, "amount") > 1)
-                {
-                    _fuelPlayerOver += 1;
-                }
+                AbsorbFuelHit(line);
             }
             else if (line.IndexOf("\"kind\":\"" + KindVentSpawn + "\"", StringComparison.Ordinal) >= 0)
             {
@@ -1387,29 +1562,7 @@ namespace AsteroidsGoneRogue.EditorTools
             }
             else if (line.IndexOf("\"kind\":\"" + KindVentHit + "\"", StringComparison.Ordinal) >= 0)
             {
-                if (line.IndexOf("\"name\":\"player\"", StringComparison.Ordinal) >= 0)
-                {
-                    _ventPlayerHits += 1;
-                    if (ReadInt(line, "amount") > 1)
-                    {
-                        _ventPlayerOver += 1;
-                    }
-                }
-                else if (line.IndexOf("\"name\":\"boss\"", StringComparison.Ordinal) >= 0)
-                {
-                    _ventBossHits += 1;
-                }
-                else
-                {
-                    if (line.IndexOf("\"kill\":true", StringComparison.Ordinal) >= 0)
-                    {
-                        _ventEnemyKills += 1;
-                    }
-                    else
-                    {
-                        _ventEnemyHits += 1;
-                    }
-                }
+                AbsorbVentHit(line);
             }
             else if (line.IndexOf("\"kind\":\"" + KindRing + "\"", StringComparison.Ordinal) >= 0)
             {
@@ -1746,6 +1899,98 @@ namespace AsteroidsGoneRogue.EditorTools
             if (openAt >= 0f && end > openAt)
             {
                 seconds += end - openAt;
+            }
+        }
+
+        static void AbsorbFuelHit(string line)
+        {
+            string name = ReadString(line, "name");
+            if (name.Length == 0)
+            {
+                name = ReadString(line, "target");
+            }
+
+            bool killed = line.IndexOf("\"kill\":true", StringComparison.Ordinal) >= 0
+                || line.IndexOf("\"killed\":true", StringComparison.Ordinal) >= 0;
+            int amount = ReadInt(line, "amount");
+            if (name == "player" || name.Length == 0)
+            {
+                _fuelPlayerHits += 1;
+                if (amount > 1)
+                {
+                    _fuelPlayerOver += 1;
+                }
+
+                return;
+            }
+
+            if (name == "boss")
+            {
+                _fuelBossHits += 1;
+                return;
+            }
+
+            if (name == "asteroid")
+            {
+                _fuelAsteroidHits += 1;
+                if (killed)
+                {
+                    _fuelAsteroidDestroyed += 1;
+                }
+
+                return;
+            }
+
+            _fuelEnemyHits += 1;
+            if (killed && amount > 0)
+            {
+                _fuelEnemyKills += 1;
+            }
+            else if (killed && amount <= 0)
+            {
+                _fuelEnemyKills += 1;
+                _fuelEnemyHits -= 1;
+            }
+        }
+
+        static void AbsorbVentHit(string line)
+        {
+            string name = ReadString(line, "name");
+            if (name.Length == 0)
+            {
+                name = ReadString(line, "target");
+            }
+
+            bool killed = line.IndexOf("\"kill\":true", StringComparison.Ordinal) >= 0
+                || line.IndexOf("\"killed\":true", StringComparison.Ordinal) >= 0;
+            int amount = ReadInt(line, "amount");
+            if (name == "player")
+            {
+                _ventPlayerHits += 1;
+                if (amount > 1)
+                {
+                    _ventPlayerOver += 1;
+                }
+
+                return;
+            }
+
+            if (name == "boss")
+            {
+                _ventBossHits += 1;
+                return;
+            }
+
+            if (killed && amount <= 0)
+            {
+                _ventEnemyKills += 1;
+                return;
+            }
+
+            _ventEnemyHits += 1;
+            if (killed)
+            {
+                _ventEnemyKills += 1;
             }
         }
 

@@ -2861,6 +2861,7 @@ namespace AsteroidsGoneRogue.EditorTools
         {
             LongRunTrace.Armed = true;
             LongRunTrace.Write = LongRunDeathLog.Append;
+            LongRunArenaLog.Arm();
             if (_probeLogged)
             {
                 return;
@@ -2942,6 +2943,7 @@ namespace AsteroidsGoneRogue.EditorTools
             _finishing = true;
             LongRunTrace.Armed = false;
             LongRunTrace.Write = null;
+            LongRunArenaLog.Disarm();
             GamepadInput.SetEditorPump(false, 0f, 0f, 0f, 0f, false);
             Environment.SetEnvironmentVariable(LongRunSaveGuard.EnvProfile, null);
             string saveDetail;
@@ -3645,7 +3647,7 @@ namespace AsteroidsGoneRogue.EditorTools
             }
         }
 
-        static readonly LongRunArenaLog.Note[] ArenaNotes = new LongRunArenaLog.Note[8];
+        static readonly LongRunArenaLog.Note[] ArenaNotes = new LongRunArenaLog.Note[16];
 
         static void NoteArena(LongRunState state, GameSession session)
         {

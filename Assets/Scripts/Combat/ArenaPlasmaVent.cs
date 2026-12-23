@@ -150,8 +150,11 @@ namespace AsteroidsGoneRogue
                     ShipHealth health = player.GetComponent<ShipHealth>();
                     if (health != null)
                     {
+                        int hpBefore = health.Hull + health.Shield;
+                        int targetId = ArenaHitProbe.BodyId(health);
                         CombatJuice.NoteHitDirection(transform.position - player.transform.position);
                         health.ApplyDamage(damage, DamageCause.PlasmaVent);
+                        ArenaHitProbe.AfterPlayer(ArenaHitProbe.SourceVent, health, hpBefore, targetId);
                         _cycleDealtPlayer += damage;
                         _playerImmuneUntil = Time.time + ArenaVentRules.PlayerImmunitySeconds;
                     }
@@ -204,7 +207,11 @@ namespace AsteroidsGoneRogue
                     continue;
                 }
 
+                int hpBefore = seeker.CurrentHp;
+                bool boss = seeker.IsBoss;
+                int targetId = ArenaHitProbe.BodyId(seeker);
                 seeker.ApplyDamage(damage);
+                ArenaHitProbe.AfterEnemy(ArenaHitProbe.SourceVent, seeker, hpBefore, boss, targetId);
                 _enemyDealt[seeker] = dealt + damage;
                 _enemyNext[seeker] = Time.time + ArenaVentRules.EnemyTickSeconds;
             }

@@ -26,6 +26,11 @@ namespace AsteroidsGoneRogue
             get { return _size; }
         }
 
+        public int HitsRemaining
+        {
+            get { return _dead ? 0 : _hits; }
+        }
+
         public void Initialize(AsteroidSize size, WaveManager waves, ContentFactory factory, Vector3 drift)
         {
             _size = size;

@@ -23,6 +23,8 @@ namespace AsteroidsGoneRogue.EditorTools
         public const string KindAttack = "boss_attack";
         public const string KindDeath = "boss_death";
         public const string KindHud = "boss_hud_capture";
+        public const string KindSettled = "boss_settled";
+        public const float SettledDelay = 0.5f;
         public const string SpecPhase3Order = "R2 A2 G A";
         public const float HpHitGap = 0.10f;
         public const float HpBeat = 1f;
@@ -61,6 +63,12 @@ namespace AsteroidsGoneRogue.EditorTools
             public bool StaggerMidShot;
             public bool StaggerBroke;
             public bool StaggerStopped;
+            public bool Settled2Pending;
+            public bool Settled3Pending;
+            public bool Settled2Done;
+            public bool Settled3Done;
+            public float Settled2At;
+            public float Settled3At;
             public UnityEngine.EntityId Id;
             public string BossId = string.Empty;
             public string Name = string.Empty;
@@ -908,6 +916,12 @@ namespace AsteroidsGoneRogue.EditorTools
             watch.StaggerMidShot = false;
             watch.StaggerBroke = false;
             watch.StaggerStopped = false;
+            watch.Settled2Pending = false;
+            watch.Settled3Pending = false;
+            watch.Settled2Done = false;
+            watch.Settled3Done = false;
+            watch.Settled2At = -1f;
+            watch.Settled3At = -1f;
             watch.BossId = string.Empty;
             watch.Name = string.Empty;
             watch.Phase3 = string.Empty;
@@ -1062,6 +1076,7 @@ namespace AsteroidsGoneRogue.EditorTools
             float now = Time.time;
             count = NotePhase(watch, phase, hp, elapsed, sink, count, capacity);
             count = NoteStagger(watch, phase, hp, until, now, sink, count, capacity);
+            count = NoteSettled(watch, now, elapsed, dead, sink, count, capacity);
             count = NoteHp(watch, hp, now, sink, count, capacity);
             if (!dead)
             {
@@ -1227,6 +1242,19 @@ namespace AsteroidsGoneRogue.EditorTools
 
             watch.Staggers += 1;
             watch.Stagger = false;
+            if (display == 2)
+            {
+                watch.Settled2Pending = true;
+                watch.Settled2Done = false;
+                watch.Settled2At = now;
+            }
+            else if (display == 3)
+            {
+                watch.Settled3Pending = true;
+                watch.Settled3Done = false;
+                watch.Settled3At = now;
+            }
+
             string extra = ",\"phase\":" + display.ToString(CultureInfo.InvariantCulture)
                 + ",\"duration\":" + duration.ToString("0.000", CultureInfo.InvariantCulture)
                 + ",\"floor\":" + watch.StaggerFloor.ToString(CultureInfo.InvariantCulture)
@@ -1234,6 +1262,72 @@ namespace AsteroidsGoneRogue.EditorTools
                 + ",\"stopped\":" + Bool(watch.StaggerStopped)
                 + ",\"held\":" + Bool(held);
             return Push(sink, count, capacity, KindStaggerEnd, watch.Name, extra, string.Empty);
+        }
+
+        static int NoteSettled(Watch watch, float now, float elapsed, bool dead, Note[] sink, int count, int capacity)
+        {
+            count = TrySettled(watch, 2, now, elapsed, dead, sink, count, capacity);
+            count = TrySettled(watch, 3, now, elapsed, dead, sink, count, capacity);
+            return count;
+        }
+
+        static int TrySettled(Watch watch, int phase, float now, float elapsed, bool dead, Note[] sink, int count, int capacity)
+        {
+            bool pending = phase == 2 ? watch.Settled2Pending : watch.Settled3Pending;
+            bool done = phase == 2 ? watch.Settled2Done : watch.Settled3Done;
+            float endedAt = phase == 2 ? watch.Settled2At : watch.Settled3At;
+            if (!pending || done)
+            {
+                return count;
+            }
+
+            float since = now - endedAt;
+            if (since < 0f)
+            {
+                since = 0f;
+            }
+
+            if (dead)
+            {
+                if (phase == 2)
+                {
+                    watch.Settled2Pending = false;
+                    watch.Settled2Done = true;
+                }
+                else
+                {
+                    watch.Settled3Pending = false;
+                    watch.Settled3Done = true;
+                }
+
+                string skip = ",\"phase\":" + phase.ToString(CultureInfo.InvariantCulture)
+                    + ",\"sinceStaggerEnd\":" + since.ToString("0.000", CultureInfo.InvariantCulture)
+                    + ",\"skipped\":true,\"reason\":\"boss died\"";
+                return Push(sink, count, capacity, KindSettled, watch.Name, skip, string.Empty);
+            }
+
+            if (since < SettledDelay)
+            {
+                return count;
+            }
+
+            if (phase == 2)
+            {
+                watch.Settled2Pending = false;
+                watch.Settled2Done = true;
+            }
+            else
+            {
+                watch.Settled3Pending = false;
+                watch.Settled3Done = true;
+            }
+
+            string extra = ",\"phase\":" + phase.ToString(CultureInfo.InvariantCulture)
+                + ",\"sinceStaggerEnd\":" + since.ToString("0.000", CultureInfo.InvariantCulture)
+                + ",\"t\":" + elapsed.ToString("0.000", CultureInfo.InvariantCulture);
+            string tail = phase == 2 ? "phase2_settled" : "phase3_settled";
+            string frame = WorldFile(watch.World, tail);
+            return Push(sink, count, capacity, KindSettled, watch.Name, extra, frame);
         }
 
         static int NoteHp(Watch watch, int hp, float now, Note[] sink, int count, int capacity)
@@ -1298,6 +1392,7 @@ namespace AsteroidsGoneRogue.EditorTools
                 count = CloseStagger(watch, now, sink, count, capacity);
             }
 
+            count = NoteSettled(watch, now, elapsed, true, sink, count, capacity);
             watch.Dead = true;
             watch.DeathElapsed = elapsed;
             watch.End = end;

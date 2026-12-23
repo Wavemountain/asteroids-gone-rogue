@@ -479,7 +479,11 @@ namespace AsteroidsGoneRogue
                         float dist = Planar(origin, enemy.transform.position);
                         if (ArenaFuelCellRules.InBlast(dist))
                         {
-                            enemy.ApplyDamage(ArenaFuelCellRules.EnemyBlastDamage(enemy.IsBoss));
+                            int hpBefore = enemy.CurrentHp;
+                            bool boss = enemy.IsBoss;
+                            int targetId = ArenaHitProbe.BodyId(enemy);
+                            enemy.ApplyDamage(ArenaFuelCellRules.EnemyBlastDamage(boss));
+                            ArenaHitProbe.AfterEnemy(ArenaHitProbe.SourceCell, enemy, hpBefore, boss, targetId);
                         }
                     }
 
@@ -492,7 +496,10 @@ namespace AsteroidsGoneRogue
                     int key = rock.GetHashCode();
                     if (seen.Add(key) && ArenaFuelCellRules.InBlast(Planar(origin, rock.transform.position)))
                     {
+                        int hitsBefore = rock.HitsRemaining;
+                        int targetId = ArenaHitProbe.BodyId(rock);
                         rock.ApplyDamage(ArenaFuelCellRules.AsteroidBlastDamage());
+                        ArenaHitProbe.AfterAsteroid(ArenaHitProbe.SourceCell, rock, hitsBefore, targetId);
                     }
 
                     continue;
@@ -507,8 +514,11 @@ namespace AsteroidsGoneRogue
                         int damage = ArenaFuelCellRules.PlayerBlastDamage(Planar(origin, ship.transform.position));
                         if (damage > 0)
                         {
+                            int hpBefore = ship.Hull + ship.Shield;
+                            int targetId = ArenaHitProbe.BodyId(ship);
                             CombatJuice.NoteHitDirection(origin - ship.transform.position);
                             ship.ApplyDamage(damage, DamageCause.FuelCell);
+                            ArenaHitProbe.AfterPlayer(ArenaHitProbe.SourceCell, ship, hpBefore, targetId);
                         }
                     }
 
@@ -535,7 +545,10 @@ namespace AsteroidsGoneRogue
                     int damage = ArenaFuelCellRules.PlayerBlastDamage(Planar(origin, player.transform.position));
                     if (damage > 0)
                     {
+                        int hpBefore = health.Hull + health.Shield;
+                        int targetId = ArenaHitProbe.BodyId(health);
                         health.ApplyDamage(damage, DamageCause.FuelCell);
+                        ArenaHitProbe.AfterPlayer(ArenaHitProbe.SourceCell, health, hpBefore, targetId);
                     }
                 }
             }

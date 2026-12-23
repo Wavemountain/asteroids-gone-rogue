@@ -22035,6 +22035,20 @@ def test_longrun_arena_lift() -> None:
     assert "Enemies killed by vents" in arena
     assert "Share of W2 enemy kills caused by vents" in arena
     assert "enemyKills" in arena and "asteroidDestroyed" in arena
+    probe = (root / "Assets/Scripts/Combat/ArenaHitProbe.cs").read_text(encoding="utf-8")
+    plasma = (root / "Assets/Scripts/Combat/ArenaPlasmaVent.cs").read_text(encoding="utf-8")
+    rock = (root / "Assets/Scripts/Combat/Asteroid.cs").read_text(encoding="utf-8")
+    boss = (editor / "LongRunBossLog.cs").read_text(encoding="utf-8")
+    assert "public static System.Action<Sample> Hit;" in probe
+    assert "AfterEnemy" in director and "AfterEnemy" in plasma
+    assert "AfterAsteroid" in director and "AfterPlayer" in director and "AfterPlayer" in plasma
+    assert "HitsRemaining" in rock
+    assert "OnArenaHit" in arena and "ArenaHitProbe.Hit" in arena
+    assert "CountEnemyDrops" not in arena.split("static int NoteFuel")[1].split("static int NoteVents")[0]
+    assert "NoteVentHits" not in arena.split("static int NoteVents")[1].split("static int NoteVentWaveStart")[0]
+    assert "vent_wavestart_w" in arena and "phase2_settled" in boss and "phase3_settled" in boss
+    assert "sinceStaggerEnd" in boss and "SettledDelay" in boss
+    assert "LongRun" not in director and "LongRun" not in plasma
     _assert_arena_counter_self_check()
     assert "LongRunArenaLog.SummaryText()" in runner
     assert "LongRunArenaLog.AbsorbEvents(" in runner
