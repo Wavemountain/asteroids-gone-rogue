@@ -21219,6 +21219,11 @@ def test_arena_polish_2() -> None:
     assert "SetPropertyBlock(_saved[i])" in flash
     assert "MeshHitFlash.SyncLook(root)" in factory
     assert "ApplyWorldGuardianPhase" in seeker
+    palette = (root / "Assets/Scripts/Core/WorldArenaPalette.cs").read_text(encoding="utf-8")
+    juice = (root / "Assets/Scripts/Combat/CombatJuice.cs").read_text(encoding="utf-8")
+    assert "(194f / 255f) * 0.55f" in palette
+    assert "(224f / 255f) * 0.80f" in palette
+    assert "MeshHitFlash.Play(target, UiTheme.Accent, 0.07f)" in juice
     assert "FuelFillAlpha = 0.48f" in look
     assert "PaintFuelFill" in director
     assert "_FillColor" in shader

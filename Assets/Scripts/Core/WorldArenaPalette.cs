@@ -333,11 +333,9 @@ namespace AsteroidsGoneRogue
                 rimB = 58f / 255f;
                 rimPower = 2.6f;
                 rimStrength = 2.2f;
-                // Hull emission stays at the phase-1 level so the gunmetal base
-                // stays dark. Phase read comes from the rim and the pods.
-                hullEmitR = (194f / 255f) * 0.35f;
-                hullEmitG = (69f / 255f) * 0.35f;
-                hullEmitB = (58f / 255f) * 0.35f;
+                hullEmitR = (194f / 255f) * 0.55f;
+                hullEmitG = (69f / 255f) * 0.55f;
+                hullEmitB = (58f / 255f) * 0.55f;
                 coreEmitR = (194f / 255f) * 1.80f;
                 coreEmitG = (69f / 255f) * 1.80f;
                 coreEmitB = (58f / 255f) * 1.80f;
@@ -349,9 +347,9 @@ namespace AsteroidsGoneRogue
             rimB = 62f / 255f;
             rimPower = 2.1f;
             rimStrength = 3.0f;
-            hullEmitR = (224f / 255f) * 0.35f;
-            hullEmitG = (82f / 255f) * 0.35f;
-            hullEmitB = (62f / 255f) * 0.35f;
+            hullEmitR = (224f / 255f) * 0.80f;
+            hullEmitG = (82f / 255f) * 0.80f;
+            hullEmitB = (62f / 255f) * 0.80f;
             coreEmitR = (240f / 255f) * 2.60f;
             coreEmitG = (90f / 255f) * 2.60f;
             coreEmitB = (64f / 255f) * 2.60f;
