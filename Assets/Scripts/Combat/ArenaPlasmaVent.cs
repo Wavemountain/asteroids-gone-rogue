@@ -39,6 +39,18 @@ namespace AsteroidsGoneRogue
             {
                 _laneRenderer = _lane.GetComponent<Renderer>();
             }
+
+            HideBeams();
+        }
+
+        private void OnEnable()
+        {
+            HideBeams();
+        }
+
+        private void OnDisable()
+        {
+            HideBeams();
         }
 
         private void Update()
@@ -71,19 +83,33 @@ namespace AsteroidsGoneRogue
             }
 
             Paint(phase);
-            if (phase == ArenaVentRules.PhaseActive)
+            if (ArenaVentRules.DealsDamage(phase)
+                && phase == ArenaVentRules.PhaseAtExclusive(time, PairIndex, easy))
             {
                 TickDamage();
             }
         }
 
-        private void Paint(int phase)
+        private void HideBeams()
         {
-            bool telegraph = phase == ArenaVentRules.PhaseTelegraph;
-            bool active = phase == ArenaVentRules.PhaseActive;
             if (_telegraph != null)
             {
-                _telegraph.gameObject.SetActive(telegraph || active);
+                _telegraph.gameObject.SetActive(false);
+            }
+
+            if (_lane != null)
+            {
+                _lane.gameObject.SetActive(false);
+            }
+        }
+
+        private void Paint(int phase)
+        {
+            bool telegraph = ArenaVentRules.TelegraphVisible(phase);
+            bool active = ArenaVentRules.LaneVisible(phase);
+            if (_telegraph != null)
+            {
+                _telegraph.gameObject.SetActive(telegraph);
             }
 
             if (_lane != null)
@@ -107,6 +133,13 @@ namespace AsteroidsGoneRogue
 
         private void TickDamage()
         {
+            bool easy = DifficultySettings.Current == DifficultyGrade.Easy;
+            int phase = ArenaVentRules.PhaseAtExclusive(ArenaMechanicsDirector.VentTime, PairIndex, easy);
+            if (!ArenaVentRules.DealsDamage(phase))
+            {
+                return;
+            }
+
             GameObject player = GameObject.FindGameObjectWithTag(GameTags.Player);
             if (player != null && ArenaVentRules.InsideBeam(PairIndex, player.transform.position.x, player.transform.position.z))
             {

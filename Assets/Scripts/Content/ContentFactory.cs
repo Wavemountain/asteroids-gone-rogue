@@ -3281,6 +3281,7 @@ namespace AsteroidsGoneRogue
 
             PinEnemyLayer(root.gameObject);
             DressWorldGuardianLook(root, (int)BossPhase.One);
+            MeshHitFlash.SyncLook(root);
             if (telegraph != null)
             {
                 telegraph.Collect(root);
@@ -3322,6 +3323,7 @@ namespace AsteroidsGoneRogue
             }
 
             DressWorldGuardianLook(root, phase);
+            MeshHitFlash.SyncLook(root);
             EnemyMeshTelegraph telegraph = root.GetComponent<EnemyMeshTelegraph>();
             if (telegraph != null)
             {

@@ -5,6 +5,9 @@ namespace AsteroidsGoneRogue
     /// <summary>
     /// Brief renderer tint via MaterialPropertyBlock. The block that was on the
     /// renderer before the flash is restored, so per-enemy emission survives.
+    /// A new flash never snapshots a still-visible flash tint, a longer flash
+    /// is not shortened by a later hit, and a phase swap recaptures the dressed
+    /// look so WorldGuardian does not stay near white after stagger.
     /// </summary>
     public sealed class MeshHitFlash : MonoBehaviour
     {
@@ -70,9 +73,48 @@ namespace AsteroidsGoneRogue
             flash.BeginPop();
         }
 
+        /// <summary>
+        /// Call after materials or active phase parts change. Clears a leftover
+        /// flash tint so the dressed look is what gets captured next.
+        /// </summary>
+        public static void SyncLook(Transform target)
+        {
+            if (target == null)
+            {
+                return;
+            }
+
+            MeshHitFlash flash = target.GetComponent<MeshHitFlash>();
+            if (flash != null)
+            {
+                flash.RebindAfterLookChange();
+                return;
+            }
+
+            ClearBlocks(target);
+        }
+
+        public static void ClearBlocks(Transform target)
+        {
+            if (target == null)
+            {
+                return;
+            }
+
+            Renderer[] renderers = target.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null)
+                {
+                    renderers[i].SetPropertyBlock(null);
+                }
+            }
+        }
+
         public void Begin(Color tint, float seconds)
         {
-            _renderers = GetComponentsInChildren<Renderer>(false);
+            RestoreIfExpired();
+            Renderer[] next = GetComponentsInChildren<Renderer>(true);
             bool reduce = SettingsState.ReduceEffectsEnabled;
             float flashScale = FeelScale.FlashScale(SettingsState.FlashLevelValue);
             if (flashScale <= 0f)
@@ -81,17 +123,56 @@ namespace AsteroidsGoneRogue
             }
 
             seconds = EffectScale.MeshSeconds(reduce, seconds);
-            bool fresh = _until <= Time.time;
-            _until = Time.time + seconds;
+            bool flashing = _until > Time.time;
+            bool listChanged = !SameRenderers(_renderers, next);
             _tint = tint;
             _tint.a *= flashScale;
             _emission = tint * EffectScale.MeshEmission(reduce) * flashScale;
-            if (fresh)
+
+            if (flashing && listChanged)
             {
+                Apply(false);
+                _renderers = next;
                 Capture();
+            }
+            else if (!flashing)
+            {
+                _renderers = next;
+                Capture();
+            }
+            else
+            {
+                _renderers = next;
+            }
+
+            float until = Time.time + seconds;
+            if (until > _until)
+            {
+                _until = until;
             }
 
             Apply(true);
+        }
+
+        public void RebindAfterLookChange()
+        {
+            bool flashing = _until > Time.time;
+            if (flashing)
+            {
+                Apply(false);
+            }
+
+            ClearBlocks(transform);
+            _renderers = GetComponentsInChildren<Renderer>(true);
+            Capture();
+            if (flashing)
+            {
+                Apply(true);
+            }
+            else
+            {
+                _until = 0f;
+            }
         }
 
         private void LateUpdate()
@@ -149,6 +230,15 @@ namespace AsteroidsGoneRogue
             _popping = false;
         }
 
+        private void RestoreIfExpired()
+        {
+            if (_until > 0f && Time.time >= _until)
+            {
+                Apply(false);
+                _until = 0f;
+            }
+        }
+
         private void Capture()
         {
             if (_renderers == null)
@@ -199,7 +289,34 @@ namespace AsteroidsGoneRogue
                 {
                     _renderers[i].SetPropertyBlock(_saved[i]);
                 }
+                else
+                {
+                    _renderers[i].SetPropertyBlock(null);
+                }
             }
+        }
+
+        private static bool SameRenderers(Renderer[] left, Renderer[] right)
+        {
+            if (left == right)
+            {
+                return true;
+            }
+
+            if (left == null || right == null || left.Length != right.Length)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < left.Length; i++)
+            {
+                if (left[i] != right[i])
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
     }
 }

@@ -142,6 +142,26 @@ namespace AsteroidsGoneRogue
             return PhaseActive;
         }
 
+        public static bool TelegraphVisible(int phase)
+        {
+            return phase == PhaseTelegraph || phase == PhaseActive;
+        }
+
+        public static bool LaneVisible(int phase)
+        {
+            return phase == PhaseActive;
+        }
+
+        public static bool DealsDamage(int phase)
+        {
+            return phase == PhaseActive;
+        }
+
+        public static bool StartsHidden()
+        {
+            return true;
+        }
+
         public static int ActivePairCount(float time, bool easy)
         {
             int count = 0;
@@ -359,6 +379,20 @@ namespace AsteroidsGoneRogue
             }
 
             if (PhaseAtExclusive(1.3f, 0, false) != PhaseActive || ActivePairCount(1.3f, false) != 1)
+            {
+                return false;
+            }
+
+            if (!StartsHidden()
+                || TelegraphVisible(PhaseIdle)
+                || LaneVisible(PhaseIdle)
+                || LaneVisible(PhaseTelegraph)
+                || DealsDamage(PhaseIdle)
+                || DealsDamage(PhaseTelegraph)
+                || !TelegraphVisible(PhaseTelegraph)
+                || !LaneVisible(PhaseActive)
+                || !DealsDamage(PhaseAtExclusive(1.3f, 0, false))
+                || DealsDamage(PhaseAtExclusive(1.3f, 1, false)))
             {
                 return false;
             }
