@@ -15,6 +15,8 @@ namespace AsteroidsGoneRogue
 
         public const float FloorRingAlpha = 0.72f;
         public const float FloorFillAlpha = 0.15f;
+        public const float FuelFillAlpha = 0.48f;
+        public static readonly Color FuelFill = new Color(0.10f, 0.03f, 0.05f, 1f);
 
         public static Material MakeFloorRing(string name, Color tint)
         {
@@ -39,6 +41,11 @@ namespace AsteroidsGoneRogue
                 material.SetColor("_Color", color);
             }
 
+            if (material.HasProperty("_FillColor"))
+            {
+                material.SetColor("_FillColor", color);
+            }
+
             if (material.HasProperty("_RingAlpha"))
             {
                 material.SetFloat("_RingAlpha", FloorRingAlpha);
@@ -61,6 +68,24 @@ namespace AsteroidsGoneRogue
 
             material.renderQueue = 3000;
             return material;
+        }
+
+        public static void PaintFuelFill(Material material)
+        {
+            if (material == null)
+            {
+                return;
+            }
+
+            if (material.HasProperty("_FillColor"))
+            {
+                material.SetColor("_FillColor", FuelFill);
+            }
+
+            if (material.HasProperty("_FillAlpha"))
+            {
+                material.SetFloat("_FillAlpha", FuelFillAlpha);
+            }
         }
 
         public static Material MakeLit(string name, Color albedo, Color emit, float emitScale)

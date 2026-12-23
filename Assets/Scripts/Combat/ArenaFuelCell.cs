@@ -118,6 +118,11 @@ namespace AsteroidsGoneRogue
                     continue;
                 }
 
+                if (_warn != null && _renderers[i].transform == _warn)
+                {
+                    continue;
+                }
+
                 _renderers[i].GetPropertyBlock(_block);
                 _block.SetColor("_EmissionColor", emit * (hit ? 0.85f : 0.45f));
                 _renderers[i].SetPropertyBlock(_block);
