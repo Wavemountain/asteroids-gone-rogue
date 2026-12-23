@@ -14,6 +14,7 @@ namespace AsteroidsGoneRogue
         private Transform _root;
         private int _layout;
         private int _wave = 1;
+        private float _ventElapsed;
         private Material _cellBody;
         private Material _cellAccent;
         private Material _warnMat;
@@ -30,6 +31,15 @@ namespace AsteroidsGoneRogue
         public static int ActiveLayout
         {
             get { return _live != null ? _live._layout : 0; }
+        }
+
+        /// <summary>
+        /// Wave-local vent clock. All pairs share this so stagger cannot drift
+        /// per vent, and a wave transition restarts the schedule at 0.
+        /// </summary>
+        public static float VentTime
+        {
+            get { return _live != null ? _live._ventElapsed : 0f; }
         }
 
         public static bool RingActive
@@ -176,6 +186,14 @@ namespace AsteroidsGoneRogue
             _live = this;
         }
 
+        private void Update()
+        {
+            if (_root != null && ArenaVentRules.EnabledForWorld(_layout))
+            {
+                _ventElapsed += Time.deltaTime;
+            }
+        }
+
         private void OnDestroy()
         {
             if (_live == this)
@@ -191,6 +209,7 @@ namespace AsteroidsGoneRogue
             _layout = WorldCatalog.LayoutNumber(world);
             ClearRoot();
             _cells.Clear();
+            _ventElapsed = 0f;
             if (!ArenaFuelCellRules.EnabledForWorld(_layout)
                 && !ArenaVentRules.EnabledForWorld(_layout)
                 && !ArenaRingRules.EnabledForWorld(_layout))
@@ -275,13 +294,13 @@ namespace AsteroidsGoneRogue
             }
 
             GameObject warn = ArenaMechanicsLook.Primitive(
-                PrimitiveType.Cylinder,
+                PrimitiveType.Quad,
                 "TelegraphFuelRing",
                 root.transform,
                 _warnMat,
                 new Vector3(0f, 0.02f, 0f),
-                new Vector3(ArenaFuelCellRules.ExplosionRadius * 2f, 0.03f, ArenaFuelCellRules.ExplosionRadius * 2f),
-                Quaternion.identity);
+                new Vector3(ArenaFuelCellRules.ExplosionRadius * 2f, ArenaFuelCellRules.ExplosionRadius * 2f, 1f),
+                Quaternion.Euler(90f, 0f, 0f));
             SphereCollider hit = root.AddComponent<SphereCollider>();
             hit.isTrigger = true;
             hit.radius = 0.85f;
@@ -320,11 +339,21 @@ namespace AsteroidsGoneRogue
                 ventRoot.transform.SetParent(_root, false);
                 ventRoot.transform.position = new Vector3(cx, 0f, cz);
                 ventRoot.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                Material telegraphMat = ArenaMechanicsLook.MakeLit(
+                    "Mat_Arena_VentTelegraph_" + pair,
+                    ArenaMechanicsLook.Amber,
+                    ArenaMechanicsLook.Amber,
+                    0.55f);
+                Material laneMat = ArenaMechanicsLook.MakeLit(
+                    "Mat_Arena_VentLane_" + pair,
+                    ArenaMechanicsLook.Crimson,
+                    ArenaMechanicsLook.Crimson,
+                    0.75f);
                 GameObject telegraph = ArenaMechanicsLook.Primitive(
                     PrimitiveType.Cube,
                     "TelegraphVentLane",
                     ventRoot.transform,
-                    _ventTelegraph,
+                    telegraphMat,
                     new Vector3(0f, 0.025f, 0f),
                     new Vector3(ArenaVentRules.BeamWidth, 0.03f, ArenaVentRules.BeamLength),
                     Quaternion.identity);
@@ -332,13 +361,13 @@ namespace AsteroidsGoneRogue
                     PrimitiveType.Cube,
                     "ArenaPlasmaLane",
                     ventRoot.transform,
-                    _ventLane,
+                    laneMat,
                     new Vector3(0f, 0.18f, 0f),
                     new Vector3(ArenaVentRules.BeamWidth * 0.55f, 0.28f, ArenaVentRules.BeamLength),
                     Quaternion.identity);
                 ArenaPlasmaVent vent = ventRoot.AddComponent<ArenaPlasmaVent>();
                 vent.PairIndex = pair;
-                vent.Bind(telegraph.transform, lane.transform, _ventTelegraph, _ventLane);
+                vent.Bind(telegraph.transform, lane.transform, telegraphMat, laneMat);
             }
         }
 
@@ -401,13 +430,13 @@ namespace AsteroidsGoneRogue
                 zone.transform.SetParent(_root, false);
                 zone.transform.position = new Vector3(x, 0f, z);
                 GameObject mark = ArenaMechanicsLook.Primitive(
-                    PrimitiveType.Cylinder,
+                    PrimitiveType.Quad,
                     "ArenaBoostMark",
                     zone.transform,
                     _boostMat,
                     new Vector3(0f, 0.02f, 0f),
-                    new Vector3(ArenaRingRules.BoostRadius * 2f, 0.025f, ArenaRingRules.BoostRadius * 2f),
-                    Quaternion.identity);
+                    new Vector3(ArenaRingRules.BoostRadius * 2f, ArenaRingRules.BoostRadius * 2f, 1f),
+                    Quaternion.Euler(90f, 0f, 0f));
                 GameObject buoy;
                 if (!ArtImport.TryInstantiate("Arena_NavBuoy", zone.transform, RemapBuoy, _buoyBody, out buoy))
                 {
@@ -528,9 +557,12 @@ namespace AsteroidsGoneRogue
         {
             if (_root != null)
             {
+                _root.gameObject.SetActive(false);
                 Destroy(_root.gameObject);
                 _root = null;
             }
+
+            _ventElapsed = 0f;
         }
 
         private void EnsureMaterials()
@@ -542,14 +574,14 @@ namespace AsteroidsGoneRogue
 
             _cellBody = ArenaMechanicsLook.MakeLit("Mat_Arena_FuelCell", ArenaMechanicsLook.Body, ArenaMechanicsLook.Amber, 0.25f);
             _cellAccent = ArenaMechanicsLook.MakeLit("Mat_Arena_FuelCellAccent", ArenaMechanicsLook.Amber, ArenaMechanicsLook.Amber, 0.40f);
-            _warnMat = ArenaMechanicsLook.MakeLit("Mat_Arena_FuelWarn", ArenaMechanicsLook.Crimson, ArenaMechanicsLook.Crimson, 0.50f);
+            _warnMat = ArenaMechanicsLook.MakeFloorRing("Mat_Arena_FuelWarn", ArenaMechanicsLook.Crimson);
             _pylonBody = ArenaMechanicsLook.MakeLit("Mat_Arena_VentPylon", ArenaMechanicsLook.Body, ArenaMechanicsLook.Steel, 0.18f);
             _pylonAccent = ArenaMechanicsLook.MakeLit("Mat_Arena_VentPylonAccent", ArenaMechanicsLook.Steel, ArenaMechanicsLook.Steel, 0.28f);
             _ventTelegraph = ArenaMechanicsLook.MakeLit("Mat_Arena_VentTelegraph", ArenaMechanicsLook.Amber, ArenaMechanicsLook.Amber, 0.55f);
             _ventLane = ArenaMechanicsLook.MakeLit("Mat_Arena_VentLane", ArenaMechanicsLook.Crimson, ArenaMechanicsLook.Crimson, 0.75f);
             _pillarBody = ArenaMechanicsLook.MakeLit("Mat_Arena_Reactor", ArenaMechanicsLook.Body, ArenaMechanicsLook.Steel, 0.22f);
             _pillarAccent = ArenaMechanicsLook.MakeLit("Mat_Arena_ReactorAccent", ArenaMechanicsLook.Steel, ArenaMechanicsLook.Amber, 0.30f);
-            _boostMat = ArenaMechanicsLook.MakeLit("Mat_Arena_Boost", ArenaMechanicsLook.Steel, ArenaMechanicsLook.Amber, 0.42f);
+            _boostMat = ArenaMechanicsLook.MakeFloorRing("Mat_Arena_Boost", ArenaMechanicsLook.Steel);
             _buoyBody = ArenaMechanicsLook.MakeLit("Mat_Arena_BoostBuoy", ArenaMechanicsLook.Body, ArenaMechanicsLook.Steel, 0.18f);
             _buoyAccent = ArenaMechanicsLook.MakeLit("Mat_Arena_BoostBuoyAccent", ArenaMechanicsLook.Amber, ArenaMechanicsLook.Amber, 0.35f);
         }

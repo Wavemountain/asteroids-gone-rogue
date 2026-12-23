@@ -99,12 +99,55 @@ namespace AsteroidsGoneRogue
             return PhaseIdle;
         }
 
+        /// <summary>
+        /// Lowest pair index currently inside the raw active window, or -1.
+        /// Used as the single owner so two pairs can never both stay in phase 2.
+        /// </summary>
+        public static int ActiveOwner(float time, bool easy)
+        {
+            int owner = -1;
+            for (int i = 0; i < PairCount; i++)
+            {
+                if (PhaseAt(time, i, easy) != PhaseActive)
+                {
+                    continue;
+                }
+
+                if (owner < 0 || i < owner)
+                {
+                    owner = i;
+                }
+            }
+
+            return owner;
+        }
+
+        /// <summary>
+        /// Phase with a hard mutex: at most one pair may report PhaseActive.
+        /// </summary>
+        public static int PhaseAtExclusive(float time, int pairIndex, bool easy)
+        {
+            int phase = PhaseAt(time, pairIndex, easy);
+            if (phase != PhaseActive)
+            {
+                return phase;
+            }
+
+            int owner = ActiveOwner(time, easy);
+            if (owner != pairIndex)
+            {
+                return PhaseIdle;
+            }
+
+            return PhaseActive;
+        }
+
         public static int ActivePairCount(float time, bool easy)
         {
             int count = 0;
             for (int i = 0; i < PairCount; i++)
             {
-                if (PhaseAt(time, i, easy) == PhaseActive)
+                if (PhaseAtExclusive(time, i, easy) == PhaseActive)
                 {
                     count++;
                 }
@@ -115,16 +158,57 @@ namespace AsteroidsGoneRogue
 
         public static bool AtMostOneActive(bool easy)
         {
-            for (int step = 0; step < 190; step++)
+            return MaxActiveDuringRun(easy, 0f, 48f, 0.02f) <= 1;
+        }
+
+        /// <summary>
+        /// Long multi-cycle scan, including a non-zero clock base so a wave
+        /// that starts mid-run cannot hide an overlap behind t = 0 sampling.
+        /// </summary>
+        public static int MaxActiveDuringRun(bool easy, float timeBase, float duration, float step)
+        {
+            if (step < 0.001f)
             {
-                float time = step * 0.05f;
-                if (ActivePairCount(time, easy) > 1)
+                step = 0.001f;
+            }
+
+            if (duration < step)
+            {
+                duration = step;
+            }
+
+            int max = 0;
+            float end = timeBase + duration;
+            for (float time = timeBase; time <= end; time += step)
+            {
+                int count = ActivePairCount(time, easy);
+                if (count > max)
                 {
-                    return false;
+                    max = count;
                 }
             }
 
-            return true;
+            return max;
+        }
+
+        /// <summary>
+        /// Wave-local clocks reset to 0. Each wave is scanned on Easy and on
+        /// Normal/Hard (easy = false) so a transition cannot stack two actives.
+        /// </summary>
+        public static int MaxActiveAcrossWaves(bool easy, int waves, float waveSeconds, float step)
+        {
+            int count = waves < 1 ? 1 : waves;
+            int max = 0;
+            for (int wave = 0; wave < count; wave++)
+            {
+                int local = MaxActiveDuringRun(easy, 0f, waveSeconds, step);
+                if (local > max)
+                {
+                    max = local;
+                }
+            }
+
+            return max;
         }
 
         public static void PairCenter(int pairIndex, out float x, out float z)
@@ -274,6 +358,11 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
+            if (PhaseAtExclusive(1.3f, 0, false) != PhaseActive || ActivePairCount(1.3f, false) != 1)
+            {
+                return false;
+            }
+
             if (PhaseAt(3.1f, 0, false) != PhaseIdle || PhaseAt(3.1f, 1, false) != PhaseTelegraph)
             {
                 return false;
@@ -290,6 +379,18 @@ namespace AsteroidsGoneRogue
             }
 
             if (!AtMostOneActive(false) || !AtMostOneActive(true))
+            {
+                return false;
+            }
+
+            if (MaxActiveDuringRun(false, 275.097f, 40f, 0.02f) > 1
+                || MaxActiveDuringRun(true, 275.097f, 40f, 0.02f) > 1)
+            {
+                return false;
+            }
+
+            if (MaxActiveAcrossWaves(false, 5, 36f, 0.05f) > 1
+                || MaxActiveAcrossWaves(true, 5, 36f, 0.05f) > 1)
             {
                 return false;
             }

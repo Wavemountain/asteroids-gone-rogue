@@ -73,8 +73,8 @@ namespace AsteroidsGoneRogue
                 float pulse = 0.92f + (0.08f * Mathf.Sin(Time.time * 4.2f));
                 _warn.localScale = new Vector3(
                     ArenaFuelCellRules.ExplosionRadius * 2f * pulse,
-                    0.03f,
-                    ArenaFuelCellRules.ExplosionRadius * 2f * pulse);
+                    ArenaFuelCellRules.ExplosionRadius * 2f * pulse,
+                    1f);
             }
 
             if (_armed && Time.time >= _detonateAt)

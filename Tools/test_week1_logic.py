@@ -20850,6 +20850,10 @@ def test_arena_lift_stage1() -> None:
     assert "AGR/RimLit" in env and "AGR/RimLit" in factory
     assert "DressWorldGuardianLook" in factory
     assert "GuardianHullR" in factory and "GuardianTrimR" in factory
+    assert "sharedMaterials" in factory.split("private void DressWorldGuardianLook")[1].split("private static Material PaintGuardianSlot")[0]
+    assert "PaintGuardianSlot" in factory
+    assert "Mat_WG_Hull" in factory and "Mat_WG_Trim" in factory and "Mat_WG_Core" in factory
+    assert "GuardianCoreSlot" in factory and "GuardianTrimSlot" in factory
     assert "TickWorldGuardianLook" in seeker
     assert "PostGrade.ClampFull" in factory
     assert "ReduceEffectsEnabled" in factory
@@ -20897,10 +20901,22 @@ class Program
         if (y > 0.15f) throw new Exception("w2 luma");
         if (w2.KeyWarmMix > 0.001f) throw new Exception("w2 amber");
         float rimR, rimG, rimB, rimPower, rimStrength, hullR, hullG, hullB, coreR, coreG, coreB;
+        if (AsteroidsGoneRogue.WorldArenaPalette.GuardianHullR < 0.144f || AsteroidsGoneRogue.WorldArenaPalette.GuardianHullR > 0.146f) throw new Exception("hull r");
+        if (AsteroidsGoneRogue.WorldArenaPalette.GuardianHullG < 0.164f || AsteroidsGoneRogue.WorldArenaPalette.GuardianHullG > 0.166f) throw new Exception("hull g");
+        if (AsteroidsGoneRogue.WorldArenaPalette.GuardianHullB < 0.195f || AsteroidsGoneRogue.WorldArenaPalette.GuardianHullB > 0.197f) throw new Exception("hull b");
+        if (AsteroidsGoneRogue.WorldArenaPalette.GuardianTrimR < 0.226f || AsteroidsGoneRogue.WorldArenaPalette.GuardianTrimR > 0.229f) throw new Exception("trim r");
         AsteroidsGoneRogue.WorldArenaPalette.GuardianPhase(0, out rimR, out rimG, out rimB, out rimPower, out rimStrength, out hullR, out hullG, out hullB, out coreR, out coreG, out coreB);
         float p1 = rimStrength;
+        if (rimR < 0.61f || rimR > 0.63f || rimStrength < 1.39f || rimStrength > 1.41f) throw new Exception("p1 rim");
+        if (hullR > 0.25f || hullG > 0.12f) throw new Exception("p1 hull emit");
+        AsteroidsGoneRogue.WorldArenaPalette.GuardianPhase(1, out rimR, out rimG, out rimB, out rimPower, out rimStrength, out hullR, out hullG, out hullB, out coreR, out coreG, out coreB);
+        if (rimR < 0.75f || rimR > 0.77f || rimStrength < 2.19f || rimStrength > 2.21f) throw new Exception("p2 rim");
+        if (hullR > 0.50f || coreR < 1.30f || coreR > 1.45f) throw new Exception("p2 emit");
         AsteroidsGoneRogue.WorldArenaPalette.GuardianPhase(2, out rimR, out rimG, out rimB, out rimPower, out rimStrength, out hullR, out hullG, out hullB, out coreR, out coreG, out coreB);
         if (!(rimStrength > p1) || coreR >= 8f) throw new Exception("phase");
+        if (rimR < 0.87f || rimR > 0.89f || rimStrength < 2.99f || rimStrength > 3.01f) throw new Exception("p3 rim");
+        if (hullR > 0.75f || coreR < 2.40f || coreR > 2.50f) throw new Exception("p3 emit");
+        if (coreR >= 8f || hullR >= 1f) throw new Exception("blowout");
         if (AsteroidsGoneRogue.WorldArenaPalette.MidParallaxScale(false) != 0.25f) throw new Exception("parallax");
         if (AsteroidsGoneRogue.WorldArenaPalette.MidParallaxScale(true) != 0.12f) throw new Exception("reduce");
         Console.WriteLine("arena-stage1-ok");
@@ -20966,6 +20982,9 @@ def test_arena_lift_stage2() -> None:
     director = (root / "Assets/Scripts/Combat/ArenaMechanicsDirector.cs").read_text(encoding="utf-8")
     cell = (root / "Assets/Scripts/Combat/ArenaFuelCell.cs").read_text(encoding="utf-8")
     plasma = (root / "Assets/Scripts/Combat/ArenaPlasmaVent.cs").read_text(encoding="utf-8")
+    look = (root / "Assets/Scripts/Combat/ArenaMechanicsLook.cs").read_text(encoding="utf-8")
+    boost = (root / "Assets/Scripts/Combat/ArenaBoostZone.cs").read_text(encoding="utf-8")
+    ring_shader = (root / "Assets/Resources/Shaders/AgrFloorRing.shader").read_text(encoding="utf-8")
     ship = (root / "Assets/Scripts/Player/ShipController.cs").read_text(encoding="utf-8")
     waves = (root / "Assets/Scripts/Core/WaveManager.cs").read_text(encoding="utf-8")
     factory = (root / "Assets/Scripts/Content/ContentFactory.cs").read_text(encoding="utf-8")
@@ -21019,6 +21038,16 @@ def test_arena_lift_stage2() -> None:
     assert "WorldArenaPalette" in director
     assert "AudioCues" in cell and "PostStack" in cell
     assert "AudioCues" in plasma
+    assert "PhaseAtExclusive" in plasma and "ArenaMechanicsDirector.VentTime" in plasma
+    assert "PhaseAtExclusive" in vent and "MaxActiveDuringRun" in vent and "MaxActiveAcrossWaves" in vent
+    assert "SetActive(false)" in director
+    assert "MakeFloorRing" in look and "AGR/FloorRing" in look
+    assert "FloorRingAlpha = 0.72f" in look and "FloorFillAlpha = 0.15f" in look
+    assert "MakeFloorRing" in director and "PrimitiveType.Quad" in director
+    assert "ZWrite Off" in ring_shader and "Queue\"=\"Transparent\"" in ring_shader
+    assert "_FillAlpha" in ring_shader and "_RingAlpha" in ring_shader
+    assert "ExplosionRadius * 2f * pulse" in cell
+    assert "BoostRadius * 2f * pulse" in boost
     assert "ArenaMechanicsDirector.BeginWave" in waves
     assert "ArenaFuelCellRules.EnabledForWorld" in director
     assert "ArenaVentRules.EnabledForWorld" in director
@@ -21068,6 +21097,27 @@ class Program
         if (AsteroidsGoneRogue.ArenaVentRules.ActivePairCount(3.1f, false) != 0) throw new Exception("stagger gap");
         if (!AsteroidsGoneRogue.ArenaVentRules.AtMostOneActive(false)) throw new Exception("overlap");
         if (!AsteroidsGoneRogue.ArenaVentRules.AtMostOneActive(true)) throw new Exception("easy overlap");
+        if (AsteroidsGoneRogue.ArenaVentRules.MaxActiveDuringRun(false, 0f, 240f, 0.02f) > 1) throw new Exception("normal long");
+        if (AsteroidsGoneRogue.ArenaVentRules.MaxActiveDuringRun(true, 0f, 240f, 0.02f) > 1) throw new Exception("easy long");
+        if (AsteroidsGoneRogue.ArenaVentRules.MaxActiveDuringRun(false, 275.097f, 80f, 0.02f) > 1) throw new Exception("hard/normal t");
+        if (AsteroidsGoneRogue.ArenaVentRules.MaxActiveDuringRun(true, 275.097f, 80f, 0.02f) > 1) throw new Exception("easy t");
+        if (AsteroidsGoneRogue.ArenaVentRules.MaxActiveAcrossWaves(false, 5, 48f, 0.02f) > 1) throw new Exception("wave normal");
+        if (AsteroidsGoneRogue.ArenaVentRules.MaxActiveAcrossWaves(true, 5, 48f, 0.02f) > 1) throw new Exception("wave easy");
+        int maxActiveVents = 0;
+        for (int step = 0; step < 4000; step++)
+        {
+            float t = 275.097f + (step * 0.05f);
+            int active = AsteroidsGoneRogue.ArenaVentRules.ActivePairCount(t, false);
+            if (active > maxActiveVents) maxActiveVents = active;
+            int activeEasy = AsteroidsGoneRogue.ArenaVentRules.ActivePairCount(t, true);
+            if (activeEasy > maxActiveVents) maxActiveVents = activeEasy;
+            if (step % 800 == 0)
+            {
+                active = AsteroidsGoneRogue.ArenaVentRules.ActivePairCount(0f, false);
+                if (active > maxActiveVents) maxActiveVents = active;
+            }
+        }
+        if (maxActiveVents > 1) throw new Exception("maxActiveVents");
         if (AsteroidsGoneRogue.ArenaRingRules.EnabledForWave(11) != true) throw new Exception("w3 ring");
         if (AsteroidsGoneRogue.ArenaRingRules.EnabledForWave(21) != false) throw new Exception("w5 ring");
         if (AsteroidsGoneRogue.ArenaRingRules.EnabledForWave(31) != false) throw new Exception("w7 ring");

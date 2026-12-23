@@ -23,8 +23,8 @@ namespace AsteroidsGoneRogue
                 float pulse = 0.96f + (0.04f * Mathf.Sin((Time.time * 3.1f) + Index));
                 _mark.localScale = new Vector3(
                     ArenaRingRules.BoostRadius * 2f * pulse,
-                    0.025f,
-                    ArenaRingRules.BoostRadius * 2f * pulse);
+                    ArenaRingRules.BoostRadius * 2f * pulse,
+                    1f);
             }
 
             GameObject player = GameObject.FindGameObjectWithTag(GameTags.Player);
