@@ -574,9 +574,12 @@ namespace AsteroidsGoneRogue
             if (body != null)
             {
                 body.position = wrapped;
-                Vector3 vel = body.linearVelocity;
-                vel.y = 0f;
-                body.linearVelocity = vel;
+                if (!body.isKinematic)
+                {
+                    Vector3 vel = body.linearVelocity;
+                    vel.y = 0f;
+                    body.linearVelocity = vel;
+                }
             }
 
             component.transform.position = wrapped;

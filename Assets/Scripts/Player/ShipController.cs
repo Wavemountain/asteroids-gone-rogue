@@ -37,7 +37,7 @@ namespace AsteroidsGoneRogue
             _inputEnabled = enabled;
             if (!enabled)
             {
-                if (_body != null)
+                if (_body != null && !_body.isKinematic)
                 {
                     _body.linearVelocity = Vector3.zero;
                     _body.angularVelocity = Vector3.zero;
@@ -71,7 +71,7 @@ namespace AsteroidsGoneRogue
 
             _boostInside = false;
             _boostExitAt = -999f;
-            if (_body != null)
+            if (_body != null && !_body.isKinematic)
             {
                 _body.linearVelocity = Vector3.zero;
                 _body.angularVelocity = Vector3.zero;
@@ -198,7 +198,7 @@ namespace AsteroidsGoneRogue
             }
 
             float speedCap = ArenaRingRules.MaxSpeed(MaxSpeed, boost) * moveScale;
-            if (_body.linearVelocity.sqrMagnitude > speedCap * speedCap)
+            if (!_body.isKinematic && _body.linearVelocity.sqrMagnitude > speedCap * speedCap)
             {
                 _body.linearVelocity = _body.linearVelocity.normalized * speedCap;
             }
@@ -311,7 +311,10 @@ namespace AsteroidsGoneRogue
             vel.x = ovx;
             vel.z = ovz;
             vel.y = 0f;
-            _body.linearVelocity = vel;
+            if (!_body.isKinematic)
+            {
+                _body.linearVelocity = vel;
+            }
         }
     }
 }

@@ -250,8 +250,12 @@ namespace AsteroidsGoneRogue
                 }
 
                 _body.interpolation = RigidbodyInterpolation.None;
-                _body.linearVelocity = Vector3.zero;
-                _body.angularVelocity = Vector3.zero;
+                if (!_body.isKinematic)
+                {
+                    _body.linearVelocity = Vector3.zero;
+                    _body.angularVelocity = Vector3.zero;
+                }
+
                 _body.position = pos;
                 _body.rotation = Quaternion.identity;
             }

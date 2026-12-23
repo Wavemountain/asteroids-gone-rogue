@@ -219,7 +219,10 @@ namespace AsteroidsGoneRogue
             if (_body != null)
             {
                 _body.position = transform.position;
-                _body.linearVelocity = Vector3.zero;
+                if (!_body.isKinematic)
+                {
+                    _body.linearVelocity = Vector3.zero;
+                }
             }
 
             SetEntryColliders(false);
@@ -469,7 +472,10 @@ namespace AsteroidsGoneRogue
                 transform.rotation,
                 look,
                 turn * Time.fixedDeltaTime);
-            _body.linearVelocity = dir * speed;
+            if (!_body.isKinematic)
+            {
+                _body.linearVelocity = dir * speed;
+            }
             if (_kind == EnemyKind.Swarm)
             {
                 TelegraphNest();
@@ -502,7 +508,11 @@ namespace AsteroidsGoneRogue
             vel.x = ovx;
             vel.y = 0f;
             vel.z = ovz;
-            _body.linearVelocity = vel;
+            if (!_body.isKinematic)
+            {
+                _body.linearVelocity = vel;
+            }
+
             ArenaMechanicsDirector.PushOut(transform, 1.1f);
         }
 
@@ -516,7 +526,10 @@ namespace AsteroidsGoneRogue
                 if (_body != null)
                 {
                     _body.position = transform.position;
-                    _body.linearVelocity = Vector3.zero;
+                    if (!_body.isKinematic)
+                    {
+                        _body.linearVelocity = Vector3.zero;
+                    }
                 }
 
                 EndEntry();
@@ -535,7 +548,10 @@ namespace AsteroidsGoneRogue
             if (_body != null)
             {
                 _body.position = transform.position;
-                _body.linearVelocity = Vector3.zero;
+                if (!_body.isKinematic)
+                {
+                    _body.linearVelocity = Vector3.zero;
+                }
             }
         }
 
