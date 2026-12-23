@@ -27,13 +27,18 @@ namespace AsteroidsGoneRogue
 
         public static void Explode(Vector3 position, int size, bool reduce)
         {
+            Explode(position, size, reduce, true);
+        }
+
+        public static void Explode(Vector3 position, int size, bool reduce, bool spawnDebris)
+        {
             VfxKit kit = Ensure();
             if (kit == null)
             {
                 return;
             }
 
-            kit.PlayExplosion(position, size, reduce);
+            kit.PlayExplosion(position, size, reduce, spawnDebris);
         }
 
         /// <summary>
@@ -65,6 +70,7 @@ namespace AsteroidsGoneRogue
         public static void ClearWave()
         {
             ClearHullPuff();
+            DetailDebrisFx.Clear();
         }
 
         private static void QuietParticle(ParticleSystem system)
@@ -190,11 +196,17 @@ namespace AsteroidsGoneRogue
 
         private void PlayExplosion(Vector3 position, int size, bool reduce)
         {
+            PlayExplosion(position, size, reduce, true);
+        }
+
+        private void PlayExplosion(Vector3 position, int size, bool reduce, bool spawnDebris)
+        {
             ShowParticle(_smoke);
             ShowParticle(_chunks);
             ShowParticle(_sparks);
             int tier = LookPolish.ClampTier(size);
             int chunks = LookPolish.ExplosionChunks(tier, reduce);
+            int meshChunks = spawnDebris ? chunks : 0;
             int smokes = LookPolish.ExplosionSmokes(tier, reduce);
             float chunkLife = LookPolish.ExplosionChunkLife(tier);
             float smokeLife = LookPolish.ExplosionSmokeLife(tier);
@@ -205,7 +217,7 @@ namespace AsteroidsGoneRogue
             }
 
             int piece = 0;
-            while (piece < chunks)
+            while (piece < meshChunks)
             {
                 VfxSlot slot = Take(_debris);
                 if (slot == null)
