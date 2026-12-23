@@ -21804,6 +21804,123 @@ def test_longrun_bosses_survive_resume() -> None:
     assert "FindEncounterIndex(spawned.World, spawned.Wave)" in boss
 
 
+def _max_active_vent_pairs(events: list[tuple[float, int, int, int]]) -> int:
+    """Sweep vent_cycle rows: (t, wave, pair, phase). Max distinct pairs in phase 2."""
+    ordered = sorted(events, key=lambda row: (row[0], row[1], row[2]))
+    active: set[int] = set()
+    wave = None
+    best = 0
+    for _t, event_wave, pair, phase in ordered:
+        if event_wave != wave:
+            wave = event_wave
+            active = set()
+        if phase == 2:
+            active.add(pair)
+        else:
+            active.discard(pair)
+        if len(active) > best:
+            best = len(active)
+    return best
+
+
+def _boost_totals(events: list[tuple[float, bool]], close_at: float) -> tuple[int, float]:
+    activations = 0
+    seconds = 0.0
+    open_at: float | None = None
+    last_t = close_at
+    for t, on in events:
+        if t > last_t:
+            last_t = t
+        if on:
+            activations += 1
+            if open_at is None:
+                open_at = t
+        elif open_at is not None:
+            if t > open_at:
+                seconds += t - open_at
+            open_at = None
+    end = close_at if close_at > last_t else last_t
+    if open_at is not None and end > open_at:
+        seconds += end - open_at
+    return activations, seconds
+
+
+def _unique_art_counts(rows: list[tuple[str, bool]], expected: int = 9) -> tuple[int, int]:
+    ok: set[str] = set()
+    missing: set[str] = set()
+    for name, loaded in rows:
+        if loaded:
+            ok.add(name)
+            missing.discard(name)
+        elif name not in ok:
+            missing.add(name)
+    loaded = len(ok)
+    return loaded, expected - loaded
+
+
+def _assert_arena_counter_self_check() -> None:
+    art_rows = []
+    names = [
+        "Arena_CoverRock_01",
+        "Arena_CoverRock_02",
+        "Arena_HazardPylon",
+        "Arena_NavBuoy",
+        "Edge_Wreck_Hull",
+        "Edge_SpokeStub",
+        "Edge_MiningRig",
+        "Edge_Monolith_Core",
+        "Boss_WorldGuardian",
+    ]
+    for _pass in range(4):
+        for name in names:
+            art_rows.append((name, True))
+    loaded, missing = _unique_art_counts(art_rows)
+    assert (loaded, missing) == (9, 0), (loaded, missing)
+
+    # HEVONEN bbf4311: two pairs in phase 2 at t=275.097 wave 7, and three later overlaps.
+    overlap = [
+        (274.900, 7, 0, 2),
+        (275.097, 7, 1, 2),
+        (275.400, 7, 0, 0),
+        (275.500, 7, 1, 0),
+        (280.000, 7, 1, 2),
+        (280.010, 7, 2, 2),
+        (280.200, 7, 1, 0),
+        (280.300, 7, 2, 0),
+        (290.000, 8, 0, 2),
+        (290.050, 8, 1, 2),
+        (290.200, 8, 0, 0),
+        (290.250, 8, 1, 0),
+        (300.000, 8, 2, 2),
+        (300.020, 8, 0, 2),
+        (300.200, 8, 2, 0),
+        (300.250, 8, 0, 0),
+    ]
+    assert _max_active_vent_pairs(overlap) == 2
+    exclusive = [
+        (10.0, 6, 0, 1),
+        (11.2, 6, 0, 2),
+        (13.0, 6, 0, 0),
+        (13.0, 6, 1, 1),
+        (14.2, 6, 1, 2),
+        (16.0, 6, 1, 0),
+        (16.0, 7, 0, 2),
+        (17.8, 7, 0, 0),
+    ]
+    assert _max_active_vent_pairs(exclusive) == 1
+    assert _max_active_vent_pairs(exclusive) <= 1
+
+    activations, seconds = _boost_totals(
+        [(100.0, True), (101.5, False), (110.0, True), (110.8, False)],
+        120.0,
+    )
+    assert activations == 2
+    assert abs(seconds - 2.3) < 1e-6, seconds
+    open_activations, open_seconds = _boost_totals([(50.0, True)], 53.25)
+    assert open_activations == 1
+    assert abs(open_seconds - 3.25) < 1e-6, open_seconds
+
+
 def test_longrun_arena_lift() -> None:
     """Arena Lift harness logs W1-W3 evidence and keeps the pilot on player inputs."""
     from pathlib import Path
@@ -21847,6 +21964,18 @@ def test_longrun_arena_lift() -> None:
     assert "Max vents active at once" in arena
     assert "Spawns inside reactor pillar" in arena
     assert "AbsorbEvents" in arena
+    assert "ArtOkNames" in arena and "RecountArt" in arena
+    assert "MaxActiveVentPairs" in arena
+    assert "PhaseAtExclusive" in arena
+    assert r'\"on\":false' in arena
+    assert "BoostTotals" in arena
+    assert "Enemies killed by cells" in arena
+    assert "Share of W1 enemy kills caused by cells" in arena
+    assert "Pairs spawned" in arena
+    assert "Enemies killed by vents" in arena
+    assert "Share of W2 enemy kills caused by vents" in arena
+    assert "enemyKills" in arena and "asteroidDestroyed" in arena
+    _assert_arena_counter_self_check()
     assert "LongRunArenaLog.SummaryText()" in runner
     assert "LongRunArenaLog.AbsorbEvents(" in runner
     assert "LongRunArenaLog.AbsorbEventsOnce(" in runner
