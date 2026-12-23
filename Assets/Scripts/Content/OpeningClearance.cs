@@ -495,7 +495,7 @@ namespace AsteroidsGoneRogue
             if (rigidbody != null)
             {
                 rigidbody.position = body.position;
-                if (holdStill)
+                if (holdStill && !rigidbody.isKinematic)
                 {
                     rigidbody.linearVelocity = Vector3.zero;
                     rigidbody.angularVelocity = Vector3.zero;

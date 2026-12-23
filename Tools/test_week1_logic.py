@@ -10182,6 +10182,7 @@ def main() -> int:
     test_arena_lift_stage1()
     test_arena_lift_stage2()
     test_standalone_win64_build_entry()
+    test_kinematic_velocity_writes_are_guarded()
     print("Week 1 logic tests passed (Hangar → Play → Clear/Fail + shop persist)")
     return 0
 
@@ -21189,6 +21190,38 @@ def test_standalone_win64_build_entry() -> None:
     assert bat.is_file(), bat
     command = bat.read_text(encoding="utf-8")
     assert "-executeMethod AsteroidsGoneRogue.EditorTools.StandaloneBuild.BuildWin64" in command
+
+
+def test_kinematic_velocity_writes_are_guarded() -> None:
+    """Kinematic bodies must not receive linear/angular velocity writes."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    preview = (root / "Assets/Scripts/Hangar/HangarShipPreview.cs").read_text(encoding="utf-8")
+    pose = preview.split("private void PoseForMode(bool hangar)")[1].split("private void RestoreBodyKinematic")[0]
+    assert "_body.isKinematic = true" in pose
+    assert "if (!_body.isKinematic)" in pose
+    assert pose.index("_body.isKinematic = true") < pose.index("_body.linearVelocity")
+    assert pose.index("if (!_body.isKinematic)") < pose.index("_body.linearVelocity")
+    assert "_body.position = pos" in pose
+    assert "transform.SetPositionAndRotation(pos, Quaternion.identity)" in pose
+
+    assign = ("linearVelocity =", "angularVelocity =")
+    scripts = sorted((root / "Assets/Scripts").rglob("*.cs"))
+    assert scripts, "gameplay scripts"
+    unguarded = []
+    for path in scripts:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for index, line in enumerate(lines):
+            stripped = line.strip()
+            if stripped.startswith("//"):
+                continue
+            if not any(token in stripped for token in assign):
+                continue
+            window = "\n".join(lines[max(0, index - 8) : index + 1])
+            if "isKinematic" not in window:
+                unguarded.append(f"{path.relative_to(root)}:{index + 1}:{stripped}")
+    assert not unguarded, unguarded
 
 
 if __name__ == "__main__":

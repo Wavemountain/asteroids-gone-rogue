@@ -42,7 +42,7 @@ namespace AsteroidsGoneRogue
             _dead = false;
 
             _body = GetComponent<Rigidbody>();
-            if (_body != null)
+            if (_body != null && !_body.isKinematic)
             {
                 drift.y = 0f;
                 _body.linearVelocity = drift;
@@ -93,7 +93,11 @@ namespace AsteroidsGoneRogue
                 if (Mathf.Abs(vel.y) > 0.001f)
                 {
                     vel.y = 0f;
-                    _body.linearVelocity = vel;
+                    if (!_body.isKinematic)
+                    {
+                        _body.linearVelocity = vel;
+                    }
+
                     moved = true;
                 }
 
@@ -144,7 +148,10 @@ namespace AsteroidsGoneRogue
                 vel.x = ovx;
                 vel.y = 0f;
                 vel.z = ovz;
-                _body.linearVelocity = vel;
+                if (!_body.isKinematic)
+                {
+                    _body.linearVelocity = vel;
+                }
             }
 
             transform.position = wrapped;
