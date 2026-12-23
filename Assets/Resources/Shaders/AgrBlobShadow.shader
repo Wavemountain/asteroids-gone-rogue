@@ -46,7 +46,7 @@ Shader "AGR/BlobShadow"
                 float2 centered = i.uv * 2.0 - 1.0;
                 float dist = length(centered);
                 float edge = saturate(dist);
-                float band = smoothstep(0.0, 1.0, edge);
+                float band = edge <= 0.45 ? 0.0 : smoothstep(0.45, 1.0, edge);
                 float texA = tex2D(_MainTex, i.uv).a;
                 float alpha = _Color.a * (1.0 - band) * texA;
                 return fixed4(0.0, 0.0, 0.0, alpha);

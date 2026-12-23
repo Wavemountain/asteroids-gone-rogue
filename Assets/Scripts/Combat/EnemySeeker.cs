@@ -503,6 +503,7 @@ namespace AsteroidsGoneRogue
             vel.y = 0f;
             vel.z = ovz;
             _body.linearVelocity = vel;
+            ArenaMechanicsDirector.PushOut(transform, 1.1f);
         }
 
         private void TickEntry()
@@ -530,6 +531,7 @@ namespace AsteroidsGoneRogue
             float x = _entryFromX + ((_entryToX - _entryFromX) * along);
             float z = _entryFromZ + ((_entryToZ - _entryFromZ) * along);
             transform.position = new Vector3(x, transform.position.y, z);
+            ArenaMechanicsDirector.PushOut(transform, 1.1f);
             if (_body != null)
             {
                 _body.position = transform.position;
@@ -1072,6 +1074,11 @@ namespace AsteroidsGoneRogue
             {
                 float idle = 1f + (0.06f * Mathf.Sin(now * 6f));
                 transform.localScale = Vector3.one * (_bossBaseScale * idle);
+            }
+
+            if (_boss && _factory != null)
+            {
+                _factory.TickWorldGuardianLook(transform, _phase);
             }
 
             if (now < _bossNext)

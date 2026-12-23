@@ -119,6 +119,14 @@ namespace AsteroidsGoneRogue
             "FX_ShockRing",
             "FX_MuzzleCard",
             "Boss_WorldGuardian",
+            "Arena_CoverRock_01",
+            "Arena_CoverRock_02",
+            "Arena_HazardPylon",
+            "Arena_NavBuoy",
+            "Edge_Wreck_Hull",
+            "Edge_SpokeStub",
+            "Edge_MiningRig",
+            "Edge_Monolith_Core",
         };
 
         private static readonly Dictionary<string, GameObject> Cache = new Dictionary<string, GameObject>();
@@ -180,6 +188,22 @@ namespace AsteroidsGoneRogue
                     return new[] { "Ship_Anvil" };
                 case "Boss_WorldGuardian":
                     return new[] { "Boss_WorldGuardian" };
+                case "Arena_CoverRock_01":
+                    return new[] { "Arena_CoverRock_01" };
+                case "Arena_CoverRock_02":
+                    return new[] { "Arena_CoverRock_02" };
+                case "Arena_HazardPylon":
+                    return new[] { "Arena_HazardPylon" };
+                case "Arena_NavBuoy":
+                    return new[] { "Arena_NavBuoy" };
+                case "Edge_Wreck_Hull":
+                    return new[] { "Edge_Wreck_Hull" };
+                case "Edge_SpokeStub":
+                    return new[] { "Edge_SpokeStub" };
+                case "Edge_MiningRig":
+                    return new[] { "Edge_MiningRig" };
+                case "Edge_Monolith_Core":
+                    return new[] { "Edge_Monolith_Core" };
                 case "Hangar_LaunchSign":
                     return new[] { "Hangar_LaunchSign", "Hangar_LaunchSign_Buffer_v2" };
                 case "Projectile_Bolt":

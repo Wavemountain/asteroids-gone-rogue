@@ -163,6 +163,8 @@ namespace AsteroidsGoneRogue
                 SpawnElitePickup(waveIndex);
             }
 
+            ArenaMechanicsDirector.BeginWave(_activeWave, _player, _factory);
+            ArenaMechanicsDirector.PlacePlayer(_player, _activeWave);
             OpeningClearance.ClearWaveStart();
         }
 
@@ -198,6 +200,7 @@ namespace AsteroidsGoneRogue
 
             Vector3 tutorPickupPos = RingPoint(0.6f, ScaledRing(8f));
             _factory.CreatePickup("Pickup_Shield", tutorPickupPos);
+            ArenaMechanicsDirector.BeginWave(1, _player, _factory);
             OpeningClearance.ClearWaveStart();
         }
 
@@ -407,6 +410,7 @@ namespace AsteroidsGoneRogue
             _factory.ClearProjectiles();
             _factory.ClearPickups();
             VfxKit.ClearWave();
+            ArenaMechanicsDirector.Clear();
         }
 
         private void Update()
@@ -591,7 +595,8 @@ namespace AsteroidsGoneRogue
             }
 
             float safe = LookPolish.SafeMetres(_activeWave);
-            return SpawnClearance.Place(spawn, _player.position, ArenaRadius - 1.5f, bodyRadius, safe);
+            Vector3 placed = SpawnClearance.Place(spawn, _player.position, ArenaRadius - 1.5f, bodyRadius, safe);
+            return ArenaMechanicsDirector.SafePoint(placed, bodyRadius);
         }
 
         public static float ScaledRing(float designRadius)

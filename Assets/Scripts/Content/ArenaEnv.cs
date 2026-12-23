@@ -8,8 +8,8 @@ namespace AsteroidsGoneRogue
     /// </summary>
     public sealed class ArenaEnv : MonoBehaviour
     {
-        public const float NebulaOpacity = 0.34f;
-        public const float NebulaInnerOpacity = 0.18f;
+        public const float NebulaOpacity = 0.28f;
+        public const float NebulaInnerOpacity = 0.14f;
         public const float RetintChroma = 0.55f;
         public const float NebulaRadiusScale = 3.8f;
         public const float NebulaInnerRadiusScale = 2.4f;
@@ -72,6 +72,14 @@ namespace AsteroidsGoneRogue
         private Material _edgeAssign;
         private Transform[] _edgeSpinners;
         private float[] _edgeSpin;
+        private Transform _midParallax;
+        private Transform _playProps;
+        private Vector3 _midRest;
+        private Material[] _playBody;
+        private Material[] _playAccent;
+        private Material[] _edgeBody;
+        private Material[] _edgeAccent;
+        private float _buoyPulse;
 
         public static ArenaEnv Ensure(Transform arenaRoot)
         {
@@ -95,33 +103,26 @@ namespace AsteroidsGoneRogue
 
         public void Retint(int world)
         {
+            WorldArenaPaletteRow pal = WorldArenaPalette.Row(world);
             WorldTint tint = WorldRules.TintForWorld(world);
-            float bright = tint.Brightness;
-            Color star = SoftenAmount(ScaleColor(new Color(tint.StarR, tint.StarG, tint.StarB, 1f), bright), tint.Chroma);
-            Color nebula = SoftenAmount(ScaleColor(new Color(tint.NebulaR, tint.NebulaG, tint.NebulaB, NebulaOpacity), bright), tint.Chroma);
-            nebula.a = NebulaOpacity;
-            Color grid = SoftenAmount(ScaleColor(new Color(tint.GridR, tint.GridG, tint.GridB, PremiumLook.GridVisibleAlpha), bright), tint.Chroma);
-            grid.a = PremiumLook.GridVisibleAlpha;
+            Color star = new Color(pal.StarR, pal.StarG, pal.StarB, 1f);
+            Color nebula = new Color(pal.NebulaR, pal.NebulaG, pal.NebulaB, pal.NebulaA);
+            Color grid = new Color(pal.GridR, pal.GridG, pal.GridB, pal.GridA);
             _gridQuiet = grid;
             _gridQuiet.a = 0f;
-            if (world == 3)
+            if (WorldCatalog.LayoutNumber(world) == 3)
             {
                 _gridQuiet.a = PremiumLook.W3GridQuietAlpha;
-                float pulledR;
-                float pulledG;
-                float pulledB;
-                PremiumLook.PullLumaTowardVoid(grid.r, grid.g, grid.b, PremiumLook.W3GridLumaKeep, out pulledR, out pulledG, out pulledB);
-                grid.r = pulledR;
-                grid.g = pulledG;
-                grid.b = pulledB;
-                grid.a = PremiumLook.W3GridAlpha;
+                grid.a = pal.GridA;
             }
-            _floorTint = ScaleColor(new Color(tint.FloorR, tint.FloorG, tint.FloorB, 1f), bright);
+            _floorTint = new Color(pal.FloorR, pal.FloorG, pal.FloorB, 1f);
             Texture2D nebulaTex = _nebulaBlue;
             if (tint.PurpleNebula != 0)
             {
                 nebulaTex = _nebulaPurple != null ? _nebulaPurple : _nebulaBlue;
             }
+
+            ApplyCameraVoid(pal);
 
             ApplyTint(_starFar, star * StarFarTint);
             ApplyTint(_starMid, star * 0.8f);
@@ -154,11 +155,11 @@ namespace AsteroidsGoneRogue
             }
 
             _world = world;
-            _nebulaBaseA = NebulaOpacity;
+            _nebulaBaseA = pal.NebulaA;
             _innerBaseA = NebulaInnerOpacity;
 
-            TintNamedLight("ArenaUnderGlow", star);
             ApplyWorldLight(world);
+            PaintArenaProps(world);
             PostStack.SetWorld(world, SettingsState.ReduceEffectsEnabled);
             PlaceBelt(ArenaShapeCatalog.Active.BoundingRadius * BeltRadiusScale);
             RebuildLip();
@@ -194,17 +195,34 @@ namespace AsteroidsGoneRogue
 
         private void ApplyWorldLight(int world)
         {
+            WorldArenaPaletteRow pal = WorldArenaPalette.Row(world);
+            int layout = WorldCatalog.LayoutNumber(world);
             WorldLightRow lit = WorldLight.Row(world);
-            ApplyKey(lit.KeyIntensity, lit.KeyR, lit.KeyG, lit.KeyB);
+            if (layout <= 3)
+            {
+                ApplyKey(pal.KeyIntensity, pal.KeyR, pal.KeyG, pal.KeyB, pal.KeyWarmMix);
+            }
+            else
+            {
+                ApplyKey(lit.KeyIntensity, lit.KeyR, lit.KeyG, lit.KeyB, pal.KeyWarmMix);
+            }
+
+            int playMask = ~(1 << DecorCameraStack.LayerIndex());
+            int decorMask = 1 << DecorCameraStack.LayerIndex();
             Transform rimNode = transform.Find("ArenaRimLight");
             if (rimNode != null)
             {
                 Light worldRim = rimNode.GetComponent<Light>();
                 if (worldRim != null)
                 {
-                    worldRim.intensity = lit.RimIntensity;
+                    worldRim.intensity = layout <= 3 ? pal.RimIntensity : lit.RimIntensity;
                     worldRim.shadows = LightShadows.None;
-                    if (lit.RimIsSteel != 0)
+                    worldRim.cullingMask = playMask;
+                    if (layout <= 3)
+                    {
+                        worldRim.color = new Color(pal.RimR, pal.RimG, pal.RimB, 1f);
+                    }
+                    else if (lit.RimIsSteel != 0)
                     {
                         worldRim.color = new Color(lit.RimR, lit.RimG, lit.RimB, 1f);
                     }
@@ -221,15 +239,44 @@ namespace AsteroidsGoneRogue
                 Light worldUnder = underNode.GetComponent<Light>();
                 if (worldUnder != null)
                 {
-                    worldUnder.intensity = lit.UnderGlow;
+                    worldUnder.intensity = layout <= 3 ? pal.UnderIntensity : lit.UnderGlow;
                     worldUnder.shadows = LightShadows.None;
+                    worldUnder.cullingMask = decorMask;
+                    worldUnder.color = new Color(pal.UnderR, pal.UnderG, pal.UnderB, 1f);
                 }
             }
+
+            Transform decorNode = transform.Find("ArenaDecorKey");
+            if (decorNode != null)
+            {
+                Light decorKey = decorNode.GetComponent<Light>();
+                if (decorKey != null)
+                {
+                    decorKey.intensity = pal.DecorKeyIntensity;
+                    decorKey.color = new Color(pal.DecorKeyR, pal.DecorKeyG, pal.DecorKeyB, 1f);
+                    decorKey.cullingMask = decorMask;
+                    decorKey.shadows = LightShadows.None;
+                    decorNode.rotation = Quaternion.Euler(48f, -35f, 0f);
+                }
+            }
+
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(
+                PremiumLook.AmbientChannel(pal.AmbientR),
+                PremiumLook.AmbientChannel(pal.AmbientG),
+                PremiumLook.AmbientChannel(pal.AmbientB),
+                1f);
         }
 
         private void ApplyKey(float intensity, float red, float green, float blue)
         {
+            ApplyKey(intensity, red, green, blue, PremiumLook.KeyWarmMix);
+        }
+
+        private void ApplyKey(float intensity, float red, float green, float blue, float warmMix)
+        {
             Light[] lights = UnityEngine.Object.FindObjectsByType<Light>();
+            int playMask = ~(1 << DecorCameraStack.LayerIndex());
             for (int lightIndex = 0; lightIndex < lights.Length; lightIndex++)
             {
                 Light keyLight = lights[lightIndex];
@@ -238,20 +285,27 @@ namespace AsteroidsGoneRogue
                     continue;
                 }
 
-                if (keyLight.gameObject != null && keyLight.gameObject.name == "ArenaRimLight")
+                if (keyLight.gameObject != null
+                    && (keyLight.gameObject.name == "ArenaRimLight" || keyLight.gameObject.name == "ArenaDecorKey"))
                 {
                     continue;
                 }
 
                 keyLight.intensity = intensity;
-                float warmR;
-                float warmG;
-                float warmB;
-                PremiumLook.WarmKey(red, green, blue, out warmR, out warmG, out warmB);
+                float keep = 1f - warmMix;
+                if (keep < 0f)
+                {
+                    keep = 0f;
+                }
+
+                float warmR = (red * keep) + (PremiumLook.KeyWarmR * warmMix);
+                float warmG = (green * keep) + (PremiumLook.KeyWarmG * warmMix);
+                float warmB = (blue * keep) + (PremiumLook.KeyWarmB * warmMix);
                 keyLight.color = new Color(warmR, warmG, warmB, 1f);
                 // Floor is on the decor camera, so this shadow map never lands. Contact blobs ground the bodies.
                 keyLight.shadows = LightShadows.None;
                 keyLight.shadowStrength = PremiumLook.ShadowStrength;
+                keyLight.cullingMask = playMask;
                 keyLight.transform.rotation = Quaternion.Euler(PremiumLook.KeyElevation, PremiumLook.KeyYaw, 0f);
             }
         }
@@ -310,15 +364,15 @@ namespace AsteroidsGoneRogue
 
         private void PaintFloorMaterial(Material paintedMat)
         {
-            float floorR;
-            float floorG;
-            float floorB;
-            PremiumLook.FloorRgb(_world, _floorTint.r, _floorTint.g, _floorTint.b, out floorR, out floorG, out floorB);
+            WorldArenaPaletteRow pal = WorldArenaPalette.Row(_world);
+            float floorR = pal.FloorR;
+            float floorG = pal.FloorG;
+            float floorB = pal.FloorB;
             Shader floorFade = Shader.Find("AGR/FloorFade");
             if (floorFade != null)
             {
                 paintedMat.shader = floorFade;
-                paintedMat.SetColor("_Void", new Color(PremiumLook.OutsideR, PremiumLook.OutsideG, PremiumLook.OutsideB, 1f));
+                paintedMat.SetColor("_Void", new Color(pal.VoidR, pal.VoidG, pal.VoidB, 1f));
                 float dome = WaveManager.ArenaRadius;
                 paintedMat.SetFloat("_FadeStart", dome * 0.82f);
                 paintedMat.SetFloat("_FadeEnd", dome);
@@ -351,12 +405,17 @@ namespace AsteroidsGoneRogue
 
             if (paintedMat.HasProperty("_Glossiness"))
             {
-                paintedMat.SetFloat("_Glossiness", PremiumLook.FloorSmoothness);
+                paintedMat.SetFloat("_Glossiness", WorldArenaPalette.FloorSmoothness);
             }
 
             if (paintedMat.HasProperty("_Metallic"))
             {
-                paintedMat.SetFloat("_Metallic", PremiumLook.FloorMetallic);
+                paintedMat.SetFloat("_Metallic", WorldArenaPalette.FloorMetallic);
+            }
+
+            if (paintedMat.HasProperty("_EmissionColor"))
+            {
+                paintedMat.SetColor("_EmissionColor", Color.black);
             }
 
             ContactBlob.AdoptFloor(_world, outR, outG, outB);
@@ -536,11 +595,12 @@ namespace AsteroidsGoneRogue
 
             float gridMul = ArenaDepth.GridAlphaMul(MusicPlan.TrackBpm(_world), phase, reduce);
             _gridBeat = LookPolish.SmoothGridPulse(_gridBeat, gridMul, Time.unscaledDeltaTime, reduce);
-            float resting = PremiumLook.GridVisibleAlpha;
+            WorldArenaPaletteRow pal = WorldArenaPalette.Row(_world);
+            float resting = pal.GridA;
             float quiet = 0f;
-            if (_world == 3)
+            if (WorldCatalog.LayoutNumber(_world) == 3)
             {
-                resting = PremiumLook.W3GridAlpha;
+                resting = pal.GridA;
                 quiet = PremiumLook.W3GridQuietRadius;
             }
 
@@ -575,6 +635,9 @@ namespace AsteroidsGoneRogue
 
             TickLip(reduce);
             TickEdgeSpin(reduce);
+            TickMidParallax(view, reduce);
+            TickBuoyPulse(reduce);
+            PinGameplayProps();
         }
 
         private void Build()
@@ -621,9 +684,11 @@ namespace AsteroidsGoneRogue
             CreateBelt(radius * BeltRadiusScale);
             RebuildLip();
             CreateRimLight();
+            CreateDecorKey();
             CreateUnderGlow(radius);
             CreateNearDust();
             CreateEdgeDecor();
+            CreatePlayfieldProps();
         }
 
         private void CreateDome(string name, float radius, Material material)
@@ -652,7 +717,7 @@ namespace AsteroidsGoneRogue
             GameObject grid = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             grid.name = "AstroGrid";
             grid.transform.SetParent(transform, false);
-            grid.transform.localPosition = new Vector3(0f, 0.03f, 0f);
+            grid.transform.localPosition = new Vector3(0f, WorldArenaPalette.GridY, 0f);
             float gridScale = radius * 2f * GridFadeRadiusScale;
             grid.transform.localScale = new Vector3(gridScale, 0.01f, gridScale);
             Collider collider = grid.GetComponent<Collider>();
@@ -738,10 +803,10 @@ namespace AsteroidsGoneRogue
                 float dash = len * 0.38f;
                 float half = 0.09f;
                 int v = i * 4;
-                vertices[v] = new Vector3(ax - (tx * 0.02f) + (px * half), 0.09f, az - (tz * 0.02f) + (pz * half));
-                vertices[v + 1] = new Vector3(ax + (tx * dash) + (px * half), 0.09f, az + (tz * dash) + (pz * half));
-                vertices[v + 2] = new Vector3(ax + (tx * dash) - (px * half), 0.09f, az + (tz * dash) - (pz * half));
-                vertices[v + 3] = new Vector3(ax - (tx * 0.02f) - (px * half), 0.09f, az - (tz * 0.02f) - (pz * half));
+                vertices[v] = new Vector3(ax - (tx * 0.02f) + (px * half), WorldArenaPalette.LipY, az - (tz * 0.02f) + (pz * half));
+                vertices[v + 1] = new Vector3(ax + (tx * dash) + (px * half), WorldArenaPalette.LipY, az + (tz * dash) + (pz * half));
+                vertices[v + 2] = new Vector3(ax + (tx * dash) - (px * half), WorldArenaPalette.LipY, az + (tz * dash) - (pz * half));
+                vertices[v + 3] = new Vector3(ax - (tx * 0.02f) - (px * half), WorldArenaPalette.LipY, az - (tz * 0.02f) - (pz * half));
                 uv[v] = new Vector2(0f, 0f);
                 uv[v + 1] = new Vector2(1f, 0f);
                 uv[v + 2] = new Vector2(1f, 1f);
@@ -835,6 +900,9 @@ namespace AsteroidsGoneRogue
             float lead;
             float span;
             WorldFloorExposure.ContourBand(_world, out lead, out span);
+            WorldArenaPaletteRow pal = WorldArenaPalette.Row(_world);
+            lead = pal.FadeLead;
+            span = pal.FadeSpan;
             paintedMat.SetFloat("_FadeLead", lead);
             paintedMat.SetFloat("_FadeSpan", span);
         }
@@ -1350,6 +1418,26 @@ namespace AsteroidsGoneRogue
             rim.intensity = 0.32f;
             rim.shadows = LightShadows.None;
             rimGo.transform.rotation = Quaternion.Euler(16f, 214f, 0f);
+            rim.cullingMask = ~(1 << DecorCameraStack.LayerIndex());
+        }
+
+        private void CreateDecorKey()
+        {
+            Transform existing = transform.Find("ArenaDecorKey");
+            if (existing != null)
+            {
+                return;
+            }
+
+            GameObject keyGo = new GameObject("ArenaDecorKey");
+            keyGo.transform.SetParent(transform, false);
+            Light key = keyGo.AddComponent<Light>();
+            key.type = LightType.Directional;
+            key.color = new Color(184f / 255f, 204f / 255f, 224f / 255f, 1f);
+            key.intensity = 0.55f;
+            key.shadows = LightShadows.None;
+            key.cullingMask = 1 << DecorCameraStack.LayerIndex();
+            keyGo.transform.rotation = Quaternion.Euler(48f, -35f, 0f);
         }
 
         private void CreateUnderGlow(float radius)
@@ -1369,6 +1457,7 @@ namespace AsteroidsGoneRogue
             glow.intensity = 2.1f;
             glow.range = radius * 1.35f;
             glow.shadows = LightShadows.None;
+            glow.cullingMask = 1 << DecorCameraStack.LayerIndex();
         }
 
         private static Material OuterNebulaMaterial()
@@ -1572,6 +1661,8 @@ namespace AsteroidsGoneRogue
 
             PlaceRockLodCluster(root.transform, shape, spinning - 1);
             PlaceDustBand(root.transform, shape);
+            PlaceEdgeLandmarks(root.transform, shape);
+            CreateMidParallax(root.transform, shape);
             DecorCameraStack.ApplyLayer(root);
         }
 
@@ -1760,16 +1851,10 @@ namespace AsteroidsGoneRogue
                 return;
             }
 
-            WorldTint tint = WorldRules.TintForWorld(world);
-            float bright = tint.Brightness;
-            if (bright < 0f)
-            {
-                bright = 0f;
-            }
-
-            float fogR = tint.NebulaR * bright;
-            float fogG = tint.NebulaG * bright;
-            float fogB = tint.NebulaB * bright;
+            WorldArenaPaletteRow pal = WorldArenaPalette.Row(world);
+            float fogR = pal.FogR;
+            float fogG = pal.FogG;
+            float fogB = pal.FogB;
             float edgeR;
             float edgeG;
             float edgeB;
@@ -1853,6 +1938,18 @@ namespace AsteroidsGoneRogue
             float green;
             float blue;
             DecorDepthRules.DustRgb(luma, out red, out green, out blue);
+            red = (red * 0.35f) + (WorldArenaPalette.DustTintR * 0.65f);
+            green = (green * 0.35f) + (WorldArenaPalette.DustTintG * 0.65f);
+            blue = (blue * 0.35f) + (WorldArenaPalette.DustTintB * 0.65f);
+            float dustY = WorldArenaPalette.Luma(red, green, blue);
+            if (dustY > DecorDepthRules.DustLuma && dustY > 0.0001f)
+            {
+                float dustScale = DecorDepthRules.DustLuma / dustY;
+                red *= dustScale;
+                green *= dustScale;
+                blue *= dustScale;
+            }
+
             material.color = new Color(red, green, blue, 0.85f);
             material.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
             material.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
@@ -1938,6 +2035,388 @@ namespace AsteroidsGoneRogue
             lods[1] = new LOD(0.08f, new Renderer[] { lod1 });
             group.SetLODs(lods);
             group.RecalculateBounds();
+        }
+
+        public void PinGameplayProps()
+        {
+            if (_playProps == null)
+            {
+                return;
+            }
+
+            Transform[] nodes = _playProps.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (nodes[i] != null)
+                {
+                    nodes[i].gameObject.layer = WorldArenaPalette.PlayfieldLayer;
+                }
+            }
+        }
+
+        private void ApplyCameraVoid(WorldArenaPaletteRow pal)
+        {
+            Color voidColor = new Color(pal.VoidR, pal.VoidG, pal.VoidB, 1f);
+            Camera view = Camera.main;
+            if (view != null)
+            {
+                view.backgroundColor = voidColor;
+                Transform decor = view.transform.Find(DecorCameraStack.CameraName);
+                if (decor != null)
+                {
+                    Camera decorCamera = decor.GetComponent<Camera>();
+                    if (decorCamera != null)
+                    {
+                        decorCamera.backgroundColor = voidColor;
+                    }
+                }
+            }
+        }
+
+        private void CreatePlayfieldProps()
+        {
+            GameObject root = new GameObject("ArenaPlayProps");
+            root.transform.SetParent(transform, false);
+            _playProps = root.transform;
+            _playBody = new Material[WorldArenaPalette.PlayfieldAssets.Length];
+            _playAccent = new Material[WorldArenaPalette.PlayfieldAssets.Length];
+            ArenaShape shape = ArenaShapeCatalog.Active;
+            float[] angles = { 0.7f, 2.3f, 3.8f, 5.2f };
+            float[] radii = { 11.5f, 13.2f, 12.4f, 14.0f };
+            for (int i = 0; i < WorldArenaPalette.PlayfieldAssets.Length; i++)
+            {
+                string asset = WorldArenaPalette.PlayfieldAssets[i];
+                _playBody[i] = MakePlayMaterial("Mat_Arena_Body_" + asset, false);
+                _playAccent[i] = MakePlayMaterial("Mat_Arena_Accent_" + asset, true);
+                float x;
+                float z;
+                shape.SpawnRing(angles[i], 0f, out x, out z);
+                float span = Mathf.Sqrt((x * x) + (z * z));
+                if (span < 0.001f)
+                {
+                    span = 1f;
+                }
+
+                float place = radii[i];
+                Transform slot = new GameObject(asset).transform;
+                slot.SetParent(_playProps, false);
+                slot.position = new Vector3((x / span) * place, DecorDepthRules.FloorTop, (z / span) * place);
+                slot.rotation = Quaternion.Euler(0f, angles[i] * Mathf.Rad2Deg, 0f);
+                _arenaPropIndex = i;
+                GameObject instance;
+                if (!ArtImport.TryInstantiate(asset, slot, RemapPlayfield, _playBody[i], out instance))
+                {
+                    continue;
+                }
+
+                StripEdgePhysics(instance);
+            }
+
+            PaintArenaProps(_world);
+            PinGameplayProps();
+        }
+
+        private int _arenaPropIndex;
+
+        private Material RemapPlayfield(string meshName, Material imported)
+        {
+            int index = _arenaPropIndex;
+            if (index < 0 || _playBody == null || index >= _playBody.Length)
+            {
+                return imported;
+            }
+
+            if (WorldArenaPalette.IsAccentSlot(meshName))
+            {
+                return _playAccent[index] != null ? _playAccent[index] : imported;
+            }
+
+            return _playBody[index] != null ? _playBody[index] : imported;
+        }
+
+        private void PlaceEdgeLandmarks(Transform parent, ArenaShape shape)
+        {
+            if (parent == null || shape == null)
+            {
+                return;
+            }
+
+            _edgeBody = new Material[WorldArenaPalette.EdgeAssets.Length];
+            _edgeAccent = new Material[WorldArenaPalette.EdgeAssets.Length];
+            for (int i = 0; i < WorldArenaPalette.EdgeAssets.Length; i++)
+            {
+                string asset = WorldArenaPalette.EdgeAssets[i];
+                _edgeBody[i] = MakeEdgeLandmarkMaterial("Mat_Arena_Body_" + asset, false);
+                _edgeAccent[i] = MakeEdgeLandmarkMaterial("Mat_Arena_Accent_" + asset, true);
+                float angle = 0.35f + (i * 1.57f);
+                float y = DecorDepthRules.EdgeDecorY(i, DecorDepthRules.EdgeLayerYMin, DecorDepthRules.EdgeLayerYMax);
+                float x;
+                float z;
+                shape.SpawnRing(angle, DecorDepthRules.EdgeOutsideMetres, out x, out z);
+                Transform slot = new GameObject(asset).transform;
+                slot.SetParent(parent, false);
+                slot.position = new Vector3(x, y, z);
+                slot.rotation = Quaternion.Euler(0f, angle * Mathf.Rad2Deg, 0f);
+                _arenaEdgeIndex = i;
+                _edgeAssign = _edgeBody[i];
+                GameObject instance;
+                if (!ArtImport.TryInstantiate(asset, slot, RemapEdgeLandmark, _edgeBody[i], out instance))
+                {
+                    continue;
+                }
+
+                StripEdgePhysics(instance);
+            }
+        }
+
+        private int _arenaEdgeIndex;
+
+        private Material RemapEdgeLandmark(string meshName, Material imported)
+        {
+            int index = _arenaEdgeIndex;
+            if (index < 0 || _edgeBody == null || index >= _edgeBody.Length)
+            {
+                return imported;
+            }
+
+            if (WorldArenaPalette.IsAccentSlot(meshName))
+            {
+                return _edgeAccent[index] != null ? _edgeAccent[index] : imported;
+            }
+
+            return _edgeBody[index] != null ? _edgeBody[index] : imported;
+        }
+
+        private void CreateMidParallax(Transform parent, ArenaShape shape)
+        {
+            GameObject mid = new GameObject("ArenaMidParallax");
+            mid.transform.SetParent(parent, false);
+            _midParallax = mid.transform;
+            _midRest = Vector3.zero;
+            if (shape == null)
+            {
+                return;
+            }
+
+            string[] rocks = { "Edge_MiningRig", "Edge_Monolith_Core", "Edge_Wreck_Hull", "Edge_SpokeStub" };
+            for (int i = 0; i < rocks.Length; i++)
+            {
+                float angle = 0.9f + (i * 1.4f);
+                float y = WorldArenaPalette.MidLayerYMin
+                    + ((WorldArenaPalette.MidLayerYMax - WorldArenaPalette.MidLayerYMin) * ((i % 4) / 3f));
+                float x;
+                float z;
+                shape.SpawnRing(angle, DecorDepthRules.FarOutsideMetres, out x, out z);
+                Transform slot = new GameObject("Mid_" + rocks[i]).transform;
+                slot.SetParent(_midParallax, false);
+                slot.position = new Vector3(x, y, z);
+                slot.rotation = Quaternion.Euler(0f, angle * Mathf.Rad2Deg, 0f);
+                int edgeIndex = 2;
+                if (i == 1)
+                {
+                    edgeIndex = 3;
+                }
+                else if (i == 2)
+                {
+                    edgeIndex = 0;
+                }
+                else if (i == 3)
+                {
+                    edgeIndex = 1;
+                }
+
+                _arenaEdgeIndex = edgeIndex;
+                Material body = (_edgeBody != null && edgeIndex < _edgeBody.Length) ? _edgeBody[edgeIndex] : _farRockMat;
+                GameObject instance;
+                if (!ArtImport.TryInstantiate(rocks[i], slot, RemapEdgeLandmark, body, out instance))
+                {
+                    continue;
+                }
+
+                StripEdgePhysics(instance);
+            }
+        }
+
+        private void TickMidParallax(Camera view, bool reduce)
+        {
+            if (_midParallax == null)
+            {
+                return;
+            }
+
+            float camX = 0f;
+            float camZ = 0f;
+            if (view != null)
+            {
+                camX = view.transform.position.x;
+                camZ = view.transform.position.z;
+            }
+
+            float scale = WorldArenaPalette.MidParallaxScale(reduce);
+            _midParallax.position = new Vector3(_midRest.x - (camX * scale), _midRest.y, _midRest.z - (camZ * scale));
+            if (!reduce)
+            {
+                float spin = WorldArenaPalette.MidSpinMax * 0.35f;
+                _midParallax.Rotate(0f, spin * Time.unscaledDeltaTime, 0f, Space.World);
+            }
+        }
+
+        private void TickBuoyPulse(bool reduce)
+        {
+            if (_playAccent == null || _playAccent.Length < 4 || _playAccent[3] == null)
+            {
+                return;
+            }
+
+            float pulse = 1f;
+            if (!reduce)
+            {
+                pulse = 0.85f + (0.15f * Mathf.Sin(Time.unscaledTime * 3.14159265f));
+            }
+
+            _buoyPulse = pulse;
+            WorldArenaPaletteRow pal = WorldArenaPalette.Row(_world);
+            PaintPropMaterial(_playAccent[3], _world, WorldArenaPalette.PlayfieldAssets[3], true, pal, true);
+            if (_playAccent[3].HasProperty("_EmissionColor"))
+            {
+                Color emit = _playAccent[3].GetColor("_EmissionColor");
+                _playAccent[3].SetColor("_EmissionColor", new Color(emit.r * pulse, emit.g * pulse, emit.b * pulse, 1f));
+            }
+        }
+
+        private void PaintArenaProps(int world)
+        {
+            WorldArenaPaletteRow pal = WorldArenaPalette.Row(world);
+            if (_playBody != null)
+            {
+                for (int i = 0; i < WorldArenaPalette.PlayfieldAssets.Length && i < _playBody.Length; i++)
+                {
+                    PaintPropMaterial(_playBody[i], world, WorldArenaPalette.PlayfieldAssets[i], false, pal, true);
+                    PaintPropMaterial(_playAccent[i], world, WorldArenaPalette.PlayfieldAssets[i], true, pal, true);
+                }
+            }
+
+            if (_edgeBody != null)
+            {
+                for (int i = 0; i < WorldArenaPalette.EdgeAssets.Length && i < _edgeBody.Length; i++)
+                {
+                    PaintPropMaterial(_edgeBody[i], world, WorldArenaPalette.EdgeAssets[i], false, pal, false);
+                    PaintPropMaterial(_edgeAccent[i], world, WorldArenaPalette.EdgeAssets[i], true, pal, false);
+                }
+            }
+        }
+
+        private static void PaintPropMaterial(
+            Material material,
+            int world,
+            string asset,
+            bool accent,
+            WorldArenaPaletteRow pal,
+            bool playfield)
+        {
+            if (material == null)
+            {
+                return;
+            }
+
+            float red;
+            float green;
+            float blue;
+            float metallic;
+            float smoothness;
+            float emit;
+            WorldArenaPalette.PropRgb(world, asset, accent, out red, out green, out blue, out metallic, out smoothness, out emit);
+            if (!playfield)
+            {
+                float fog = DecorDepthRules.EdgeFog;
+                if (asset.IndexOf("Mid_", System.StringComparison.Ordinal) >= 0)
+                {
+                    fog = DecorDepthRules.FarFog;
+                }
+
+                float gradedR;
+                float gradedG;
+                float gradedB;
+                DecorDepthRules.GradeDecor(pal.FogR, pal.FogG, pal.FogB, fog, out gradedR, out gradedG, out gradedB);
+                red = (red * 0.55f) + (gradedR * 0.45f);
+                green = (green * 0.55f) + (gradedG * 0.45f);
+                blue = (blue * 0.55f) + (gradedB * 0.45f);
+                float y = WorldArenaPalette.Luma(red, green, blue);
+                if (y > WorldArenaPalette.EdgeLumaCap && y > 0.0001f)
+                {
+                    float scale = WorldArenaPalette.EdgeLumaCap / y;
+                    red *= scale;
+                    green *= scale;
+                    blue *= scale;
+                }
+            }
+
+            material.color = new Color(red, green, blue, 1f);
+            if (material.HasProperty("_Metallic"))
+            {
+                material.SetFloat("_Metallic", metallic);
+            }
+
+            if (material.HasProperty("_Glossiness"))
+            {
+                material.SetFloat("_Glossiness", smoothness);
+            }
+
+            Color emission = Color.black;
+            if (emit > 0.001f)
+            {
+                emission = new Color(red * emit, green * emit, blue * emit, 1f);
+            }
+
+            if (material.HasProperty("_EmissionColor"))
+            {
+                material.SetColor("_EmissionColor", emission);
+            }
+
+            if (playfield && material.HasProperty("_RimColor"))
+            {
+                material.SetColor("_RimColor", new Color(pal.PropRimR, pal.PropRimG, pal.PropRimB, 1f));
+                material.SetFloat("_RimPower", WorldArenaPalette.PropRimPower);
+                material.SetFloat("_RimStrength", WorldArenaPalette.PropRimStrength);
+            }
+        }
+
+        private static Material MakePlayMaterial(string name, bool accent)
+        {
+            Shader shader = Shader.Find("AGR/RimLit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Standard");
+            }
+
+            Material material = new Material(shader);
+            material.name = name;
+            if (material.HasProperty("_RimPower"))
+            {
+                material.SetFloat("_RimPower", WorldArenaPalette.PropRimPower);
+            }
+
+            if (material.HasProperty("_RimStrength"))
+            {
+                material.SetFloat("_RimStrength", WorldArenaPalette.PropRimStrength);
+            }
+
+            return material;
+        }
+
+        private static Material MakeEdgeLandmarkMaterial(string name, bool accent)
+        {
+            Shader shader = Shader.Find("Standard");
+            if (shader == null)
+            {
+                shader = Shader.Find("Unlit/Color");
+            }
+
+            Material material = new Material(shader);
+            material.name = name;
+            material.SetColor("_EmissionColor", Color.black);
+            material.renderQueue = DecorDepthRules.DecorQueue;
+            return material;
         }
     }
 }

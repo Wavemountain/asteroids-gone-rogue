@@ -568,6 +568,7 @@ namespace AsteroidsGoneRogue
 
         private Transform _host;
         private EntityId _hostId;
+        private static int _floorWorld = 1;
         private static Material _shared;
         private static Mesh _quad;
         private static Texture2D _radial;
@@ -657,7 +658,8 @@ namespace AsteroidsGoneRogue
         /// </summary>
         public static void AdoptFloor(int world, float floorR, float floorG, float floorB)
         {
-            float alpha = WorldFloorExposure.ContactAlpha(world, floorR, floorG, floorB, Alpha);
+            _floorWorld = world;
+            float alpha = WorldFloorExposure.ContactAlpha(world, floorR, floorG, floorB, 0.85f);
             Material material = SharedMaterial();
             if (material == null)
             {
@@ -718,10 +720,18 @@ namespace AsteroidsGoneRogue
             // World scale, not a child of a rotated body, so the quad stays a
             // disc on the floor instead of a sheared parallelogram.
             gameObject.layer = DecorCameraStack.LayerIndex();
-            float radius = Footprint(host) * RadiusPad;
-            if (radius < MinRadius)
+            bool boss = IsBossHost(host);
+            float radius = Footprint(host) * (boss ? WorldArenaPalette.BossBlobMul : WorldArenaPalette.ShipBlobMul);
+            float minRadius = boss ? WorldArenaPalette.ShipBlobMin : WorldArenaPalette.ShipBlobMin;
+            float maxRadius = boss ? MaxRadius : WorldArenaPalette.ShipBlobMax;
+            if (radius < minRadius)
             {
-                radius = MinRadius;
+                radius = minRadius;
+            }
+
+            if (radius > maxRadius)
+            {
+                radius = maxRadius;
             }
 
             if (radius > MaxRadius)
@@ -729,12 +739,26 @@ namespace AsteroidsGoneRogue
                 radius = MaxRadius;
             }
 
+            ApplyHostAlpha(boss);
             float ceiling = host.position.y;
             float surface;
             float y;
             if (FloorSurface.TryTop(host.position.x, host.position.z, ceiling, out surface))
             {
                 y = FloorSurface.PlaceY(surface, ceiling);
+                if (boss)
+                {
+                    y = surface + WorldArenaPalette.BossBlobLift;
+                    if (y < surface + FloorSurface.MinLift)
+                    {
+                        y = surface + FloorSurface.MinLift;
+                    }
+
+                    if (y > surface + FloorSurface.MaxLift)
+                    {
+                        y = surface + FloorSurface.MaxLift;
+                    }
+                }
             }
             else
             {
@@ -758,6 +782,47 @@ namespace AsteroidsGoneRogue
             transform.SetPositionAndRotation(
                 new Vector3(host.position.x, y, host.position.z),
                 Quaternion.Euler(90f, 0f, 0f));
+        }
+
+        private static bool IsBossHost(Transform host)
+        {
+            if (host == null)
+            {
+                return false;
+            }
+
+            string hostName = host.name;
+            if (hostName != null && hostName.IndexOf("WorldGuardian", System.StringComparison.Ordinal) >= 0)
+            {
+                return true;
+            }
+
+            Transform[] nodes = host.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (nodes[i] != null && nodes[i].name == WorldGuardianMesh.Root)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void ApplyHostAlpha(bool boss)
+        {
+            Renderer renderer = GetComponent<Renderer>();
+            if (renderer == null)
+            {
+                return;
+            }
+
+            WorldArenaPaletteRow pal = WorldArenaPalette.Row(_floorWorld);
+            float alpha = boss ? pal.BossBlobAlpha : pal.ShipBlobAlpha;
+            MaterialPropertyBlock block = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(block);
+            block.SetColor("_Color", new Color(0f, 0f, 0f, alpha));
+            renderer.SetPropertyBlock(block);
         }
 
         private static float Footprint(Transform host)
@@ -904,7 +969,23 @@ namespace AsteroidsGoneRogue
                         edge = 1f;
                     }
 
-                    float band = edge * edge * (3f - (2f * edge));
+                    float band = 0f;
+                    if (edge > 0.45f)
+                    {
+                        float t = (edge - 0.45f) / 0.55f;
+                        if (t < 0f)
+                        {
+                            t = 0f;
+                        }
+
+                        if (t > 1f)
+                        {
+                            t = 1f;
+                        }
+
+                        band = t * t * (3f - (2f * t));
+                    }
+
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, 1f - band));
                 }
             }
