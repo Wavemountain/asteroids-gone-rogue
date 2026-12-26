@@ -5794,8 +5794,6 @@ def _settings_route(flags: dict) -> str:
     if flags.get("open"):
         if flags.get("escape") or flags.get("start") or flags.get("cancel") or flags.get("select") or flags.get("f1") or flags.get("scrim"):
             return "close"
-        if flags.get("playing"):
-            return "none"
         if flags.get("submit") or flags.get("gear"):
             return "activate"
         if flags.get("nav_y"):
@@ -5808,7 +5806,7 @@ def _settings_route(flags: dict) -> str:
             return "credits"
         return "none"
     if flags.get("playing") and (flags.get("escape") or flags.get("start")):
-        return "abort"
+        return "pause"
     if not flags.get("playing") and not flags.get("credits"):
         if flags.get("f1") or flags.get("select") or flags.get("gear"):
             return "open"
@@ -6343,9 +6341,9 @@ def test_settings_shell() -> None:
     assert _settings_blocks_pad(hangar) is False
     assert _settings_route({**opened, "playing": True, "escape": True}) == "close"
     assert _settings_route({**opened, "playing": True, "start": True}) == "close"
-    assert _settings_route({**opened, "playing": True, "submit": True}) == "none"
-    assert _settings_route({"playing": True, "escape": True}) == "abort"
-    assert _settings_route({"playing": True, "start": True}) == "abort"
+    assert _settings_route({**opened, "playing": True, "submit": True}) == "activate"
+    assert _settings_route({"playing": True, "escape": True}) == "pause"
+    assert _settings_route({"playing": True, "start": True}) == "pause"
     assert _settings_route({"playing": True, "f1": True}) == "none"
     assert _settings_route({"playing": True, "select": True}) == "none"
     assert _settings_blocks_pad({"open": True, "playing": True}) is False
@@ -6563,7 +6561,7 @@ def _confirm_route(flags: dict) -> str:
         return "blocked"
     if flags.get("settings_open") or flags.get("credits_visible"):
         return "none"
-    abort = flags.get("playing") and (flags.get("escape") or flags.get("start") or flags.get("abort_click"))
+    abort = flags.get("playing") and flags.get("abort_click")
     if abort:
         return "open" if flags.get("confirm_in_play", True) else "yes"
     new_run = flags.get("restart_screen") and flags.get("new_run_click")
@@ -6619,11 +6617,11 @@ def test_confirm_restart() -> None:
     assert _confirm_move_focus(1, 0) == 1
 
     closed = {"open": False, "playing": True, "confirm_in_play": True, "focus": 0}
-    assert _confirm_route({**closed, "escape": True}) == "open"
-    assert _confirm_route({**closed, "start": True}) == "open"
+    assert _confirm_route({**closed, "escape": True}) == "none"
+    assert _confirm_route({**closed, "start": True}) == "none"
     assert _confirm_route({**closed, "abort_click": True}) == "open"
-    assert _confirm_route({**closed, "confirm_in_play": False, "escape": True}) == "yes"
-    assert _confirm_route({**closed, "confirm_in_play": False, "start": True}) == "yes"
+    assert _confirm_route({**closed, "confirm_in_play": False, "escape": True}) == "none"
+    assert _confirm_route({**closed, "confirm_in_play": False, "start": True}) == "none"
     assert _confirm_route({**closed, "confirm_in_play": False, "abort_click": True}) == "yes"
     assert _confirm_route({"playing": True, "f1": True, "confirm_in_play": True}) == "none"
     hangar = {"playing": False, "restart_screen": False, "confirm_new_run": True}
@@ -6745,7 +6743,8 @@ def test_confirm_restart() -> None:
     bare_fail = {"playing": False, "restart_screen": True, "confirm_new_run": False, "start": True}
     assert _confirm_route(bare_fail) == "none"
     assert _confirm_route({**bare_fail, "confirm_new_run": True}) == "none"
-    assert _confirm_route({"playing": True, "escape": True, "confirm_in_play": True}) == "open"
+    assert _confirm_route({"playing": True, "escape": True, "confirm_in_play": True}) == "none"
+    assert _confirm_route({"playing": True, "abort_click": True, "confirm_in_play": True}) == "open"
     assert "if (!_confirmOpen && confirmAction == ConfirmAction.None)" in update
     apply = ui.split("private void ApplyConfirmRoute")[1].split("private static ConfirmKind KindForRequest")[0]
     assert "BeginConfirmClose(false)" in apply and "BeginConfirmClose(true)" in apply
@@ -10100,6 +10099,7 @@ def main() -> int:
     test_settings_shell()
     test_settings_opaque_and_reduce_row()
     test_confirm_restart()
+    test_quit_and_pause_menu()
     test_pad_nav_source()
     test_world_continue_and_hangar_readability()
     test_worlds_intro_medals()
@@ -21449,6 +21449,122 @@ def test_arena_polish_2() -> None:
     assert "HideVentBeams" in director
     assert "public static bool StartsHidden()" in vent
     assert "LongRun" not in director and "LongRun" not in plasma
+
+
+def _pause_route(flags: dict) -> str:
+    """Mirrors PauseMenuRouter.Route. Overlays consume Esc before the pause menu."""
+    if flags.get("overlay"):
+        return "none"
+    if flags.get("quit_confirm"):
+        if flags.get("escape") or flags.get("start") or flags.get("cancel") or flags.get("scrim") or flags.get("cancel_quit"):
+            return "cancel_quit"
+        if flags.get("confirm_quit") or flags.get("submit"):
+            return "quit"
+        return "blocked"
+    if flags.get("pause_open"):
+        if flags.get("escape") or flags.get("start") or flags.get("cancel") or flags.get("scrim") or flags.get("resume_click"):
+            return "resume"
+        if flags.get("settings_click"):
+            return "settings"
+        if flags.get("abort_click"):
+            return "abort"
+        if flags.get("quit_click"):
+            return "ask_quit"
+        if flags.get("submit"):
+            focus = flags.get("focus", 0)
+            if focus == 1:
+                return "settings"
+            if focus == 2:
+                return "abort"
+            if focus == 3:
+                return "ask_quit"
+            return "resume"
+        if flags.get("focus_delta"):
+            return "move"
+        return "blocked"
+    if flags.get("playing") and (flags.get("escape") or flags.get("start")):
+        return "open"
+    return "none"
+
+
+def test_quit_and_pause_menu() -> None:
+    """Hangar Quit, in-wave pause options, confirm-abort, and EN/SV keys."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    loc = (root / "Assets/Scripts/Core/Loc.cs").read_text(encoding="utf-8")
+    router = (root / "Assets/Scripts/Core/PauseMenuRouter.cs").read_text(encoding="utf-8")
+    confirm = (root / "Assets/Scripts/Core/ConfirmDialogRouter.cs").read_text(encoding="utf-8")
+    settings = (root / "Assets/Scripts/Core/SettingsInputRouter.cs").read_text(encoding="utf-8")
+    layout = (root / "Assets/Scripts/Core/HangarHudLayout.cs").read_text(encoding="utf-8")
+
+    assert "Application.Quit()" in ui
+    assert "HangarQuit" in ui and "OnHangarQuit" in ui
+    assert 'Loc.T("ui.quit", "Quit")' in ui
+    assert "HangarQuit.Visible(playing)" in ui
+    assert "HangarHudLayout.HangarQuit.MinX" in ui
+    assert "QuitClearsHangarChrome" in layout
+    assert "ScreenBand HangarQuit" in layout
+
+    assert "class PauseMenuRouter" in router
+    assert "OpenPauseMenu" in ui and "PauseRoot" in ui and "PausePanel" in ui
+    assert 'Loc.T("ui.pause.resume", "Resume")' in ui
+    assert 'Loc.T("ui.settings", "Settings")' in ui
+    assert 'Loc.T("ui.pause.abort", "Abort to Hangar")' in ui
+    assert 'Loc.T("ui.pause.quit", "Quit to Desktop")' in ui
+    assert "OpenSettingsFromPause" in ui
+    assert "FinishSettingsClose" in ui
+    finish_settings = ui.split("private void FinishSettingsClose()")[1].split("private void")[0]
+    assert "_pauseSession" in finish_settings and "ShowPauseMenu()" in finish_settings
+    assert "AbortFromPause" in ui
+    abort_from_pause = ui.split("private void AbortFromPause()")[1].split("private void")[0]
+    assert "ConfirmRestartInPlay" in abort_from_pause
+    assert "OpenConfirm(ConfirmKind.AbortWave)" in abort_from_pause
+    assert "OnAbort()" in abort_from_pause
+    assert "ConfirmKind.QuitDesktop" in ui
+    assert "AskQuit" in ui
+    assert "Time.timeScale = ConfirmPause.TimeScale" in ui
+    assert "pauseHeld" in ui
+    assert "PlayPause" in settings
+    assert "request.Playing && request.AbortClick" in confirm
+    assert "request.Escape || request.Start || request.AbortClick" not in confirm
+
+    swedish = loc.split("private static readonly Dictionary")[1].split("};")[0]
+    for key, sv in (
+        ("ui.quit", "Avsluta"),
+        ("ui.pause.resume", "Fortsätt"),
+        ("ui.settings", "Inställningar"),
+        ("ui.pause.abort", "Avbryt till hangar"),
+        ("ui.pause.quit", "Avsluta"),
+        ("ui.pause.title", "Paus"),
+        ("ui.confirm.quit_title", "Avsluta spelet?"),
+        ("ui.confirm.quit_body", "Stäng och återgå till skrivbordet?"),
+    ):
+        assert f'"{key}"' in swedish, key
+        assert sv in swedish, sv
+        assert f'"{key}"' in loc
+
+    live = {"playing": True}
+    assert _pause_route({**live, "escape": True}) == "open"
+    assert _pause_route({**live, "start": True}) == "open"
+    paused = {"playing": True, "pause_open": True}
+    assert _pause_route({**paused, "escape": True}) == "resume"
+    assert _pause_route({**paused, "resume_click": True}) == "resume"
+    assert _pause_route({**paused, "settings_click": True}) == "settings"
+    assert _pause_route({**paused, "abort_click": True}) == "abort"
+    assert _pause_route({**paused, "quit_click": True}) == "ask_quit"
+    assert _pause_route({**paused, "overlay": True, "escape": True}) == "none"
+    assert _pause_route({"playing": True, "pause_open": True, "quit_confirm": True, "escape": True}) == "cancel_quit"
+    assert _pause_route({"hangar": True}) == "none"
+    assert _settings_route({"playing": True, "escape": True}) == "pause"
+    assert _settings_route({"open": True, "playing": True, "escape": True}) == "close"
+    assert _confirm_route({"playing": True, "abort_click": True, "confirm_in_play": True}) == "open"
+    assert _confirm_route({"playing": True, "abort_click": True, "confirm_in_play": False}) == "yes"
+    update = ui.split("private void Update()")[1].split("private void PulseHangarLaunch")[0]
+    assert update.index("RebindConsumesInput()") < update.index("SettingsInputRouter.Route")
+    assert update.index("ConfirmDialogRouter.Route") < update.index("OpenPauseMenu()")
+    assert "TickPauseMenu()" in update
 
 
 def test_standalone_win64_build_entry() -> None:

@@ -64,6 +64,12 @@ namespace AsteroidsGoneRogue
         public const float TextLineFactor = 1.2f;
         public const float TextSlopPx = 2f;
         public static readonly ScreenBand HangarPanel = new ScreenBand(0.014f, 0.080f, 0.55f, 0.888f);
+        // Hangar-only Quit sits under the preview, right of the hangar hint,
+        // and mirrors Credits on the left. Wave abort uses a different slot
+        // and never shares the screen with this button.
+        public static readonly ScreenBand HangarQuit = new ScreenBand(0.872f, 0.040f, 0.986f, 0.076f);
+        public static readonly ScreenBand HangarCredits = new ScreenBand(0.014f, 0.040f, 0.128f, 0.076f);
+        public static readonly ScreenBand HangarHint = new ScreenBand(0.14f, 0.008f, 0.86f, 0.064f);
 
         public const float StripMinX = 0.03f;
         public const float StripMinY = 0.14f;
@@ -146,6 +152,41 @@ namespace AsteroidsGoneRogue
             }
 
             if (!TopRightControlsClear())
+            {
+                return false;
+            }
+
+            if (!QuitClearsHangarChrome())
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        public static bool QuitClearsHangarChrome()
+        {
+            if (!Separated(HangarQuit, TopBar) || !Separated(HangarQuit, HangarPanel))
+            {
+                return false;
+            }
+
+            if (!Separated(HangarQuit, Preview) || !Separated(HangarQuit, Hud))
+            {
+                return false;
+            }
+
+            if (!Separated(HangarQuit, HangarHint) || !Separated(HangarQuit, HangarCredits))
+            {
+                return false;
+            }
+
+            if (!Separated(HangarQuit, Doctrine) || !Separated(HangarQuit, Difficulty))
+            {
+                return false;
+            }
+
+            if (!Separated(HangarQuit, SettingsGear) || !Separated(HangarQuit, MetaEntry))
             {
                 return false;
             }

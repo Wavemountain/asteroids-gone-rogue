@@ -5,6 +5,7 @@ namespace AsteroidsGoneRogue
         None = 0,
         AbortWave = 1,
         NewRun = 2,
+        QuitDesktop = 3,
     }
 
     public enum ConfirmAction
@@ -112,7 +113,7 @@ namespace AsteroidsGoneRogue
                 return ConfirmAction.None;
             }
 
-            bool abort = request.Playing && (request.Escape || request.Start || request.AbortClick);
+            bool abort = request.Playing && request.AbortClick;
             if (abort)
             {
                 if (request.ConfirmInPlay)
@@ -149,9 +150,9 @@ namespace AsteroidsGoneRogue
     }
 
     /// <summary>
-    /// Pause clock for the in-wave abort confirm. Scale is 0 only while that
-    /// dialog is open on a live wave. No, Yes, or the wave ending underneath
-    /// all restore 1 so a pause cannot leak.
+    /// Pause clock for the in-wave abort confirm and the pause menu. Scale is 0
+    /// while either hold is open on a live wave. Resume, abort, or the wave
+    /// ending underneath all restore 1 so a pause cannot leak.
     /// </summary>
     public static class ConfirmPause
     {
