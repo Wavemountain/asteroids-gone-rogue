@@ -198,7 +198,15 @@ namespace AsteroidsGoneRogue
             {
                 if (armor)
                 {
-                    MeshHitFlash.Play(target, UiTheme.Accent, 0.07f);
+                    // WorldGuardian hull must stay the dressed gunmetal. The Accent
+                    // hit tint (200, 206, 214) plus flash emission reads as near white,
+                    // and on the phase-changing hit it replaces the stagger tint for
+                    // the rest of the stagger. Brutes keep the armor hit flash.
+                    EnemySeeker flashBoss = target.GetComponent<EnemySeeker>();
+                    if (flashBoss == null || !flashBoss.IsBoss)
+                    {
+                        MeshHitFlash.Play(target, UiTheme.Accent, 0.07f);
+                    }
                     if (AudioCues.Instance != null)
                     {
                         AudioCues.Instance.PlayArmorHit();

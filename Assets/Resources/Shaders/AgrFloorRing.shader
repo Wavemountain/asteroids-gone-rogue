@@ -5,6 +5,7 @@ Shader "AGR/FloorRing"
     Properties
     {
         _Color ("Color", Color) = (0.761, 0.271, 0.227, 1)
+        _FillColor ("Fill Color", Color) = (0.761, 0.271, 0.227, 1)
         _RingAlpha ("Ring Alpha", Range(0,1)) = 0.72
         _FillAlpha ("Fill Alpha", Range(0,1)) = 0.15
         _RingInner ("Ring Inner", Range(0,1)) = 0.86
@@ -23,6 +24,7 @@ Shader "AGR/FloorRing"
             #pragma fragment frag
             #include "UnityCG.cginc"
             fixed4 _Color;
+            fixed4 _FillColor;
             float _RingAlpha;
             float _FillAlpha;
             float _RingInner;
@@ -48,7 +50,8 @@ Shader "AGR/FloorRing"
                 float ring = saturate(outer * inner);
                 float fill = (1.0 - inner) * outer;
                 float alpha = (ring * _RingAlpha) + (fill * _FillAlpha);
-                return fixed4(_Color.rgb, saturate(alpha) * _Color.a);
+                fixed3 rgb = lerp(_FillColor.rgb, _Color.rgb, ring);
+                return fixed4(rgb, saturate(alpha) * _Color.a);
             }
             ENDCG
         }
