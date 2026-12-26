@@ -366,6 +366,7 @@ namespace UnityEngine
         public static int targetFrameRate { get; set; }
         public static bool isPlaying { get { return false; } }
         public static bool isBatchMode { get { return false; } }
+        public static void Quit() { }
     }
 
     public struct Resolution

@@ -335,6 +335,26 @@ namespace AsteroidsGoneRogue
         private Button _confirmNo;
         private Text _confirmYesLabel;
         private Text _confirmNoLabel;
+        private Button _quitButton;
+        private Text _quitLabel;
+        private bool _pauseSession;
+        private bool _pauseOpen;
+        private bool _pauseFromSettings;
+        private int _pauseFocus;
+        private bool _pauseNavHeld;
+        private float _pauseNavRepeatAt;
+        private int _pauseOpenedFrame = -1;
+        private GameObject _pauseRoot;
+        private GameObject _pausePanel;
+        private Text _pauseTitle;
+        private Button _pauseResume;
+        private Button _pauseSettings;
+        private Button _pauseAbort;
+        private Button _pauseQuit;
+        private Text _pauseResumeLabel;
+        private Text _pauseSettingsLabel;
+        private Text _pauseAbortLabel;
+        private Text _pauseQuitLabel;
 
         private static readonly Color UiAmber = UiTheme.Primary;
         private static readonly Color UiBody = UiTheme.Accent;
@@ -530,6 +550,16 @@ namespace AsteroidsGoneRogue
                 _creditsButton.gameObject.SetActive(!playing && !_creditsVisible);
             }
 
+            if (_quitButton != null)
+            {
+                _quitButton.gameObject.SetActive(HangarQuit.Visible(playing) && !_creditsVisible);
+            }
+
+            if (!playing && _pauseSession)
+            {
+                ClosePauseSession(false);
+            }
+
             _hud.gameObject.SetActive(playing);
             if (_hudCaption != null)
             {
@@ -584,7 +614,7 @@ namespace AsteroidsGoneRogue
 
             if (_settingsRoot != null)
             {
-                bool showSettings = _settingsOpen && !playing;
+                bool showSettings = _settingsOpen && (!playing || _pauseSession);
                 _settingsRoot.SetActive(showSettings);
                 if (showSettings)
                 {
@@ -988,6 +1018,18 @@ namespace AsteroidsGoneRogue
             _creditsButton.onClick.AddListener(ShowEndCredits);
             UiTheme.ApplyButton(_creditsButton, false, false, false);
 
+            _quitButton = CreateButton(
+                "HangarQuit",
+                transform,
+                body,
+                new Vector2(HangarHudLayout.HangarQuit.MinX, HangarHudLayout.HangarQuit.MinY),
+                new Vector2(HangarHudLayout.HangarQuit.MaxX, HangarHudLayout.HangarQuit.MaxY));
+            _quitLabel = _quitButton.GetComponentInChildren<Text>();
+            _quitLabel.text = "Quit";
+            _quitLabel.fontSize = 14;
+            _quitButton.onClick.AddListener(OnHangarQuit);
+            UiTheme.ApplyButton(_quitButton, false, true, false);
+
             BuildDoctrine(display, body);
             BuildShop(display, body);
             BuildSinkOverlay(display, body);
@@ -1000,6 +1042,7 @@ namespace AsteroidsGoneRogue
             BuildShipPreviewFrame(display);
             BuildSettingsPanel(display, body);
             BuildConfirmDialog(display, body);
+            BuildPauseMenu(display, body);
             BuildPromptCard(body);
             BuildFirstStart(display, body);
             BuildTutorialPlayChrome(display);
@@ -4897,6 +4940,13 @@ namespace AsteroidsGoneRogue
                 _creditsButtonLabel.text = Loc.T("ui.credits", "Credits");
             }
 
+            if (_quitLabel != null)
+            {
+                _quitLabel.text = Loc.T("ui.quit", "Quit");
+            }
+
+            RefreshPauseCopy();
+
             if (_creditsContinueLabel != null)
             {
                 _creditsContinueLabel.text = Loc.T("ui.continue", "Continue");
@@ -5534,7 +5584,7 @@ namespace AsteroidsGoneRogue
             NoteControlDevice();
             TickTutorialPrompts();
             TickPromptCards();
-            if (_settingsOpen && _session != null && _session.Phase == GamePhase.Playing)
+            if (_settingsOpen && _session != null && _session.Phase == GamePhase.Playing && !_pauseSession)
             {
                 DismissSettingsForPlay();
             }
@@ -5611,6 +5661,10 @@ namespace AsteroidsGoneRogue
                 {
                     HideEndCredits(true);
                 }
+                else if (settingsRoute == SettingsRoute.PlayPause)
+                {
+                    OpenPauseMenu();
+                }
                 else if (settingsRoute == SettingsRoute.PlayAbort)
                 {
                     OnAbort();
@@ -5628,7 +5682,11 @@ namespace AsteroidsGoneRogue
                     OnHangarBack();
                 }
 
-                if (SettingsInputRouter.BlocksHangarPad(settingsFlags))
+                if (_pauseSession && !_settingsOpen && _pauseOpenedFrame != Time.frameCount)
+                {
+                    TickPauseMenu();
+                }
+                else if (SettingsInputRouter.BlocksHangarPad(settingsFlags) || (_settingsOpen && _pauseSession))
                 {
                     if (_settingsOpen)
                     {
@@ -10564,8 +10622,7 @@ namespace AsteroidsGoneRogue
                 return ConfirmKind.NewRun;
             }
 
-            bool abort = request.Playing && (request.Escape || request.Start || request.AbortClick);
-            if (abort)
+            if (request.Playing && request.AbortClick)
             {
                 return ConfirmKind.AbortWave;
             }
@@ -10586,6 +10643,12 @@ namespace AsteroidsGoneRogue
             _confirmNavHeld = false;
             _confirmSoundFocus = -1;
             _confirmOpenedFrame = Time.frameCount;
+            if (_pauseRoot != null)
+            {
+                _pauseRoot.SetActive(false);
+            }
+
+            _pauseOpen = false;
             if (_confirmRoot != null)
             {
                 _confirmRoot.SetActive(true);
@@ -10675,6 +10738,10 @@ namespace AsteroidsGoneRogue
                     OnPrimary();
                 }
             }
+            else if (chosen == ConfirmKind.QuitDesktop)
+            {
+                Application.Quit();
+            }
             else
             {
                 if (AudioCues.Instance != null)
@@ -10682,14 +10749,27 @@ namespace AsteroidsGoneRogue
                     AudioCues.Instance.PlayUiConfirm();
                 }
 
+                ClosePauseSession(false);
                 OnAbort();
+            }
+
+            if (!yes && _pauseSession)
+            {
+                ShowPauseMenu();
+                ApplyConfirmClock();
             }
         }
 
         private void ApplyConfirmClock()
         {
             bool waveLive = _session != null && _session.Phase == GamePhase.Playing;
-            bool abortDialog = _confirmOpen && _confirmKind == ConfirmKind.AbortWave;
+            if (!waveLive && _pauseSession)
+            {
+                ClosePauseSession(false);
+            }
+
+            bool abortDialog = _confirmOpen && (_confirmKind == ConfirmKind.AbortWave || _confirmKind == ConfirmKind.QuitDesktop);
+            bool pauseHeld = PauseMenuRouter.HoldsWave(_pauseSession, waveLive);
             if (ConfirmPause.DismissAbort(abortDialog, waveLive))
             {
                 _confirmClosing = false;
@@ -10712,7 +10792,7 @@ namespace AsteroidsGoneRogue
                 abortDialog = false;
             }
 
-            Time.timeScale = ConfirmPause.TimeScale(abortDialog, waveLive);
+            Time.timeScale = ConfirmPause.TimeScale(abortDialog || pauseHeld, waveLive);
             if (_game != null)
             {
                 float feelScale = _game.FeelTimeScale(Time.timeScale);
@@ -10722,7 +10802,7 @@ namespace AsteroidsGoneRogue
                 }
             }
 
-            bool silenceNow = ConfirmPause.SilenceShip(abortDialog, waveLive);
+            bool silenceNow = ConfirmPause.SilenceShip(abortDialog || pauseHeld, waveLive);
             if (silenceNow)
             {
                 if (!_confirmSilencedShip && _ship != null)
@@ -10774,11 +10854,14 @@ namespace AsteroidsGoneRogue
         private void RefreshConfirmCopy()
         {
             bool newRun = _confirmKind == ConfirmKind.NewRun;
+            bool quitDesktop = _confirmKind == ConfirmKind.QuitDesktop;
             if (_confirmTitle != null)
             {
                 _confirmTitle.text = newRun
                     ? Loc.T("ui.confirm.new_run_title", "New Run?")
-                    : Loc.T("ui.confirm.abort_title", "Abort wave?");
+                    : quitDesktop
+                        ? Loc.T("ui.confirm.quit_title", "Quit the game?")
+                        : Loc.T("ui.confirm.abort_title", "Abort wave?");
             }
 
             if (_confirmBody != null)
@@ -10802,6 +10885,10 @@ namespace AsteroidsGoneRogue
                         wave,
                         score,
                         credits);
+                }
+                else if (quitDesktop)
+                {
+                    _confirmBody.text = Loc.T("ui.confirm.quit_body", "Close the game and return to the desktop?");
                 }
                 else
                 {
@@ -10861,7 +10948,7 @@ namespace AsteroidsGoneRogue
                 return;
             }
 
-            if (_session != null && _session.Phase == GamePhase.Playing)
+            if (_session != null && _session.Phase == GamePhase.Playing && !_pauseSession)
             {
                 return;
             }
@@ -10933,6 +11020,14 @@ namespace AsteroidsGoneRogue
         {
             HideSettingsRoot();
             SetSettingsNavigationLock(false);
+            if (_pauseSession)
+            {
+                _pauseFromSettings = false;
+                ShowPauseMenu();
+                ApplyConfirmClock();
+                return;
+            }
+
             FocusHangarSlot(HangarPadNav.SettingsSlot);
         }
 
@@ -12010,7 +12105,8 @@ namespace AsteroidsGoneRogue
                 || MetaUnlocksOpen()
                 || RebindConsumesInput()
                 || BoonModalOpen()
-                || FirstStartOpen();
+                || FirstStartOpen()
+                || _pauseSession;
             promptCtx.UtilityPresent = _ship != null && _ship.Shooter != null && _ship.Shooter.HasUtility;
             bool promptRapid = _loadout != null && _loadout.State != null && _loadout.State.RapidFire;
             bool promptBurner = _loadout != null && _loadout.State != null && _loadout.State.Afterburner;
@@ -12165,6 +12261,351 @@ namespace AsteroidsGoneRogue
             }
 
             return string.Empty;
+        }
+
+        private void OnHangarQuit()
+        {
+            Application.Quit();
+        }
+
+        private void BuildPauseMenu(Font display, Font body)
+        {
+            _pauseRoot = new GameObject("PauseRoot");
+            _pauseRoot.transform.SetParent(transform, false);
+            Stretch(_pauseRoot.AddComponent<RectTransform>(), Vector2.zero, Vector2.one);
+            RaiseCanvas(_pauseRoot, CanvasOrder.Overlay);
+
+            GameObject scrim = CreateFill(
+                "PauseScrim",
+                _pauseRoot.transform,
+                UiTheme.WithAlpha(UiTheme.Void, 0.78f),
+                Vector2.zero,
+                Vector2.one);
+            Image scrimImage = scrim.GetComponent<Image>();
+            if (scrimImage != null)
+            {
+                scrimImage.raycastTarget = true;
+            }
+
+            Button scrimButton = scrim.AddComponent<Button>();
+            scrimButton.transition = Selectable.Transition.None;
+            scrimButton.onClick.AddListener(OnPauseScrim);
+            Navigation scrimNav = scrimButton.navigation;
+            scrimNav.mode = Navigation.Mode.None;
+            scrimButton.navigation = scrimNav;
+
+            GameObject panel = UiTheme.BuildPanel(
+                "PausePanel",
+                _pauseRoot.transform,
+                new Vector2(0.34f, 0.18f),
+                new Vector2(0.66f, 0.82f),
+                0.86f);
+            Image panelImage = panel.GetComponent<Image>();
+            if (panelImage != null)
+            {
+                panelImage.raycastTarget = true;
+            }
+
+            _pausePanel = panel;
+            _pauseTitle = CreateText("PauseTitle", panel.transform, display, UiTheme.TypeTitle, TextAnchor.MiddleCenter, FontStyle.Bold);
+            Stretch(_pauseTitle.rectTransform, new Vector2(0.08f, 0.86f), new Vector2(0.92f, 0.98f));
+            _pauseTitle.color = UiTheme.Primary;
+            AddReadability(_pauseTitle, true);
+
+            _pauseResume = CreatePauseButton("PauseResume", panel.transform, body, new Vector2(0.12f, 0.66f), new Vector2(0.88f, 0.80f), OnPauseResumeClick, false);
+            _pauseResumeLabel = _pauseResume.GetComponentInChildren<Text>();
+            _pauseSettings = CreatePauseButton("PauseSettings", panel.transform, body, new Vector2(0.12f, 0.50f), new Vector2(0.88f, 0.64f), OnPauseSettingsClick, false);
+            _pauseSettingsLabel = _pauseSettings.GetComponentInChildren<Text>();
+            _pauseAbort = CreatePauseButton("PauseAbort", panel.transform, body, new Vector2(0.12f, 0.34f), new Vector2(0.88f, 0.48f), OnPauseAbortClick, false);
+            _pauseAbortLabel = _pauseAbort.GetComponentInChildren<Text>();
+            _pauseQuit = CreatePauseButton("PauseQuit", panel.transform, body, new Vector2(0.12f, 0.08f), new Vector2(0.88f, 0.22f), OnPauseQuitClick, true);
+            _pauseQuitLabel = _pauseQuit.GetComponentInChildren<Text>();
+            RefreshPauseCopy();
+            _pauseRoot.SetActive(false);
+        }
+
+        private Button CreatePauseButton(
+            string name,
+            Transform parent,
+            Font font,
+            Vector2 min,
+            Vector2 max,
+            UnityEngine.Events.UnityAction click,
+            bool danger)
+        {
+            Button button = CreateButton(name, parent, font, min, max);
+            button.GetComponentInChildren<Text>().fontSize = 18;
+            button.onClick.AddListener(click);
+            UiTheme.ApplyButton(button, false, danger, false);
+            LockButtonNavigation(button);
+            return button;
+        }
+
+        private void RefreshPauseCopy()
+        {
+            if (_pauseTitle != null)
+            {
+                _pauseTitle.text = Loc.T("ui.pause.title", "Paused");
+            }
+
+            if (_pauseResumeLabel != null)
+            {
+                _pauseResumeLabel.text = Loc.T("ui.pause.resume", "Resume");
+            }
+
+            if (_pauseSettingsLabel != null)
+            {
+                _pauseSettingsLabel.text = Loc.T("ui.settings", "Settings");
+            }
+
+            if (_pauseAbortLabel != null)
+            {
+                _pauseAbortLabel.text = Loc.T("ui.pause.abort", "Abort to Hangar");
+            }
+
+            if (_pauseQuitLabel != null)
+            {
+                _pauseQuitLabel.text = Loc.T("ui.pause.quit", "Quit to Desktop");
+            }
+        }
+
+        private PauseMenuRequest ReadPauseRequest()
+        {
+            PauseMenuRequest request = new PauseMenuRequest();
+            request.PauseOpen = _pauseOpen;
+            request.Playing = _session != null && _session.Phase == GamePhase.Playing;
+            request.OverlayOpen = _settingsOpen || _confirmOpen || _creditsVisible || RebindConsumesInput();
+            request.Escape = Input.GetKeyDown(KeyCode.Escape);
+            request.Start = GamepadInput.PausePressed() && !request.Escape;
+            request.Cancel = GamepadInput.CancelPressed() && !request.Escape;
+            request.Submit = GamepadInput.ConfirmPressed();
+            request.Focus = _pauseFocus;
+            Vector2 stick = GamepadInput.UiNavCombined();
+            request.FocusDelta = SettingsInputRouter.ScreenStepY(stick.x, stick.y, HangarPadNav.Flick);
+            if (request.FocusDelta == 0)
+            {
+                request.FocusDelta = HangarPadNav.DominantStep(stick.x, stick.y, HangarPadNav.Flick);
+            }
+
+            return request;
+        }
+
+        private void TickPauseMenu()
+        {
+            PauseMenuRequest request = ReadPauseRequest();
+            ApplyPauseRoute(PauseMenuRouter.Route(request), request);
+        }
+
+        private void OnPauseScrim()
+        {
+            PauseMenuRequest request = ReadPauseRequest();
+            request.Scrim = true;
+            request.Escape = false;
+            request.Start = false;
+            request.Cancel = false;
+            request.Submit = false;
+            request.FocusDelta = 0;
+            ApplyPauseRoute(PauseMenuRouter.Route(request), request);
+        }
+
+        private void OnPauseResumeClick()
+        {
+            PauseMenuRequest request = ReadPauseRequest();
+            request.ResumeClick = true;
+            request.Escape = false;
+            request.Start = false;
+            request.Submit = false;
+            request.FocusDelta = 0;
+            ApplyPauseRoute(PauseMenuRouter.Route(request), request);
+        }
+
+        private void OnPauseSettingsClick()
+        {
+            PauseMenuRequest request = ReadPauseRequest();
+            request.SettingsClick = true;
+            request.Escape = false;
+            request.Start = false;
+            request.Submit = false;
+            request.FocusDelta = 0;
+            ApplyPauseRoute(PauseMenuRouter.Route(request), request);
+        }
+
+        private void OnPauseAbortClick()
+        {
+            PauseMenuRequest request = ReadPauseRequest();
+            request.AbortClick = true;
+            request.Escape = false;
+            request.Start = false;
+            request.Submit = false;
+            request.FocusDelta = 0;
+            ApplyPauseRoute(PauseMenuRouter.Route(request), request);
+        }
+
+        private void OnPauseQuitClick()
+        {
+            PauseMenuRequest request = ReadPauseRequest();
+            request.QuitClick = true;
+            request.Escape = false;
+            request.Start = false;
+            request.Submit = false;
+            request.FocusDelta = 0;
+            ApplyPauseRoute(PauseMenuRouter.Route(request), request);
+        }
+
+        private void ApplyPauseRoute(PauseMenuAction action, PauseMenuRequest request)
+        {
+            if (action == PauseMenuAction.Blocked)
+            {
+                if (request.FocusDelta == 0)
+                {
+                    _pauseNavHeld = false;
+                }
+
+                return;
+            }
+
+            if (action == PauseMenuAction.None)
+            {
+                return;
+            }
+
+            if (action == PauseMenuAction.MoveFocus)
+            {
+                float now = Time.unscaledTime;
+                if (_pauseNavHeld && now < _pauseNavRepeatAt)
+                {
+                    return;
+                }
+
+                _pauseFocus = PauseMenuRouter.MoveFocus(_pauseFocus, request.FocusDelta);
+                RefreshPauseFocus();
+                _pauseNavRepeatAt = now + (_pauseNavHeld ? HangarPadNav.RepeatNextSeconds : HangarPadNav.RepeatFirstSeconds);
+                _pauseNavHeld = true;
+                return;
+            }
+
+            if (action == PauseMenuAction.Open)
+            {
+                OpenPauseMenu();
+                return;
+            }
+
+            if (action == PauseMenuAction.Resume)
+            {
+                ClosePauseSession(true);
+                return;
+            }
+
+            if (action == PauseMenuAction.Settings)
+            {
+                OpenSettingsFromPause();
+                return;
+            }
+
+            if (action == PauseMenuAction.Abort)
+            {
+                AbortFromPause();
+                return;
+            }
+
+            if (action == PauseMenuAction.AskQuit)
+            {
+                HidePauseMenu();
+                OpenConfirm(ConfirmKind.QuitDesktop);
+            }
+        }
+
+        private void OpenPauseMenu()
+        {
+            if (_pauseOpen)
+            {
+                return;
+            }
+
+            if (_session == null || _session.Phase != GamePhase.Playing)
+            {
+                return;
+            }
+
+            if (_settingsOpen || _confirmOpen || RebindConsumesInput())
+            {
+                return;
+            }
+
+            _pauseSession = true;
+            ShowPauseMenu();
+            ApplyConfirmClock();
+        }
+
+        private void ShowPauseMenu()
+        {
+            _pauseOpen = true;
+            _pauseFocus = PauseMenuRouter.DefaultFocus();
+            _pauseNavHeld = false;
+            _pauseOpenedFrame = Time.frameCount;
+            if (_pauseRoot != null)
+            {
+                _pauseRoot.SetActive(true);
+                _pauseRoot.transform.SetAsLastSibling();
+            }
+
+            RefreshPauseCopy();
+            RefreshPauseFocus();
+            SetSettingsNavigationLock(true);
+        }
+
+        private void HidePauseMenu()
+        {
+            _pauseOpen = false;
+            _pauseNavHeld = false;
+            if (_pauseRoot != null)
+            {
+                _pauseRoot.SetActive(false);
+            }
+        }
+
+        private void ClosePauseSession(bool resumePlay)
+        {
+            HidePauseMenu();
+            _pauseSession = false;
+            _pauseFromSettings = false;
+            SetSettingsNavigationLock(false);
+            ApplyConfirmClock();
+            if (resumePlay && _ship != null && _session != null && _session.Phase == GamePhase.Playing)
+            {
+                _ship.SetInputPaused(false);
+            }
+        }
+
+        private void OpenSettingsFromPause()
+        {
+            HidePauseMenu();
+            _pauseFromSettings = true;
+            OpenSettings();
+            ApplyConfirmClock();
+        }
+
+        private void AbortFromPause()
+        {
+            EnsureSettings();
+            HidePauseMenu();
+            if (_settings.ConfirmRestartInPlay)
+            {
+                OpenConfirm(ConfirmKind.AbortWave);
+                ApplyConfirmClock();
+                return;
+            }
+
+            ClosePauseSession(false);
+            OnAbort();
+        }
+
+        private void RefreshPauseFocus()
+        {
+            UiTheme.SetPadFocus(_pauseResume != null ? _pauseResume.gameObject : null, _pauseFocus == PauseMenuRouter.FocusResume, false);
+            UiTheme.SetPadFocus(_pauseSettings != null ? _pauseSettings.gameObject : null, _pauseFocus == PauseMenuRouter.FocusSettings, false);
+            UiTheme.SetPadFocus(_pauseAbort != null ? _pauseAbort.gameObject : null, _pauseFocus == PauseMenuRouter.FocusAbort, false);
+            UiTheme.SetPadFocus(_pauseQuit != null ? _pauseQuit.gameObject : null, _pauseFocus == PauseMenuRouter.FocusQuit, false);
         }
     }
 }
