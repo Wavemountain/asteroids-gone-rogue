@@ -136,7 +136,10 @@ namespace AsteroidsGoneRogue
                     {
                         vel += radial * inward;
                         vel.y = 0f;
-                        rb.linearVelocity = vel;
+                        if (!rb.isKinematic)
+                        {
+                            rb.linearVelocity = vel;
+                        }
                     }
                 }
             }
