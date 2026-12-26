@@ -373,6 +373,16 @@ namespace AsteroidsGoneRogue
             return Loc.T("ui.first_diff_title", "Choose difficulty");
         }
 
+        public static string FirstLanguageToggleLabel()
+        {
+            return Loc.T("ui.first_lang", "EN / SV");
+        }
+
+        public static string FirstSettingsLabel()
+        {
+            return Loc.T("ui.settings", "Settings");
+        }
+
         public static string EasyLine()
         {
             return Loc.T("ui.diff.easy_line", "Fewer rocks, gentler hits.");

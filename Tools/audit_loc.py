@@ -49,6 +49,7 @@ BUTTON_KEYS = {
     "ui.diff.normal",
     "ui.diff.hard",
     "ui.settings",
+    "ui.first_lang",
     "ui.settings.close",
     "ui.settings.en",
     "ui.settings.sv",

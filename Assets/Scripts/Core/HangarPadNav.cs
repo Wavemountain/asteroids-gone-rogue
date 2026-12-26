@@ -64,9 +64,15 @@ namespace AsteroidsGoneRogue
         /// <summary>Unlocks tab. One step past the credits control, off the shop grid.</summary>
         public static int MetaEntrySlot { get { return SinkSlot + 1; } }
 
+        /// <summary>First-run language toggle. After Meta so hangar slot numbers stay put.</summary>
+        public static int FirstLangSlot { get { return MetaEntrySlot + 1; } }
+
+        /// <summary>First-run Settings. Lives on the chooser card with the language toggle.</summary>
+        public static int FirstSettingsSlot { get { return FirstLangSlot + 1; } }
+
         public static int SlotCount
         {
-            get { return MetaEntrySlot + 1; }
+            get { return FirstSettingsSlot + 1; }
         }
 
         public const int MetaCellCount = 13;
@@ -236,7 +242,9 @@ namespace AsteroidsGoneRogue
                 || slot == FirstNormalSlot
                 || slot == FirstHardSlot
                 || slot == FirstGoSlot
-                || slot == FirstSkipSlot;
+                || slot == FirstSkipSlot
+                || slot == FirstLangSlot
+                || slot == FirstSettingsSlot;
         }
 
         /// <summary>
@@ -267,6 +275,16 @@ namespace AsteroidsGoneRogue
             if (Accepts(FirstSkipSlot, selectable))
             {
                 return FirstSkipSlot;
+            }
+
+            if (Accepts(FirstLangSlot, selectable))
+            {
+                return FirstLangSlot;
+            }
+
+            if (Accepts(FirstSettingsSlot, selectable))
+            {
+                return FirstSettingsSlot;
             }
 
             return FirstNormalSlot;
@@ -828,6 +846,20 @@ namespace AsteroidsGoneRogue
             {
                 x = 0;
                 y = 9;
+                return;
+            }
+
+            if (slot == FirstLangSlot)
+            {
+                x = 0;
+                y = -7;
+                return;
+            }
+
+            if (slot == FirstSettingsSlot)
+            {
+                x = 4;
+                y = -7;
                 return;
             }
 

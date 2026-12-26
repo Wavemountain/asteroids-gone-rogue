@@ -29,6 +29,7 @@ namespace AsteroidsGoneRogue
             { "ui.skip_tutorial", "Hoppa intro" },
             { "ui.first_start", "Starta" },
             { "ui.first_diff_title", "Välj svårighet" },
+            { "ui.first_lang", "SV / EN" },
             { "ui.diff.easy_line", "Färre stenar, mjukare." },
             { "ui.diff.normal_line", "Den tänkta striden." },
             { "ui.diff.hard_line", "Fler stenar, hårdare träffar." },
