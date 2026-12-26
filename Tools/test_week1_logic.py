@@ -21249,14 +21249,17 @@ def test_arena_lift_stage2() -> None:
     assert "MinCellDistance = 10f" in fuel
     assert "LayoutWorld(worldNumber) == 1" in fuel
     assert "PairCount = 3" in vent
-    assert "PairRadius = 15f" in vent
+    assert "PairRadius = 12f" in vent
     assert "BeamLength = 7.5f" in vent
     assert "BeamWidth = 2.2f" in vent
     assert "TelegraphSeconds = 1.2f" in vent
     assert "TelegraphEasySeconds = 1.5f" in vent
-    assert "ActiveSeconds = 1.8f" in vent
-    assert "CooldownSeconds = 6.5f" in vent
-    assert "CycleSeconds = 9.5f" in vent
+    assert "ActiveSeconds = 2.6f" in vent
+    assert "CooldownSeconds = 5.2f" in vent
+    assert "CycleSeconds = 9.0f" in vent
+    assert "PlayerImmunitySeconds = 2.6f" in vent
+    assert "LaneRadius = 18f" in fuel
+    assert "PlaceOnLanes" in fuel and "PlaceOnLanes" in director
     assert "StaggerSeconds = 3.0f" in vent
     assert "EnemyCycleCap = 7" in vent
     assert "BossCycleCap = 3" in vent
@@ -21348,7 +21351,101 @@ class Program
         if (AsteroidsGoneRogue.ArenaVentRules.EnabledForWave(16) != false) throw new Exception("w4 vents");
         if (AsteroidsGoneRogue.ArenaVentRules.TelegraphFor(true) != 1.5f) throw new Exception("easy");
         if (AsteroidsGoneRogue.ArenaVentRules.ActivePairCount(1.3f, false) != 1) throw new Exception("one active");
-        if (AsteroidsGoneRogue.ArenaVentRules.ActivePairCount(3.1f, false) != 0) throw new Exception("stagger gap");
+        if (AsteroidsGoneRogue.ArenaVentRules.ActivePairCount(3.9f, false) != 0) throw new Exception("stagger gap");
+        if (AsteroidsGoneRogue.ArenaVentRules.ActivePairCount(3.7f, false) != 1) throw new Exception("active window");
+        if (!(AsteroidsGoneRogue.ArenaVentRules.ActiveSeconds <= AsteroidsGoneRogue.ArenaVentRules.StaggerSeconds - 0.4f + 0.001f)) throw new Exception("active vs stagger");
+        if (!(AsteroidsGoneRogue.ArenaVentRules.CycleSeconds >= 3f * AsteroidsGoneRogue.ArenaVentRules.StaggerSeconds - 0.001f)) throw new Exception("cycle vs stagger");
+        if (!(AsteroidsGoneRogue.ArenaVentRules.PlayerImmunitySeconds >= AsteroidsGoneRogue.ArenaVentRules.ActiveSeconds - 0.001f)) throw new Exception("player immunity");
+        for (int pair = 0; pair < AsteroidsGoneRogue.ArenaVentRules.PairCount; pair++)
+        {
+            for (int easyFlag = 0; easyFlag < 2; easyFlag++)
+            {
+                bool easy = easyFlag == 1;
+                float telegraph = AsteroidsGoneRogue.ArenaVentRules.TelegraphFor(easy);
+                float start = AsteroidsGoneRogue.ArenaVentRules.PairOffset(pair) + telegraph;
+                float end = start + AsteroidsGoneRogue.ArenaVentRules.ActiveSeconds;
+                int dealt = 0;
+                int sum = 0;
+                for (float t = start; t < end - 0.0001f; t += 0.05f)
+                {
+                    int hit = AsteroidsGoneRogue.ArenaVentRules.PlayerDamageForHit(false, dealt);
+                    sum += hit;
+                    dealt += hit;
+                }
+                if (sum != 1) throw new Exception("player cycle cap");
+                dealt = 0;
+                sum = 0;
+                float cycleStart = start + AsteroidsGoneRogue.ArenaVentRules.CycleSeconds;
+                float cycleEnd = end + AsteroidsGoneRogue.ArenaVentRules.CycleSeconds;
+                for (float t = cycleStart; t < cycleEnd - 0.0001f; t += 0.05f)
+                {
+                    int hit = AsteroidsGoneRogue.ArenaVentRules.PlayerDamageForHit(false, dealt);
+                    sum += hit;
+                    dealt += hit;
+                }
+                if (sum != 1) throw new Exception("player cycle cap next");
+            }
+        }
+        int rawMax = 0;
+        for (int easyFlag = 0; easyFlag < 2; easyFlag++)
+        {
+            bool easy = easyFlag == 1;
+            for (float t = 0f; t <= 90f; t += 0.01f)
+            {
+                int raw = 0;
+                for (int pair = 0; pair < AsteroidsGoneRogue.ArenaVentRules.PairCount; pair++)
+                {
+                    if (AsteroidsGoneRogue.ArenaVentRules.PhaseAt(t, pair, easy) == AsteroidsGoneRogue.ArenaVentRules.PhaseActive)
+                    {
+                        raw++;
+                    }
+                }
+                if (raw > rawMax) rawMax = raw;
+            }
+        }
+        if (rawMax > 1) throw new Exception("raw overlap");
+        float deg = 0.01745329252f;
+        float[] cand = { 95f * deg, 185f * deg, 275f * deg, 5f * deg };
+        float[] laneX = { -2.457262f, -36.291390f, 2.457262f, 36.291390f, -32.245890f };
+        float[] laneZ = { 30.959696f, -2.880437f, -30.959696f, 2.880437f, 14.850847f };
+        float[] outA = new float[3];
+        float[] outB = new float[3];
+        float[] outC = new float[3];
+        float[] outD = new float[3];
+        int nA = AsteroidsGoneRogue.ArenaFuelCellRules.PlaceOnLanes(1, 0f, 0f, cand, 4, laneX, laneZ, 5, outA, outB);
+        int nB = AsteroidsGoneRogue.ArenaFuelCellRules.PlaceOnLanes(1, 0f, 0f, cand, 4, laneX, laneZ, 5, outC, outD);
+        if (nA != 3 || nB != 3) throw new Exception("v1 count");
+        for (int i = 0; i < 3; i++)
+        {
+            if (Math.Abs(outA[i] - outC[i]) > 0.0001f || Math.Abs(outB[i] - outD[i]) > 0.0001f) throw new Exception("v1 determinism");
+            float radius = (float)Math.Sqrt((outA[i] * outA[i]) + (outB[i] * outB[i]));
+            if (Math.Abs(radius - 18f) > 0.01f) throw new Exception("v1 radius");
+            float angle = (float)(Math.Atan2(outB[i], outA[i]) * 180.0 / Math.PI);
+            if (angle < 0f) angle += 360f;
+            float[] expect = { 95f, 185f, 275f };
+            float delta = Math.Abs(angle - expect[i]);
+            if (delta > 180f) delta = 360f - delta;
+            if (delta > 1f) throw new Exception("v1 angle");
+        }
+        float[] fbX = new float[3];
+        float[] fbZ = new float[3];
+        int nFb = AsteroidsGoneRogue.ArenaFuelCellRules.PlaceOnLanes(1, 18f, 0f, cand, 4, laneX, laneZ, 5, fbX, fbZ);
+        if (nFb != 0)
+        {
+            for (int i = 0; i < nFb; i++)
+            {
+                if (!AsteroidsGoneRogue.ArenaFuelCellRules.AcceptPlace(fbX[i], fbZ[i], 18f, 0f, fbX, fbZ, i)) throw new Exception("v1 fallback");
+            }
+        }
+        float[] bossX = new float[3];
+        float[] bossZ = new float[3];
+        int nBoss = AsteroidsGoneRogue.ArenaFuelCellRules.PlaceOnLanes(5, 0f, 0f, cand, 4, laneX, laneZ, 5, bossX, bossZ);
+        if (nBoss != 2) throw new Exception("v1 boss");
+        float[] w6X = new float[3];
+        float[] w6Z = new float[3];
+        int nW6 = AsteroidsGoneRogue.ArenaFuelCellRules.PlaceOnLanes(6, 0f, 0f, cand, 4, laneX, laneZ, 5, w6X, w6Z);
+        if (nW6 != 0) throw new Exception("v1 wave6");
+        if (!AsteroidsGoneRogue.ArenaFuelCellRules.SelfCheck()) throw new Exception("tryplace");
         if (!AsteroidsGoneRogue.ArenaVentRules.AtMostOneActive(false)) throw new Exception("overlap");
         if (!AsteroidsGoneRogue.ArenaVentRules.AtMostOneActive(true)) throw new Exception("easy overlap");
         if (AsteroidsGoneRogue.ArenaVentRules.MaxActiveDuringRun(false, 0f, 240f, 0.02f) > 1) throw new Exception("normal long");
