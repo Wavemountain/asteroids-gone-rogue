@@ -119,8 +119,15 @@ namespace AsteroidsGoneRogue
             "FX_ShockRing",
             "FX_MuzzleCard",
             "Boss_WorldGuardian",
+            "Boss_WorldGuardian_Debris",
+            "Boss_WorldGuardian_Shed",
             "Arena_CoverRock_01",
             "Arena_CoverRock_02",
+            "Arena_CoverRock_01_v2",
+            "Arena_CoverRock_02_v2",
+            "Ship_Arrow_Wreck",
+            "Ship_Dart_Wreck",
+            "Ship_Anvil_Wreck",
             "Arena_HazardPylon",
             "Arena_NavBuoy",
             "Edge_Wreck_Hull",
@@ -188,10 +195,24 @@ namespace AsteroidsGoneRogue
                     return new[] { "Ship_Anvil" };
                 case "Boss_WorldGuardian":
                     return new[] { "Boss_WorldGuardian" };
+                case "Boss_WorldGuardian_Debris":
+                    return new[] { "Boss_WorldGuardian_Debris" };
+                case "Boss_WorldGuardian_Shed":
+                    return new[] { "Boss_WorldGuardian_Shed" };
                 case "Arena_CoverRock_01":
-                    return new[] { "Arena_CoverRock_01" };
+                    return new[] { "Arena_CoverRock_01_v2", "Arena_CoverRock_01" };
                 case "Arena_CoverRock_02":
-                    return new[] { "Arena_CoverRock_02" };
+                    return new[] { "Arena_CoverRock_02_v2", "Arena_CoverRock_02" };
+                case "Arena_CoverRock_01_v2":
+                    return new[] { "Arena_CoverRock_01_v2", "Arena_CoverRock_01" };
+                case "Arena_CoverRock_02_v2":
+                    return new[] { "Arena_CoverRock_02_v2", "Arena_CoverRock_02" };
+                case "Ship_Arrow_Wreck":
+                    return new[] { "Ship_Arrow_Wreck" };
+                case "Ship_Dart_Wreck":
+                    return new[] { "Ship_Dart_Wreck" };
+                case "Ship_Anvil_Wreck":
+                    return new[] { "Ship_Anvil_Wreck" };
                 case "Arena_HazardPylon":
                     return new[] { "Arena_HazardPylon" };
                 case "Arena_NavBuoy":
