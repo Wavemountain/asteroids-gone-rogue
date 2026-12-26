@@ -591,7 +591,7 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
-            if (!Near(Row(3, false).Saturation, -20f) || !Near(Row(4, false).Contrast, 10f) || !Near(Row(4, false).Temperature, -6f))
+            if (!Near(Row(3, false).Saturation, -8f) || !Near(Row(4, false).Contrast, 10f) || !Near(Row(4, false).Temperature, -6f))
             {
                 return false;
             }
@@ -1034,19 +1034,19 @@ namespace AsteroidsGoneRogue
                 case 2:
                     row.Bloom = 0.65f;
                     row.Diffusion = 6f;
-                    row.Exposure = 0.15f;
-                    row.Temperature = -2f;
-                    row.Tint = 3f;
-                    row.Saturation = -18f;
-                    row.Contrast = 8f;
-                    row.LiftR = 1.00f;
-                    row.LiftG = 0.98f;
-                    row.LiftB = 1.03f;
-                    row.LiftW = -0.010f;
-                    row.GainR = 1.03f;
-                    row.GainG = 1.00f;
-                    row.GainB = 0.96f;
-                    row.GainW = 0.02f;
+                    row.Exposure = 0.02f;
+                    row.Temperature = 10f;
+                    row.Tint = -2f;
+                    row.Saturation = -6f;
+                    row.Contrast = 6f;
+                    row.LiftR = 1.015f;
+                    row.LiftG = 1.008f;
+                    row.LiftB = 0.940f;
+                    row.LiftW = -0.012f;
+                    row.GainR = 1.02f;
+                    row.GainG = 1.01f;
+                    row.GainB = 0.95f;
+                    row.GainW = 0f;
                     row.Vignette = 0.30f;
                     row.VignetteSmooth = 0.40f;
                     row.Grain = 0.12f;
@@ -1054,18 +1054,18 @@ namespace AsteroidsGoneRogue
                 case 3:
                     row.Bloom = 0.50f;
                     row.Diffusion = 5.5f;
-                    row.Exposure = 0.05f;
+                    row.Exposure = 0.03f;
                     row.Temperature = 0f;
-                    row.Tint = 1f;
-                    row.Saturation = -20f;
-                    row.Contrast = 10f;
-                    row.LiftR = 0.98f;
-                    row.LiftG = 1.00f;
-                    row.LiftB = 1.02f;
-                    row.LiftW = -0.015f;
-                    row.GainR = 1.02f;
-                    row.GainG = 1.00f;
-                    row.GainB = 0.97f;
+                    row.Tint = 8f;
+                    row.Saturation = -8f;
+                    row.Contrast = 7f;
+                    row.LiftR = 1.015f;
+                    row.LiftG = 0.980f;
+                    row.LiftB = 1.010f;
+                    row.LiftW = -0.010f;
+                    row.GainR = 1.01f;
+                    row.GainG = 0.99f;
+                    row.GainB = 1.00f;
                     row.GainW = 0f;
                     row.Vignette = 0.26f;
                     row.VignetteSmooth = 0.38f;
@@ -1155,19 +1155,19 @@ namespace AsteroidsGoneRogue
                     row.World = 1;
                     row.Bloom = 0.60f;
                     row.Diffusion = 6f;
-                    row.Exposure = 0.10f;
-                    row.Temperature = -4f;
+                    row.Exposure = 0.08f;
+                    row.Temperature = -5f;
                     row.Tint = 0f;
-                    row.Saturation = -12f;
-                    row.Contrast = 8f;
-                    row.LiftR = 0.98f;
-                    row.LiftG = 1.00f;
-                    row.LiftB = 1.03f;
-                    row.LiftW = -0.010f;
-                    row.GainR = 1.02f;
+                    row.Saturation = -6f;
+                    row.Contrast = 7f;
+                    row.LiftR = 0.985f;
+                    row.LiftG = 1.005f;
+                    row.LiftB = 1.010f;
+                    row.LiftW = -0.012f;
+                    row.GainR = 1.01f;
                     row.GainG = 1.00f;
-                    row.GainB = 0.97f;
-                    row.GainW = 0.02f;
+                    row.GainB = 0.99f;
+                    row.GainW = 0f;
                     row.Vignette = 0.28f;
                     row.VignetteSmooth = 0.40f;
                     row.Grain = 0.12f;
