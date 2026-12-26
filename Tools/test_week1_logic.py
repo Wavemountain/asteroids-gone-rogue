@@ -18599,7 +18599,7 @@ def test_w2_floor_exposure() -> None:
     assert "FadeLead = -12f" in exposure and "FadeSpan = 20f" in exposure
     assert "WorldFloorExposure.ContourBand" in env
     assert "Mat_TrailRibbon" in (root / "Assets/Scripts/Hangar/HangarShipPreview.cs").read_text(encoding="utf-8")
-    w2_floor = (28 / 255, 25 / 255, 24 / 255)
+    w2_floor = (34 / 255, 26 / 255, 18 / 255)
     luma = 0.2126 * w2_floor[0] + 0.7152 * w2_floor[1] + 0.0722 * w2_floor[2]
     assert luma <= 0.15
     assert w2_floor[0] > w2_floor[2]
@@ -21084,15 +21084,31 @@ def test_arena_lift_stage1() -> None:
         return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
 
     floors = {
-        1: (22 / 255, 28 / 255, 36 / 255),
-        2: (28 / 255, 25 / 255, 24 / 255),
-        3: (23 / 255, 22 / 255, 32 / 255),
+        1: (23 / 255, 35 / 255, 44 / 255),
+        2: (34 / 255, 26 / 255, 18 / 255),
+        3: (32 / 255, 24 / 255, 44 / 255),
+    }
+    voids = {
+        1: (18 / 255, 28 / 255, 38 / 255),
+        2: (28 / 255, 22 / 255, 15 / 255),
+        3: (26 / 255, 20 / 255, 38 / 255),
     }
     for world, rgb in floors.items():
         assert luma(rgb) <= 0.15
         assert f"0x{world}" or True
-    assert floors[2][0] > floors[2][2]
-    assert luma(floors[1]) < 0.12
+    assert floors[1][2] > floors[1][1] > floors[1][0]
+    assert floors[2][0] > floors[2][1] > floors[2][2]
+    assert floors[3][0] > floors[3][1] and floors[3][2] > floors[3][1]
+    assert voids[1][2] > voids[1][1] > voids[1][0]
+    assert voids[2][0] > voids[2][1] > voids[2][2]
+    assert voids[3][0] > voids[3][1] and voids[3][2] > voids[3][1]
+    assert "Hex(0x121C26" in palette and "Hex(0x1C160F" in palette and "Hex(0x1A1426" in palette
+    assert "Hex(0x17232C" in palette and "Hex(0x221A12" in palette and "Hex(0x20182C" in palette
+    grade = (root / "Assets/Scripts/Core/PostGrade.cs").read_text(encoding="utf-8")
+    assert "row.Exposure = 0.08f;" in grade and "row.Temperature = -5f;" in grade
+    assert "row.Exposure = 0.02f;" in grade and "row.Temperature = 10f;" in grade
+    assert "row.Exposure = 0.03f;" in grade and "row.Tint = 8f;" in grade
+    assert "row.LiftB = 0.940f;" in grade and "row.LiftG = 0.980f;" in grade
 
     from roslyn_core_check import find_dotnet
 
@@ -21118,7 +21134,12 @@ class Program
         AsteroidsGoneRogue.WorldArenaPaletteRow w2 = AsteroidsGoneRogue.WorldArenaPalette.Row(2);
         float y = AsteroidsGoneRogue.WorldArenaPalette.Luma(w2.FloorR, w2.FloorG, w2.FloorB);
         if (y > 0.15f) throw new Exception("w2 luma");
-        if (w2.KeyWarmMix > 0.001f) throw new Exception("w2 amber");
+        if (w2.KeyWarmMix < 0.059f || w2.KeyWarmMix > 0.061f) throw new Exception("w2 warm");
+        AsteroidsGoneRogue.WorldArenaPaletteRow w1 = AsteroidsGoneRogue.WorldArenaPalette.Row(1);
+        AsteroidsGoneRogue.WorldArenaPaletteRow w3 = AsteroidsGoneRogue.WorldArenaPalette.Row(3);
+        if (!(w1.VoidB > w1.VoidG && w1.VoidG > w1.VoidR)) throw new Exception("w1 void");
+        if (!(w2.VoidR > w2.VoidG && w2.VoidG > w2.VoidB)) throw new Exception("w2 void");
+        if (!(w3.VoidR > w3.VoidG && w3.VoidB > w3.VoidG)) throw new Exception("w3 void");
         float rimR, rimG, rimB, rimPower, rimStrength, hullR, hullG, hullB, coreR, coreG, coreB;
         if (AsteroidsGoneRogue.WorldArenaPalette.GuardianHullR < 0.144f || AsteroidsGoneRogue.WorldArenaPalette.GuardianHullR > 0.146f) throw new Exception("hull r");
         if (AsteroidsGoneRogue.WorldArenaPalette.GuardianHullG < 0.164f || AsteroidsGoneRogue.WorldArenaPalette.GuardianHullG > 0.166f) throw new Exception("hull g");
