@@ -10160,6 +10160,7 @@ def main() -> int:
     test_enemy_bounds_within_048()
     test_hud_text_and_perk_clearance()
     test_hud_world_wave_label()
+    test_play_world_flash_hud_band()
     test_w2_floor_marks()
     test_wave_summary_and_hangar_hud()
     test_premium_050_look()
@@ -18271,6 +18272,92 @@ def test_hud_world_wave_label() -> None:
     assert "raycastTarget = false" in built
     assert "AddReadability(_worldWave, false)" in built
     assert "SetActive(false)" in built
+
+
+def test_play_world_flash_hud_band() -> None:
+    """In-play WorldBadge flash sits under WorldWave in the left HUD column."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    layout = (root / "Assets/Scripts/Core/PlayHudLayout.cs").read_text(encoding="utf-8")
+    hangar = (root / "Assets/Scripts/Core/HangarHudLayout.cs").read_text(encoding="utf-8")
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    boss = (root / "Assets/Scripts/UI/GameUi.Boss.cs").read_text(encoding="utf-8")
+
+    def const(name: str, source: str = layout) -> float:
+        match = re.search(rf"public const float {name} = ([0-9.]+)f;", source)
+        assert match, name
+        return float(match.group(1))
+
+    left = const("Left")
+    assert "public const float WorldFlashMinX = Left;" in layout
+    flash_min_x = left
+    flash_max_x = const("WorldFlashMaxX")
+    flash_min_y = const("WorldFlashMinY")
+    flash_max_y = const("WorldFlashMaxY")
+    caption_min = const("CaptionMinY")
+    medal_min_x = 0.490
+    assert "MedalRow = new ScreenBand(0.490f" in hangar
+    world_wave_bottom = caption_min - 0.008 - 0.032
+    assert abs(world_wave_bottom - 0.906) < 1e-9
+    assert flash_min_x == left == 0.012
+    assert flash_max_x == 0.28
+    assert flash_min_y == 0.720
+    assert flash_max_y == 0.892
+    assert 0.0 <= flash_min_x < flash_max_x <= 1.0
+    assert 0.0 <= flash_min_y < flash_max_y <= 1.0
+    assert flash_max_y < world_wave_bottom
+    assert world_wave_bottom - flash_max_y >= 0.014 - 1e-6
+    assert flash_max_x < medal_min_x
+    flash = (flash_min_x, flash_min_y, flash_max_x, flash_max_y)
+    bands = {
+        "caption": (left, const("CaptionMinY"), const("NarrowCap"), const("CaptionMaxY")),
+        "score": (left, const("ScoreMinY"), const("NarrowCap"), const("ScoreMaxY")),
+        "hint": (const("PlayHintMinX"), const("PlayHintMinY"), const("PlayHintMaxX"), const("PlayHintMaxY")),
+        "utility": (const("UtilityMinX"), const("UtilityMinY"), const("UtilityMaxX"), const("UtilityMaxY")),
+        "doctrine": (const("DoctrineMinX"), const("DoctrineMinY"), const("DoctrineMaxX"), const("DoctrineMaxY")),
+        "abort": (const("AbortMinX"), const("AbortMinY"), const("AbortMaxX"), const("AbortMaxY")),
+        "health": (left, const("HealthMinY"), const("NarrowCap"), const("HealthMaxY")),
+        "boss": (0.27, const("BossMinY"), 0.73, const("BossMaxY")),
+        "world_wave": (left, world_wave_bottom, 0.47, caption_min - 0.008),
+        "medal": (0.490, 0.954, 0.742, 0.998),
+    }
+    for name, band in bands.items():
+        assert not _rects_overlap(flash, band), name
+
+    assert "WorldFlashClearsHud()" in layout
+    assert "if (!WorldFlashClearsHud())" in layout
+    assert "WorldWaveBottomY()" in layout
+    assert "new Vector2(0.34f, 0.74f)" not in ui
+    assert "new Vector2(0.66f, 0.90f)" not in ui
+    assert "new Vector2(0.34f, 0.74f)" not in boss
+    assert "PlacePlayWorldBadge()" in ui
+    assert "PlayHudLayout.WorldFlashMinX" in ui
+    assert "PlayHudLayout.WorldFlashMaxX" in ui
+    assert "PlayHudLayout.WorldFlashMinY" in ui
+    assert "PlayHudLayout.WorldFlashMaxY" in ui
+    helper = ui.split("private void PlacePlayWorldBadge(int width, int height)")[1].split("private void RefreshWorldBadge()")[0]
+    assert "Screen.safeArea" in helper
+    assert "TextAnchor.UpperLeft" in helper
+    assert "HorizontalWrapMode.Wrap" in helper
+    assert "VerticalWrapMode.Truncate" in helper
+    change = ui.split("public void AnnounceWorldChange(")[1].split("public void AnnounceMedalBeat(")[0]
+    assert "PlacePlayWorldBadge()" in change
+    assert "PlaceHangarWorldBadge()" in change
+    medal = ui.split("public void AnnounceMedalBeat(string line, float seconds)")[1].split("private void Update()")[0]
+    assert "PlacePlayWorldBadge()" in medal
+    elite = ui.split("public void AnnounceEliteWave(")[1].split("public void AnnounceWorldChange(")[0]
+    assert "PlacePlayWorldBadge()" in elite
+    apply = ui.split("public void ApplyPlayHudLayout(int width, int height)")[1].split("public void RefitPlayHint()")[0]
+    assert "_worldFlashUntil" in apply
+    assert "PlacePlayWorldBadge(width, height)" in apply
+    flash_tick = ui.split("if (Time.unscaledTime < _worldFlashUntil)")[1].split("private void PulseHangarLaunch")[0]
+    assert "flashBase = playFlash ? 18 : 22" in flash_tick
+    assert "flashPulse = playFlash ? 2 : 4" in flash_tick
+    hangar_place = ui.split("private void PlaceHangarWorldBadge()")[1].split("private void PlacePlayWorldBadge()")[0]
+    assert "HangarWorldMin" in hangar_place and "HangarWorldMax" in hangar_place
+    assert "PlacePlayWorldBadge()" in boss
 
 
 def test_w2_floor_marks() -> None:

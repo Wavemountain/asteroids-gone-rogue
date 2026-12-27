@@ -23,8 +23,8 @@ namespace AsteroidsGoneRogue
             _medalBeat = string.Empty;
             _worldFlashUntil = Time.unscaledTime + 1.2f;
             _world.horizontalOverflow = HorizontalWrapMode.Wrap;
-            _world.verticalOverflow = VerticalWrapMode.Overflow;
-            Stretch(_world.rectTransform, new Vector2(0.34f, 0.74f), new Vector2(0.66f, 0.90f));
+            _world.verticalOverflow = VerticalWrapMode.Truncate;
+            PlacePlayWorldBadge();
             _world.text = _eliteBanner;
         }
 
