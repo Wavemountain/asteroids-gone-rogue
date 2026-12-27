@@ -5794,8 +5794,6 @@ def _settings_route(flags: dict) -> str:
     if flags.get("open"):
         if flags.get("escape") or flags.get("start") or flags.get("cancel") or flags.get("select") or flags.get("f1") or flags.get("scrim"):
             return "close"
-        if flags.get("playing"):
-            return "none"
         if flags.get("submit") or flags.get("gear"):
             return "activate"
         if flags.get("nav_y"):
@@ -5808,7 +5806,7 @@ def _settings_route(flags: dict) -> str:
             return "credits"
         return "none"
     if flags.get("playing") and (flags.get("escape") or flags.get("start")):
-        return "abort"
+        return "pause"
     if not flags.get("playing") and not flags.get("credits"):
         if flags.get("f1") or flags.get("select") or flags.get("gear"):
             return "open"
@@ -6343,9 +6341,9 @@ def test_settings_shell() -> None:
     assert _settings_blocks_pad(hangar) is False
     assert _settings_route({**opened, "playing": True, "escape": True}) == "close"
     assert _settings_route({**opened, "playing": True, "start": True}) == "close"
-    assert _settings_route({**opened, "playing": True, "submit": True}) == "none"
-    assert _settings_route({"playing": True, "escape": True}) == "abort"
-    assert _settings_route({"playing": True, "start": True}) == "abort"
+    assert _settings_route({**opened, "playing": True, "submit": True}) == "activate"
+    assert _settings_route({"playing": True, "escape": True}) == "pause"
+    assert _settings_route({"playing": True, "start": True}) == "pause"
     assert _settings_route({"playing": True, "f1": True}) == "none"
     assert _settings_route({"playing": True, "select": True}) == "none"
     assert _settings_blocks_pad({"open": True, "playing": True}) is False
@@ -6563,7 +6561,7 @@ def _confirm_route(flags: dict) -> str:
         return "blocked"
     if flags.get("settings_open") or flags.get("credits_visible"):
         return "none"
-    abort = flags.get("playing") and (flags.get("escape") or flags.get("start") or flags.get("abort_click"))
+    abort = flags.get("playing") and flags.get("abort_click")
     if abort:
         return "open" if flags.get("confirm_in_play", True) else "yes"
     new_run = flags.get("restart_screen") and flags.get("new_run_click")
@@ -6619,11 +6617,11 @@ def test_confirm_restart() -> None:
     assert _confirm_move_focus(1, 0) == 1
 
     closed = {"open": False, "playing": True, "confirm_in_play": True, "focus": 0}
-    assert _confirm_route({**closed, "escape": True}) == "open"
-    assert _confirm_route({**closed, "start": True}) == "open"
+    assert _confirm_route({**closed, "escape": True}) == "none"
+    assert _confirm_route({**closed, "start": True}) == "none"
     assert _confirm_route({**closed, "abort_click": True}) == "open"
-    assert _confirm_route({**closed, "confirm_in_play": False, "escape": True}) == "yes"
-    assert _confirm_route({**closed, "confirm_in_play": False, "start": True}) == "yes"
+    assert _confirm_route({**closed, "confirm_in_play": False, "escape": True}) == "none"
+    assert _confirm_route({**closed, "confirm_in_play": False, "start": True}) == "none"
     assert _confirm_route({**closed, "confirm_in_play": False, "abort_click": True}) == "yes"
     assert _confirm_route({"playing": True, "f1": True, "confirm_in_play": True}) == "none"
     hangar = {"playing": False, "restart_screen": False, "confirm_new_run": True}
@@ -6745,7 +6743,8 @@ def test_confirm_restart() -> None:
     bare_fail = {"playing": False, "restart_screen": True, "confirm_new_run": False, "start": True}
     assert _confirm_route(bare_fail) == "none"
     assert _confirm_route({**bare_fail, "confirm_new_run": True}) == "none"
-    assert _confirm_route({"playing": True, "escape": True, "confirm_in_play": True}) == "open"
+    assert _confirm_route({"playing": True, "escape": True, "confirm_in_play": True}) == "none"
+    assert _confirm_route({"playing": True, "abort_click": True, "confirm_in_play": True}) == "open"
     assert "if (!_confirmOpen && confirmAction == ConfirmAction.None)" in update
     apply = ui.split("private void ApplyConfirmRoute")[1].split("private static ConfirmKind KindForRequest")[0]
     assert "BeginConfirmClose(false)" in apply and "BeginConfirmClose(true)" in apply
@@ -10100,6 +10099,7 @@ def main() -> int:
     test_settings_shell()
     test_settings_opaque_and_reduce_row()
     test_confirm_restart()
+    test_quit_and_pause_menu()
     test_pad_nav_source()
     test_world_continue_and_hangar_readability()
     test_worlds_intro_medals()
@@ -10119,6 +10119,7 @@ def main() -> int:
     test_oc_mk2_cooldown_not_damage()
     test_first_minutes_047()
     test_speltest_047_part_a()
+    test_first_run_language_settings()
     test_honest_fail_copy()
     test_part_c_047()
     test_display_047d()
@@ -16367,7 +16368,7 @@ def test_p4_tutorial_prompt_cards() -> None:
     assert "public const int Overlay = 150" in order_src
     order = rows.split("Order =")[1].split(";")[0]
     assert order.index("ChangeControls") < order.index("ResetTutorial") < order.index("SettingsRowId.Controls")
-    assert "get { return MetaEntrySlot + 1; }" in pad
+    assert "get { return FirstSettingsSlot + 1; }" in pad
     assert "RunRng" not in ui
     assert "sortingOrder = CanvasOrder.Overlay" in ui
     assert "blocksRaycasts = false" in ui
@@ -18603,7 +18604,7 @@ def test_w2_floor_exposure() -> None:
     assert "FadeLead = -12f" in exposure and "FadeSpan = 20f" in exposure
     assert "WorldFloorExposure.ContourBand" in env
     assert "Mat_TrailRibbon" in (root / "Assets/Scripts/Hangar/HangarShipPreview.cs").read_text(encoding="utf-8")
-    w2_floor = (28 / 255, 25 / 255, 24 / 255)
+    w2_floor = (34 / 255, 26 / 255, 18 / 255)
     luma = 0.2126 * w2_floor[0] + 0.7152 * w2_floor[1] + 0.0722 * w2_floor[2]
     assert luma <= 0.15
     assert w2_floor[0] > w2_floor[2]
@@ -21088,15 +21089,31 @@ def test_arena_lift_stage1() -> None:
         return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
 
     floors = {
-        1: (22 / 255, 28 / 255, 36 / 255),
-        2: (28 / 255, 25 / 255, 24 / 255),
-        3: (23 / 255, 22 / 255, 32 / 255),
+        1: (23 / 255, 35 / 255, 44 / 255),
+        2: (34 / 255, 26 / 255, 18 / 255),
+        3: (32 / 255, 24 / 255, 44 / 255),
+    }
+    voids = {
+        1: (18 / 255, 28 / 255, 38 / 255),
+        2: (28 / 255, 22 / 255, 15 / 255),
+        3: (26 / 255, 20 / 255, 38 / 255),
     }
     for world, rgb in floors.items():
         assert luma(rgb) <= 0.15
         assert f"0x{world}" or True
-    assert floors[2][0] > floors[2][2]
-    assert luma(floors[1]) < 0.12
+    assert floors[1][2] > floors[1][1] > floors[1][0]
+    assert floors[2][0] > floors[2][1] > floors[2][2]
+    assert floors[3][0] > floors[3][1] and floors[3][2] > floors[3][1]
+    assert voids[1][2] > voids[1][1] > voids[1][0]
+    assert voids[2][0] > voids[2][1] > voids[2][2]
+    assert voids[3][0] > voids[3][1] and voids[3][2] > voids[3][1]
+    assert "Hex(0x121C26" in palette and "Hex(0x1C160F" in palette and "Hex(0x1A1426" in palette
+    assert "Hex(0x17232C" in palette and "Hex(0x221A12" in palette and "Hex(0x20182C" in palette
+    grade = (root / "Assets/Scripts/Core/PostGrade.cs").read_text(encoding="utf-8")
+    assert "row.Exposure = 0.08f;" in grade and "row.Temperature = -5f;" in grade
+    assert "row.Exposure = 0.02f;" in grade and "row.Temperature = 10f;" in grade
+    assert "row.Exposure = 0.03f;" in grade and "row.Tint = 8f;" in grade
+    assert "row.LiftB = 0.940f;" in grade and "row.LiftG = 0.980f;" in grade
 
     from roslyn_core_check import find_dotnet
 
@@ -21122,7 +21139,12 @@ class Program
         AsteroidsGoneRogue.WorldArenaPaletteRow w2 = AsteroidsGoneRogue.WorldArenaPalette.Row(2);
         float y = AsteroidsGoneRogue.WorldArenaPalette.Luma(w2.FloorR, w2.FloorG, w2.FloorB);
         if (y > 0.15f) throw new Exception("w2 luma");
-        if (w2.KeyWarmMix > 0.001f) throw new Exception("w2 amber");
+        if (w2.KeyWarmMix < 0.059f || w2.KeyWarmMix > 0.061f) throw new Exception("w2 warm");
+        AsteroidsGoneRogue.WorldArenaPaletteRow w1 = AsteroidsGoneRogue.WorldArenaPalette.Row(1);
+        AsteroidsGoneRogue.WorldArenaPaletteRow w3 = AsteroidsGoneRogue.WorldArenaPalette.Row(3);
+        if (!(w1.VoidB > w1.VoidG && w1.VoidG > w1.VoidR)) throw new Exception("w1 void");
+        if (!(w2.VoidR > w2.VoidG && w2.VoidG > w2.VoidB)) throw new Exception("w2 void");
+        if (!(w3.VoidR > w3.VoidG && w3.VoidB > w3.VoidG)) throw new Exception("w3 void");
         float rimR, rimG, rimB, rimPower, rimStrength, hullR, hullG, hullB, coreR, coreG, coreB;
         if (AsteroidsGoneRogue.WorldArenaPalette.GuardianHullR < 0.144f || AsteroidsGoneRogue.WorldArenaPalette.GuardianHullR > 0.146f) throw new Exception("hull r");
         if (AsteroidsGoneRogue.WorldArenaPalette.GuardianHullG < 0.164f || AsteroidsGoneRogue.WorldArenaPalette.GuardianHullG > 0.166f) throw new Exception("hull g");
@@ -21232,14 +21254,17 @@ def test_arena_lift_stage2() -> None:
     assert "MinCellDistance = 10f" in fuel
     assert "LayoutWorld(worldNumber) == 1" in fuel
     assert "PairCount = 3" in vent
-    assert "PairRadius = 15f" in vent
+    assert "PairRadius = 12f" in vent
     assert "BeamLength = 7.5f" in vent
     assert "BeamWidth = 2.2f" in vent
     assert "TelegraphSeconds = 1.2f" in vent
     assert "TelegraphEasySeconds = 1.5f" in vent
-    assert "ActiveSeconds = 1.8f" in vent
-    assert "CooldownSeconds = 6.5f" in vent
-    assert "CycleSeconds = 9.5f" in vent
+    assert "ActiveSeconds = 2.6f" in vent
+    assert "CooldownSeconds = 5.2f" in vent
+    assert "CycleSeconds = 9.0f" in vent
+    assert "PlayerImmunitySeconds = 2.6f" in vent
+    assert "LaneRadius = 18f" in fuel
+    assert "PlaceOnLanes" in fuel and "PlaceOnLanes" in director
     assert "StaggerSeconds = 3.0f" in vent
     assert "EnemyCycleCap = 7" in vent
     assert "BossCycleCap = 3" in vent
@@ -21331,7 +21356,101 @@ class Program
         if (AsteroidsGoneRogue.ArenaVentRules.EnabledForWave(16) != false) throw new Exception("w4 vents");
         if (AsteroidsGoneRogue.ArenaVentRules.TelegraphFor(true) != 1.5f) throw new Exception("easy");
         if (AsteroidsGoneRogue.ArenaVentRules.ActivePairCount(1.3f, false) != 1) throw new Exception("one active");
-        if (AsteroidsGoneRogue.ArenaVentRules.ActivePairCount(3.1f, false) != 0) throw new Exception("stagger gap");
+        if (AsteroidsGoneRogue.ArenaVentRules.ActivePairCount(3.9f, false) != 0) throw new Exception("stagger gap");
+        if (AsteroidsGoneRogue.ArenaVentRules.ActivePairCount(3.7f, false) != 1) throw new Exception("active window");
+        if (!(AsteroidsGoneRogue.ArenaVentRules.ActiveSeconds <= AsteroidsGoneRogue.ArenaVentRules.StaggerSeconds - 0.4f + 0.001f)) throw new Exception("active vs stagger");
+        if (!(AsteroidsGoneRogue.ArenaVentRules.CycleSeconds >= 3f * AsteroidsGoneRogue.ArenaVentRules.StaggerSeconds - 0.001f)) throw new Exception("cycle vs stagger");
+        if (!(AsteroidsGoneRogue.ArenaVentRules.PlayerImmunitySeconds >= AsteroidsGoneRogue.ArenaVentRules.ActiveSeconds - 0.001f)) throw new Exception("player immunity");
+        for (int pair = 0; pair < AsteroidsGoneRogue.ArenaVentRules.PairCount; pair++)
+        {
+            for (int easyFlag = 0; easyFlag < 2; easyFlag++)
+            {
+                bool easy = easyFlag == 1;
+                float telegraph = AsteroidsGoneRogue.ArenaVentRules.TelegraphFor(easy);
+                float start = AsteroidsGoneRogue.ArenaVentRules.PairOffset(pair) + telegraph;
+                float end = start + AsteroidsGoneRogue.ArenaVentRules.ActiveSeconds;
+                int dealt = 0;
+                int sum = 0;
+                for (float t = start; t < end - 0.0001f; t += 0.05f)
+                {
+                    int hit = AsteroidsGoneRogue.ArenaVentRules.PlayerDamageForHit(false, dealt);
+                    sum += hit;
+                    dealt += hit;
+                }
+                if (sum != 1) throw new Exception("player cycle cap");
+                dealt = 0;
+                sum = 0;
+                float cycleStart = start + AsteroidsGoneRogue.ArenaVentRules.CycleSeconds;
+                float cycleEnd = end + AsteroidsGoneRogue.ArenaVentRules.CycleSeconds;
+                for (float t = cycleStart; t < cycleEnd - 0.0001f; t += 0.05f)
+                {
+                    int hit = AsteroidsGoneRogue.ArenaVentRules.PlayerDamageForHit(false, dealt);
+                    sum += hit;
+                    dealt += hit;
+                }
+                if (sum != 1) throw new Exception("player cycle cap next");
+            }
+        }
+        int rawMax = 0;
+        for (int easyFlag = 0; easyFlag < 2; easyFlag++)
+        {
+            bool easy = easyFlag == 1;
+            for (float t = 0f; t <= 90f; t += 0.01f)
+            {
+                int raw = 0;
+                for (int pair = 0; pair < AsteroidsGoneRogue.ArenaVentRules.PairCount; pair++)
+                {
+                    if (AsteroidsGoneRogue.ArenaVentRules.PhaseAt(t, pair, easy) == AsteroidsGoneRogue.ArenaVentRules.PhaseActive)
+                    {
+                        raw++;
+                    }
+                }
+                if (raw > rawMax) rawMax = raw;
+            }
+        }
+        if (rawMax > 1) throw new Exception("raw overlap");
+        float deg = 0.01745329252f;
+        float[] cand = { 95f * deg, 185f * deg, 275f * deg, 5f * deg };
+        float[] laneX = { -2.457262f, -36.291390f, 2.457262f, 36.291390f, -32.245890f };
+        float[] laneZ = { 30.959696f, -2.880437f, -30.959696f, 2.880437f, 14.850847f };
+        float[] outA = new float[3];
+        float[] outB = new float[3];
+        float[] outC = new float[3];
+        float[] outD = new float[3];
+        int nA = AsteroidsGoneRogue.ArenaFuelCellRules.PlaceOnLanes(1, 0f, 0f, cand, 4, laneX, laneZ, 5, outA, outB);
+        int nB = AsteroidsGoneRogue.ArenaFuelCellRules.PlaceOnLanes(1, 0f, 0f, cand, 4, laneX, laneZ, 5, outC, outD);
+        if (nA != 3 || nB != 3) throw new Exception("v1 count");
+        for (int i = 0; i < 3; i++)
+        {
+            if (Math.Abs(outA[i] - outC[i]) > 0.0001f || Math.Abs(outB[i] - outD[i]) > 0.0001f) throw new Exception("v1 determinism");
+            float radius = (float)Math.Sqrt((outA[i] * outA[i]) + (outB[i] * outB[i]));
+            if (Math.Abs(radius - 18f) > 0.01f) throw new Exception("v1 radius");
+            float angle = (float)(Math.Atan2(outB[i], outA[i]) * 180.0 / Math.PI);
+            if (angle < 0f) angle += 360f;
+            float[] expect = { 95f, 185f, 275f };
+            float delta = Math.Abs(angle - expect[i]);
+            if (delta > 180f) delta = 360f - delta;
+            if (delta > 1f) throw new Exception("v1 angle");
+        }
+        float[] fbX = new float[3];
+        float[] fbZ = new float[3];
+        int nFb = AsteroidsGoneRogue.ArenaFuelCellRules.PlaceOnLanes(1, 18f, 0f, cand, 4, laneX, laneZ, 5, fbX, fbZ);
+        if (nFb != 0)
+        {
+            for (int i = 0; i < nFb; i++)
+            {
+                if (!AsteroidsGoneRogue.ArenaFuelCellRules.AcceptPlace(fbX[i], fbZ[i], 18f, 0f, fbX, fbZ, i)) throw new Exception("v1 fallback");
+            }
+        }
+        float[] bossX = new float[3];
+        float[] bossZ = new float[3];
+        int nBoss = AsteroidsGoneRogue.ArenaFuelCellRules.PlaceOnLanes(5, 0f, 0f, cand, 4, laneX, laneZ, 5, bossX, bossZ);
+        if (nBoss != 2) throw new Exception("v1 boss");
+        float[] w6X = new float[3];
+        float[] w6Z = new float[3];
+        int nW6 = AsteroidsGoneRogue.ArenaFuelCellRules.PlaceOnLanes(6, 0f, 0f, cand, 4, laneX, laneZ, 5, w6X, w6Z);
+        if (nW6 != 0) throw new Exception("v1 wave6");
+        if (!AsteroidsGoneRogue.ArenaFuelCellRules.SelfCheck()) throw new Exception("tryplace");
         if (!AsteroidsGoneRogue.ArenaVentRules.AtMostOneActive(false)) throw new Exception("overlap");
         if (!AsteroidsGoneRogue.ArenaVentRules.AtMostOneActive(true)) throw new Exception("easy overlap");
         if (AsteroidsGoneRogue.ArenaVentRules.MaxActiveDuringRun(false, 0f, 240f, 0.02f) > 1) throw new Exception("normal long");
@@ -21453,6 +21572,295 @@ def test_arena_polish_2() -> None:
     assert "HideVentBeams" in director
     assert "public static bool StartsHidden()" in vent
     assert "LongRun" not in director and "LongRun" not in plasma
+
+
+def _pause_route(flags: dict) -> str:
+    """Mirrors PauseMenuRouter.Route. Overlays consume Esc before the pause menu."""
+    if flags.get("overlay"):
+        return "none"
+    if flags.get("quit_confirm"):
+        if flags.get("escape") or flags.get("start") or flags.get("cancel") or flags.get("scrim") or flags.get("cancel_quit"):
+            return "cancel_quit"
+        if flags.get("confirm_quit") or flags.get("submit"):
+            return "quit"
+        return "blocked"
+    if flags.get("pause_open"):
+        if flags.get("escape") or flags.get("start") or flags.get("cancel") or flags.get("scrim") or flags.get("resume_click"):
+            return "resume"
+        if flags.get("settings_click"):
+            return "settings"
+        if flags.get("abort_click"):
+            return "abort"
+        if flags.get("quit_click"):
+            return "ask_quit"
+        if flags.get("submit"):
+            focus = flags.get("focus", 0)
+            if focus == 1:
+                return "settings"
+            if focus == 2:
+                return "abort"
+            if focus == 3:
+                return "ask_quit"
+            return "resume"
+        if flags.get("focus_delta"):
+            return "move"
+        return "blocked"
+    if flags.get("playing") and (flags.get("escape") or flags.get("start")):
+        return "open"
+    return "none"
+
+
+def test_quit_and_pause_menu() -> None:
+    """Hangar Quit, in-wave pause options, confirm-abort, and EN/SV keys."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    loc = (root / "Assets/Scripts/Core/Loc.cs").read_text(encoding="utf-8")
+    router = (root / "Assets/Scripts/Core/PauseMenuRouter.cs").read_text(encoding="utf-8")
+    confirm = (root / "Assets/Scripts/Core/ConfirmDialogRouter.cs").read_text(encoding="utf-8")
+    settings = (root / "Assets/Scripts/Core/SettingsInputRouter.cs").read_text(encoding="utf-8")
+    layout = (root / "Assets/Scripts/Core/HangarHudLayout.cs").read_text(encoding="utf-8")
+
+    assert "Application.Quit()" in ui
+    assert "HangarQuit" in ui and "OnHangarQuit" in ui
+    assert 'Loc.T("ui.quit", "Quit")' in ui
+    assert "HangarQuit.Visible(playing)" in ui
+    assert "HangarHudLayout.HangarQuit.MinX" in ui
+    assert "QuitClearsHangarChrome" in layout
+    assert "ScreenBand HangarQuit" in layout
+
+    assert "class PauseMenuRouter" in router
+    assert "OpenPauseMenu" in ui and "PauseRoot" in ui and "PausePanel" in ui
+    assert 'Loc.T("ui.pause.resume", "Resume")' in ui
+    assert 'Loc.T("ui.settings", "Settings")' in ui
+    assert 'Loc.T("ui.pause.abort", "Abort to Hangar")' in ui
+    assert 'Loc.T("ui.pause.quit", "Quit to Desktop")' in ui
+    assert "OpenSettingsFromPause" in ui
+    assert "FinishSettingsClose" in ui
+    finish_settings = ui.split("private void FinishSettingsClose()")[1].split("private void")[0]
+    assert "_pauseSession" in finish_settings and "ShowPauseMenu()" in finish_settings
+    assert "AbortFromPause" in ui
+    abort_from_pause = ui.split("private void AbortFromPause()")[1].split("private void")[0]
+    assert "ConfirmRestartInPlay" in abort_from_pause
+    assert "OpenConfirm(ConfirmKind.AbortWave)" in abort_from_pause
+    assert "OnAbort()" in abort_from_pause
+    assert "ConfirmKind.QuitDesktop" in ui
+    assert "AskQuit" in ui
+    assert "Time.timeScale = ConfirmPause.TimeScale" in ui
+    assert "pauseHeld" in ui
+    assert "PlayPause" in settings
+    assert "request.Playing && request.AbortClick" in confirm
+    assert "request.Escape || request.Start || request.AbortClick" not in confirm
+
+    swedish = loc.split("private static readonly Dictionary")[1].split("};")[0]
+    for key, sv in (
+        ("ui.quit", "Avsluta"),
+        ("ui.pause.resume", "Fortsätt"),
+        ("ui.settings", "Inställningar"),
+        ("ui.pause.abort", "Avbryt till hangar"),
+        ("ui.pause.quit", "Avsluta"),
+        ("ui.pause.title", "Paus"),
+        ("ui.confirm.quit_title", "Avsluta spelet?"),
+        ("ui.confirm.quit_body", "Stäng och återgå till skrivbordet?"),
+    ):
+        assert f'"{key}"' in swedish, key
+        assert sv in swedish, sv
+        assert f'"{key}"' in loc
+
+    live = {"playing": True}
+    assert _pause_route({**live, "escape": True}) == "open"
+    assert _pause_route({**live, "start": True}) == "open"
+    paused = {"playing": True, "pause_open": True}
+    assert _pause_route({**paused, "escape": True}) == "resume"
+    assert _pause_route({**paused, "resume_click": True}) == "resume"
+    assert _pause_route({**paused, "settings_click": True}) == "settings"
+    assert _pause_route({**paused, "abort_click": True}) == "abort"
+    assert _pause_route({**paused, "quit_click": True}) == "ask_quit"
+    assert _pause_route({**paused, "overlay": True, "escape": True}) == "none"
+    assert _pause_route({"playing": True, "pause_open": True, "quit_confirm": True, "escape": True}) == "cancel_quit"
+    assert _pause_route({"hangar": True}) == "none"
+    assert _settings_route({"playing": True, "escape": True}) == "pause"
+    assert _settings_route({"open": True, "playing": True, "escape": True}) == "close"
+    assert _confirm_route({"playing": True, "abort_click": True, "confirm_in_play": True}) == "open"
+    assert _confirm_route({"playing": True, "abort_click": True, "confirm_in_play": False}) == "yes"
+    update = ui.split("private void Update()")[1].split("private void PulseHangarLaunch")[0]
+    assert update.index("RebindConsumesInput()") < update.index("SettingsInputRouter.Route")
+    assert update.index("ConfirmDialogRouter.Route") < update.index("OpenPauseMenu()")
+    assert "TickPauseMenu()" in update
+
+
+def _first_run_header_rects() -> dict[str, tuple[float, float, float, float]]:
+    """Normalized card rects for the first-run header chrome."""
+    return {
+        "lang": (0.04, 0.875, 0.20, 0.965),
+        "title": (0.22, 0.86, 0.70, 0.97),
+        "settings": (0.72, 0.875, 0.96, 0.965),
+        "easy": (0.04, 0.40, 0.34, 0.82),
+        "normal": (0.35, 0.40, 0.65, 0.82),
+        "hard": (0.66, 0.40, 0.96, 0.82),
+        "go": (0.04, 0.08, 0.48, 0.32),
+        "skip": (0.52, 0.08, 0.96, 0.32),
+    }
+
+
+def _rects_overlap(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def _first_run_settings_flow(state: dict, event: str) -> dict:
+    """Empty-save chooser stays pending while language or Settings is used."""
+    nxt = dict(state)
+    if event == "toggle_lang":
+        nxt["language"] = "sv" if nxt.get("language") == "en" else "en"
+        nxt["chooser"] = True
+        nxt["difficulty_chosen"] = False
+        return nxt
+    if event == "open_settings":
+        nxt["settings"] = True
+        nxt["modal_visible"] = False
+        nxt["chooser"] = True
+        nxt["difficulty_chosen"] = False
+        return nxt
+    if event == "settings_lang":
+        nxt["language"] = "sv" if nxt.get("language") == "en" else "en"
+        nxt["chooser"] = True
+        nxt["difficulty_chosen"] = False
+        return nxt
+    if event in ("close_settings", "escape_settings"):
+        nxt["settings"] = False
+        nxt["modal_visible"] = True
+        nxt["chooser"] = True
+        nxt["difficulty_chosen"] = False
+        return nxt
+    if event == "escape_chooser":
+        if nxt.get("settings"):
+            return _first_run_settings_flow(nxt, "escape_settings")
+        nxt["chooser"] = False
+        nxt["difficulty_chosen"] = True
+        return nxt
+    return nxt
+
+
+def test_first_run_language_settings() -> None:
+    """First-run chooser exposes EN/SV and Settings, then refreshes live copy."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    rules = (root / "Assets/Scripts/Core/FirstRunRules.cs").read_text(encoding="utf-8")
+    loc = (root / "Assets/Scripts/Core/Loc.cs").read_text(encoding="utf-8")
+    pad = (root / "Assets/Scripts/Core/HangarPadNav.cs").read_text(encoding="utf-8")
+
+    build = ui.split("private void BuildFirstStart(")[1].split("private static void FitFirstStartChromeLabel")[0]
+    assert 'CreateButton("FirstLang"' in build
+    assert 'CreateButton("FirstSettings"' in build
+    assert "OnFirstLanguage" in build and "OnFirstSettings" in build
+    assert "new Vector2(0.04f, 0.875f)" in build and "new Vector2(0.20f, 0.965f)" in build
+    assert "new Vector2(0.72f, 0.875f)" in build and "new Vector2(0.96f, 0.965f)" in build
+    assert "new Vector2(0.22f, 0.86f)" in build and "new Vector2(0.70f, 0.97f)" in build
+
+    paint = ui.split("private void PaintFirstStartChoices()")[1].split("private void OnFirstLanguage")[0]
+    assert "FirstLanguageToggleLabel()" in paint
+    assert "FirstSettingsLabel()" in paint
+    assert "FirstDifficultyTitle()" in paint
+    assert "EasyChoiceLabel()" in paint and "SkipTutorialLabel()" in paint
+
+    assert 'Loc.T("ui.first_lang", "EN / SV")' in rules
+    assert 'Loc.T("ui.settings", "Settings")' in rules
+    swedish = loc.split("private static readonly Dictionary")[1].split("};")[0]
+    assert '"ui.first_lang"' in swedish and "SV / EN" in swedish
+    assert '"ui.settings"' in swedish and "Inställningar" in swedish
+    assert '"ui.first_diff_title"' in swedish and "Välj svårighet" in swedish
+
+    lang_click = ui.split("private void OnFirstLanguage()")[1].split("private void OnFirstSettings")[0]
+    assert "CycleSettingsLanguage()" in lang_click
+    pick = ui.split("private void OnPickLanguage(GameLanguage language)")[1].split("private void BuildDifficultyPicker")[0]
+    assert "Loc.SetLanguage(language)" in pick and "Refresh();" in pick
+    refresh = ui.split("public void Refresh()")[1].split("private void")[0]
+    assert "RefreshFirstStart()" in refresh
+    assert "ApplyLocalizedStaticLabels()" in refresh
+
+    open_settings = ui.split("private void OpenSettings()")[1].split("private void CloseSettingsFromScrim")[0]
+    assert "FirstStartOpen()" in open_settings
+    assert "_firstStartRoot.SetActive(false)" in open_settings
+    assert "_settingsRoot.transform.SetAsLastSibling()" in open_settings
+    finish = ui.split("private void FinishSettingsClose()")[1].split("private void RestoreFirstStartAfterSettings")[0]
+    assert "FirstStartOpen()" in finish and "RestoreFirstStartAfterSettings()" in finish
+    restore = ui.split("private void RestoreFirstStartAfterSettings()")[1].split("private void DismissSettingsForPlay")[0]
+    assert "_firstStartRoot.SetActive(true)" in restore
+    assert "PaintFirstStartChoices()" in restore
+    assert "ConfirmFirstStart" not in restore and "SkipFirstStart" not in restore
+    assert "MarkDifficultyChosen" not in restore
+
+    refresh_first = ui.split("private void RefreshFirstStart()")[1].split("private void PaintFirstStartChoices")[0]
+    assert "open && !_settingsOpen" in refresh_first
+    assert "PaintFirstStartChoices()" in refresh_first
+
+    update = ui.split("private void Update()")[1].split("private void PulseHangarLaunch")[0]
+    assert "holdFirstStart && _settingsOpen" in update
+    assert "holdFirstStart && !_settingsOpen" in update
+    assert "KeyCode.F1" in update and "JoystickButton6" in update
+    assert update.index("ConfirmDialogRouter.Route") < update.index("SettingsInputRouter.Route")
+    consume = ui.split("private bool ConsumeFirstStartInput()")[1].split("private bool ConsumeTutorialSkip")[0]
+    assert "SkipFirstStart" in consume
+    assert update.index("holdFirstStart && !_settingsOpen") < update.index("ConsumeFirstStartInput()")
+
+    settings_click = ui.split("private void OnFirstSettings()")[1].split("private void OnFirstEasy")[0]
+    assert "OpenSettings()" in settings_click
+    assert "ConfirmFirstStart" not in settings_click
+
+    assert "FirstLangSlot" in pad and "FirstSettingsSlot" in pad
+    assert "slot == FirstLangSlot" in pad and "slot == FirstSettingsSlot" in pad
+    assert "HangarPadNav.FirstLangSlot" in ui and "HangarPadNav.FirstSettingsSlot" in ui
+
+    rects = _first_run_header_rects()
+    names = list(rects)
+    for i, left in enumerate(names):
+        for right in names[i + 1 :]:
+            assert not _rects_overlap(rects[left], rects[right]), (left, right)
+
+    labels = {
+        "lang": (("EN / SV", 16), ("SV / EN", 16)),
+        "title": (("Choose difficulty", 26), ("Välj svårighet", 26)),
+        "settings": (("Settings", 16), ("Inställningar", 16)),
+    }
+    for width, height in ((1920, 1080), (3440, 1440)):
+        scale = _canvas_scale(width, height)
+        canvas_w = width / scale
+        canvas_h = height / scale
+        card_w = (0.82 - 0.18) * canvas_w
+        card_h = (0.84 - 0.16) * canvas_h
+        for name, pairs in labels.items():
+            x0, y0, x1, y1 = rects[name]
+            box_w = (x1 - x0) * card_w
+            box_h = (y1 - y0) * card_h
+            for text, size in pairs:
+                assert _estimate_width(text, size) <= box_w, (width, height, name, text, box_w)
+                assert _kenney_future_width(text, size) <= box_w * 1.05, (width, height, name, text, box_w)
+                assert size <= box_h, (width, height, name, text, box_h)
+
+    state = {
+        "language": "en",
+        "chooser": True,
+        "settings": False,
+        "modal_visible": True,
+        "difficulty_chosen": False,
+    }
+    state = _first_run_settings_flow(state, "toggle_lang")
+    assert state["language"] == "sv" and state["chooser"] and not state["difficulty_chosen"]
+    state = _first_run_settings_flow(state, "open_settings")
+    assert state["settings"] and not state["modal_visible"] and state["chooser"]
+    state = _first_run_settings_flow(state, "settings_lang")
+    assert state["language"] == "en" and state["settings"] and not state["difficulty_chosen"]
+    state = _first_run_settings_flow(state, "escape_settings")
+    assert not state["settings"] and state["modal_visible"] and state["chooser"]
+    assert not state["difficulty_chosen"]
+    state = _first_run_settings_flow(state, "open_settings")
+    state = _first_run_settings_flow(state, "close_settings")
+    assert state["modal_visible"] and state["chooser"] and not state["difficulty_chosen"]
+    blocked = _first_run_settings_flow({**state, "settings": True, "modal_visible": False}, "escape_chooser")
+    assert blocked["settings"] is False and blocked["chooser"] and not blocked["difficulty_chosen"]
 
 
 def test_standalone_win64_build_entry() -> None:

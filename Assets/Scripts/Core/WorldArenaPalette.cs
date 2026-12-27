@@ -378,12 +378,12 @@ namespace AsteroidsGoneRogue
             WorldArenaPaletteRow w1 = Row(1);
             WorldArenaPaletteRow w2 = Row(2);
             WorldArenaPaletteRow w3 = Row(3);
-            if (!Near(w1.FloorR, 22f / 255f) || !Near(w2.FloorR, 28f / 255f) || !Near(w3.FloorB, 32f / 255f))
+            if (!Near(w1.FloorR, 23f / 255f) || !Near(w2.FloorR, 34f / 255f) || !Near(w3.FloorB, 44f / 255f))
             {
                 return false;
             }
 
-            if (!Near(w1.VoidR, 16f / 255f) || !Near(w2.VoidG, 20f / 255f) || !Near(w3.VoidB, 24f / 255f))
+            if (!Near(w1.VoidR, 18f / 255f) || !Near(w2.VoidG, 22f / 255f) || !Near(w3.VoidB, 38f / 255f))
             {
                 return false;
             }
@@ -395,8 +395,9 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
-            if (Luma(w1.FloorLitR, w1.FloorLitG, w1.FloorLitB) > 0.146f
-                || Luma(w2.FloorLitR, w2.FloorLitG, w2.FloorLitB) > 0.129f)
+            if (Luma(w1.FloorLitR, w1.FloorLitG, w1.FloorLitB) > FloorLumaCap
+                || Luma(w2.FloorLitR, w2.FloorLitG, w2.FloorLitB) > FloorLumaCap
+                || Luma(w3.FloorLitR, w3.FloorLitG, w3.FloorLitB) > FloorLumaCap)
             {
                 return false;
             }
@@ -406,7 +407,7 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
-            if (w2.KeyWarmMix > 0.001f || w1.KeyWarmMix > 0.081f || w3.KeyWarmMix > 0.081f)
+            if (w1.KeyWarmMix > 0.001f || w2.KeyWarmMix < 0.059f || w2.KeyWarmMix > 0.061f || w3.KeyWarmMix > 0.001f)
             {
                 return false;
             }
@@ -438,7 +439,7 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
-            if (!Near(w1.GridA, 0.11f) || !Near(w2.GridA, 0.10f) || !Near(w3.GridA, 0.10f))
+            if (!Near(w1.GridA, 0.14f) || !Near(w2.GridA, 0.14f) || !Near(w3.GridA, 0.14f))
             {
                 return false;
             }
@@ -517,25 +518,25 @@ namespace AsteroidsGoneRogue
             row.BossBlobAlpha = 0.90f;
             if (source == 2)
             {
-                Hex(0x151412, out row.VoidR, out row.VoidG, out row.VoidB);
-                Hex(0x1C1918, out row.FloorR, out row.FloorG, out row.FloorB);
-                Hex(0x24201E, out row.FloorLitR, out row.FloorLitG, out row.FloorLitB);
-                Hex(0x6E6A66, out row.GridR, out row.GridG, out row.GridB);
-                row.GridA = 0.10f;
-                Hex(0x181615, out row.FogR, out row.FogG, out row.FogB);
-                Hex(0xC4BBB4, out row.StarR, out row.StarG, out row.StarB);
-                Hex(0x382C2A, out row.NebulaR, out row.NebulaG, out row.NebulaB);
-                row.NebulaA = 0.26f;
-                Hex(0xF0EAE4, out row.KeyR, out row.KeyG, out row.KeyB);
-                row.KeyIntensity = 1.15f;
-                row.KeyWarmMix = 0f;
-                Hex(0xC4B8B0, out row.DecorKeyR, out row.DecorKeyG, out row.DecorKeyB);
-                row.DecorKeyIntensity = 0.50f;
-                Hex(0x6AA8C8, out row.RimR, out row.RimG, out row.RimB);
-                row.RimIntensity = 0.48f;
-                Hex(0x6B5E58, out row.UnderR, out row.UnderG, out row.UnderB);
+                Hex(0x1C160F, out row.VoidR, out row.VoidG, out row.VoidB);
+                Hex(0x221A12, out row.FloorR, out row.FloorG, out row.FloorB);
+                Hex(0x2A2118, out row.FloorLitR, out row.FloorLitG, out row.FloorLitB);
+                Hex(0x8C735C, out row.GridR, out row.GridG, out row.GridB);
+                row.GridA = 0.14f;
+                Hex(0x1E1812, out row.FogR, out row.FogG, out row.FogB);
+                Hex(0xC8B8A4, out row.StarR, out row.StarG, out row.StarB);
+                Hex(0x4A382C, out row.NebulaR, out row.NebulaG, out row.NebulaB);
+                row.NebulaA = 0.24f;
+                Hex(0xE6D8C8, out row.KeyR, out row.KeyG, out row.KeyB);
+                row.KeyIntensity = 1.08f;
+                row.KeyWarmMix = 0.06f;
+                Hex(0xC4B4A4, out row.DecorKeyR, out row.DecorKeyG, out row.DecorKeyB);
+                row.DecorKeyIntensity = 0.48f;
+                Hex(0x8A7564, out row.RimR, out row.RimG, out row.RimB);
+                row.RimIntensity = 0.42f;
+                Hex(0x6B5848, out row.UnderR, out row.UnderG, out row.UnderB);
                 row.UnderIntensity = 1.2f;
-                Hex(0x1C1A18, out row.AmbientR, out row.AmbientG, out row.AmbientB);
+                Hex(0x221C16, out row.AmbientR, out row.AmbientG, out row.AmbientB);
                 Hex(0x6AA8C8, out row.PropRimR, out row.PropRimG, out row.PropRimB);
                 row.ShipBlobAlpha = 0.78f;
                 row.BossBlobAlpha = 0.84f;
@@ -546,46 +547,47 @@ namespace AsteroidsGoneRogue
 
             if (source == 3)
             {
-                Hex(0x121118, out row.VoidR, out row.VoidG, out row.VoidB);
-                Hex(0x171620, out row.FloorR, out row.FloorG, out row.FloorB);
-                Hex(0x1F1E2B, out row.FloorLitR, out row.FloorLitG, out row.FloorLitB);
-                Hex(0x646E94, out row.GridR, out row.GridG, out row.GridB);
-                row.GridA = 0.10f;
-                Hex(0x14131E, out row.FogR, out row.FogG, out row.FogB);
-                Hex(0xB0B8DC, out row.StarR, out row.StarG, out row.StarB);
-                Hex(0x2C2847, out row.NebulaR, out row.NebulaG, out row.NebulaB);
-                Hex(0xE4EAFA, out row.KeyR, out row.KeyG, out row.KeyB);
-                row.KeyIntensity = 1.22f;
-                row.KeyWarmMix = 0.08f;
-                Hex(0xB8BCE0, out row.DecorKeyR, out row.DecorKeyG, out row.DecorKeyB);
-                row.DecorKeyIntensity = 0.55f;
-                Hex(0x769EC4, out row.RimR, out row.RimG, out row.RimB);
-                row.RimIntensity = 0.50f;
-                Hex(0x5E6490, out row.UnderR, out row.UnderG, out row.UnderB);
-                row.UnderIntensity = 1.4f;
-                Hex(0x181724, out row.AmbientR, out row.AmbientG, out row.AmbientB);
+                Hex(0x1A1426, out row.VoidR, out row.VoidG, out row.VoidB);
+                Hex(0x20182C, out row.FloorR, out row.FloorG, out row.FloorB);
+                Hex(0x282038, out row.FloorLitR, out row.FloorLitG, out row.FloorLitB);
+                Hex(0x746890, out row.GridR, out row.GridG, out row.GridB);
+                row.GridA = 0.14f;
+                Hex(0x1C1628, out row.FogR, out row.FogG, out row.FogB);
+                Hex(0xC0B4D4, out row.StarR, out row.StarG, out row.StarB);
+                Hex(0x3A2E52, out row.NebulaR, out row.NebulaG, out row.NebulaB);
+                row.NebulaA = 0.26f;
+                Hex(0xE2DDF0, out row.KeyR, out row.KeyG, out row.KeyB);
+                row.KeyIntensity = 1.12f;
+                row.KeyWarmMix = 0f;
+                Hex(0xC0B8D8, out row.DecorKeyR, out row.DecorKeyG, out row.DecorKeyB);
+                row.DecorKeyIntensity = 0.52f;
+                Hex(0x8A7EAE, out row.RimR, out row.RimG, out row.RimB);
+                row.RimIntensity = 0.46f;
+                Hex(0x5E5478, out row.UnderR, out row.UnderG, out row.UnderB);
+                row.UnderIntensity = 1.3f;
+                Hex(0x1C1826, out row.AmbientR, out row.AmbientG, out row.AmbientB);
                 Hex(0x769EC4, out row.PropRimR, out row.PropRimG, out row.PropRimB);
                 return row;
             }
 
-            Hex(0x10151C, out row.VoidR, out row.VoidG, out row.VoidB);
-            Hex(0x161C24, out row.FloorR, out row.FloorG, out row.FloorB);
-            Hex(0x1E2630, out row.FloorLitR, out row.FloorLitG, out row.FloorLitB);
-            Hex(0x5A7D96, out row.GridR, out row.GridG, out row.GridB);
-            row.GridA = 0.11f;
-            Hex(0x11161F, out row.FogR, out row.FogG, out row.FogB);
+            Hex(0x121C26, out row.VoidR, out row.VoidG, out row.VoidB);
+            Hex(0x17232C, out row.FloorR, out row.FloorG, out row.FloorB);
+            Hex(0x1C2A34, out row.FloorLitR, out row.FloorLitG, out row.FloorLitB);
+            Hex(0x6A9BB0, out row.GridR, out row.GridG, out row.GridB);
+            row.GridA = 0.14f;
+            Hex(0x141E28, out row.FogR, out row.FogG, out row.FogB);
             Hex(0xA6C2DC, out row.StarR, out row.StarG, out row.StarB);
-            Hex(0x263B54, out row.NebulaR, out row.NebulaG, out row.NebulaB);
-            Hex(0xE8F0FF, out row.KeyR, out row.KeyG, out row.KeyB);
-            row.KeyIntensity = 1.20f;
-            row.KeyWarmMix = 0.08f;
+            Hex(0x2A455C, out row.NebulaR, out row.NebulaG, out row.NebulaB);
+            Hex(0xD7E6F2, out row.KeyR, out row.KeyG, out row.KeyB);
+            row.KeyIntensity = 1.15f;
+            row.KeyWarmMix = 0f;
             Hex(0xB8CCE0, out row.DecorKeyR, out row.DecorKeyG, out row.DecorKeyB);
             row.DecorKeyIntensity = 0.55f;
             Hex(0x6AA8C8, out row.RimR, out row.RimG, out row.RimB);
             row.RimIntensity = 0.45f;
             Hex(0x5A7D96, out row.UnderR, out row.UnderG, out row.UnderB);
             row.UnderIntensity = 1.4f;
-            Hex(0x171E28, out row.AmbientR, out row.AmbientG, out row.AmbientB);
+            Hex(0x15202A, out row.AmbientR, out row.AmbientG, out row.AmbientB);
             Hex(0x6AA8C8, out row.PropRimR, out row.PropRimG, out row.PropRimB);
             return row;
         }

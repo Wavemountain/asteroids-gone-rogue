@@ -13,6 +13,7 @@ namespace AsteroidsGoneRogue
         HangarEscape = 8,
         HangarStart = 9,
         HangarBack = 10,
+        PlayPause = 11,
     }
 
     public struct SettingsInputFlags
@@ -34,7 +35,8 @@ namespace AsteroidsGoneRogue
 
     /// <summary>
     /// Pure hangar shortcut router. Settings consumes Esc, Start, B, and Submit
-    /// before credits, play-abort, and hangar handlers. A wave never opens it.
+    /// before credits, play-pause, and hangar handlers. A live wave opens
+    /// settings only from the pause menu.
     /// </summary>
     public static class SettingsInputRouter
     {
@@ -69,11 +71,6 @@ namespace AsteroidsGoneRogue
                     return SettingsRoute.CloseSave;
                 }
 
-                if (flags.Playing)
-                {
-                    return SettingsRoute.None;
-                }
-
                 if (flags.Submit || flags.Gear)
                 {
                     return SettingsRoute.Activate;
@@ -104,7 +101,7 @@ namespace AsteroidsGoneRogue
 
             if (flags.Playing && (flags.Escape || flags.Start))
             {
-                return SettingsRoute.PlayAbort;
+                return SettingsRoute.PlayPause;
             }
 
             if (!flags.Playing && !flags.CreditsVisible)
