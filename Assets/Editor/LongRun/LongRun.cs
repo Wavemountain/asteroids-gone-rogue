@@ -258,6 +258,15 @@ namespace AsteroidsGoneRogue.EditorTools
         static float _holdAt = -1f;
         static float _senseAt = -1f;
         static LongRunPilot.Stick _held;
+        // Arena patrol sweep (harness only): used when no shootable target is on screen.
+        const float PatrolWaypointRadius = 16f;
+        const float PatrolArriveRadius = 5f;
+        const float PatrolDwellSeconds = 6f;
+        const float PatrolEdgeRadius = 24f;
+        const int PatrolWaypointCount = 8;
+        static bool _patrolSweepActive;
+        static int _patrolWaypoint;
+        static float _patrolWaypointAt;
         static string _lastError = string.Empty;
         static long _lastErrorUtc;
         static string _lastNearest = string.Empty;
@@ -2181,6 +2190,8 @@ namespace AsteroidsGoneRogue.EditorTools
 
             LongRunPilot.KeepOutPillar(ref stick, pos.x, pos.z, ArenaMechanicsDirector.RingActive);
             _held = stick;
+            ApplyArenaPatrolSweep(ref stick, pos, now);
+            _held = stick;
 
             if (string.IsNullOrEmpty(stick.Maneuver))
             {
@@ -2204,6 +2215,158 @@ namespace AsteroidsGoneRogue.EditorTools
             LongRunDeathLog.NoteChosen(stick.MoveX, stick.MoveY, stick.AimX, stick.AimY, stick.Fire);
             NoteNearest(pos);
             NoteGlance(state, ship, pos);
+        }
+
+        static void PatrolWaypointPosition(int index, out float x, out float z)
+        {
+            // Even indices: quadrant diagonals. Odd indices: axis points between them.
+            float angle = (45f + (45f * index)) * 0.0174533f;
+            x = PatrolWaypointRadius * (float)System.Math.Cos(angle);
+            z = PatrolWaypointRadius * (float)System.Math.Sin(angle);
+        }
+
+        static bool HasVisibleCombatTarget()
+        {
+            for (int index = 0; index < _seenCount; index++)
+            {
+                if (Threats[index].Kind == LongRunPilot.KindShot)
+                {
+                    continue;
+                }
+
+                // Arena hazards (vents, telegraphs) are not targets; asteroids, enemies,
+                // the guardian and fuel cells are.
+                if (Threats[index].Role != LongRunPilot.RoleTelegraph)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        static bool HasVisibleShot()
+        {
+            for (int index = 0; index < _seenCount; index++)
+            {
+                if (Threats[index].Kind == LongRunPilot.KindShot)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Sweeps the arena through fixed waypoints while the wave still has threats but
+        // nothing shootable is on screen. Only rewrites the normal move/aim stick that is
+        // fed to the player input pump; never reads off-screen objects or moves the ship.
+        static void ApplyArenaPatrolSweep(ref LongRunPilot.Stick stick, Vector3 pos, float now)
+        {
+            bool waveActive = _waveRemaining > 0;
+            if (!waveActive || HasVisibleCombatTarget() || HasVisibleShot() || stick.Maneuver == "pillar")
+            {
+                _patrolSweepActive = false;
+                return;
+            }
+
+            if (!_patrolSweepActive)
+            {
+                // Entering the sweep: head for the waypoint furthest from the ship so it
+                // leaves the edge it is near and crosses the arena.
+                int furthest = 0;
+                float furthestSq = -1f;
+                for (int index = 0; index < PatrolWaypointCount; index++)
+                {
+                    float wx;
+                    float wz;
+                    PatrolWaypointPosition(index, out wx, out wz);
+                    float dx = wx - pos.x;
+                    float dz = wz - pos.z;
+                    float sq = (dx * dx) + (dz * dz);
+                    if (sq > furthestSq)
+                    {
+                        furthestSq = sq;
+                        furthest = index;
+                    }
+                }
+
+                _patrolWaypoint = furthest;
+                _patrolWaypointAt = now;
+                _patrolSweepActive = true;
+            }
+
+            float targetX;
+            float targetZ;
+            PatrolWaypointPosition(_patrolWaypoint, out targetX, out targetZ);
+            float toX = targetX - pos.x;
+            float toZ = targetZ - pos.z;
+            float toDist = (float)System.Math.Sqrt((toX * toX) + (toZ * toZ));
+            if (toDist <= PatrolArriveRadius || now - _patrolWaypointAt >= PatrolDwellSeconds)
+            {
+                _patrolWaypoint = (_patrolWaypoint + 1) % PatrolWaypointCount;
+                _patrolWaypointAt = now;
+                PatrolWaypointPosition(_patrolWaypoint, out targetX, out targetZ);
+                toX = targetX - pos.x;
+                toZ = targetZ - pos.z;
+                toDist = (float)System.Math.Sqrt((toX * toX) + (toZ * toZ));
+            }
+
+            float dirX = 0f;
+            float dirZ = 1f;
+            if (toDist > 0.001f)
+            {
+                dirX = toX / toDist;
+                dirZ = toZ / toDist;
+            }
+
+            // Stay off the arena rim: bias inward when close to the boundary.
+            float originSq = (pos.x * pos.x) + (pos.z * pos.z);
+            if (originSq > PatrolEdgeRadius * PatrolEdgeRadius)
+            {
+                float origin = (float)System.Math.Sqrt(originSq);
+                float inward = (origin - PatrolEdgeRadius) / 6f;
+                if (inward > 1f)
+                {
+                    inward = 1f;
+                }
+
+                dirX -= (pos.x / origin) * inward;
+                dirZ -= (pos.z / origin) * inward;
+            }
+
+            // Keep the pilot's own hazard reaction (vent/telegraph avoidance) blended in.
+            string maneuver = stick.Maneuver ?? string.Empty;
+            bool avoiding = maneuver == "contact" || maneuver == "standoff" || maneuver == "sidestep" || maneuver == "sidestep-shot";
+            if (avoiding)
+            {
+                dirX += stick.MoveX * 0.9f;
+                dirZ += stick.MoveY * 0.9f;
+            }
+
+            float dirSq = (dirX * dirX) + (dirZ * dirZ);
+            if (dirSq > 0.0001f)
+            {
+                float dirLen = (float)System.Math.Sqrt(dirSq);
+                dirX /= dirLen;
+                dirZ /= dirLen;
+            }
+            else
+            {
+                dirX = 0f;
+                dirZ = 1f;
+            }
+
+            stick.MoveX = dirX;
+            stick.MoveY = dirZ;
+            if (!avoiding)
+            {
+                stick.AimX = dirX;
+                stick.AimY = dirZ;
+            }
+
+            stick.Maneuver = "patrol";
+            stick.Prio = "patrol";
         }
 
         static int CollectAsteroids(Camera camera, Vector3 pos, int count, float now)
