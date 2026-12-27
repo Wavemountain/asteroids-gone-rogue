@@ -10119,6 +10119,7 @@ def main() -> int:
     test_oc_mk2_cooldown_not_damage()
     test_first_minutes_047()
     test_speltest_047_part_a()
+    test_first_run_language_settings()
     test_honest_fail_copy()
     test_part_c_047()
     test_display_047d()
@@ -16363,7 +16364,7 @@ def test_p4_tutorial_prompt_cards() -> None:
     assert "public const int Overlay = 150" in order_src
     order = rows.split("Order =")[1].split(";")[0]
     assert order.index("ChangeControls") < order.index("ResetTutorial") < order.index("SettingsRowId.Controls")
-    assert "get { return MetaEntrySlot + 1; }" in pad
+    assert "get { return FirstSettingsSlot + 1; }" in pad
     assert "RunRng" not in ui
     assert "sortingOrder = CanvasOrder.Overlay" in ui
     assert "blocksRaycasts = false" in ui
@@ -21586,6 +21587,179 @@ def test_quit_and_pause_menu() -> None:
     assert update.index("RebindConsumesInput()") < update.index("SettingsInputRouter.Route")
     assert update.index("ConfirmDialogRouter.Route") < update.index("OpenPauseMenu()")
     assert "TickPauseMenu()" in update
+
+
+def _first_run_header_rects() -> dict[str, tuple[float, float, float, float]]:
+    """Normalized card rects for the first-run header chrome."""
+    return {
+        "lang": (0.04, 0.875, 0.20, 0.965),
+        "title": (0.22, 0.86, 0.70, 0.97),
+        "settings": (0.72, 0.875, 0.96, 0.965),
+        "easy": (0.04, 0.40, 0.34, 0.82),
+        "normal": (0.35, 0.40, 0.65, 0.82),
+        "hard": (0.66, 0.40, 0.96, 0.82),
+        "go": (0.04, 0.08, 0.48, 0.32),
+        "skip": (0.52, 0.08, 0.96, 0.32),
+    }
+
+
+def _rects_overlap(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def _first_run_settings_flow(state: dict, event: str) -> dict:
+    """Empty-save chooser stays pending while language or Settings is used."""
+    nxt = dict(state)
+    if event == "toggle_lang":
+        nxt["language"] = "sv" if nxt.get("language") == "en" else "en"
+        nxt["chooser"] = True
+        nxt["difficulty_chosen"] = False
+        return nxt
+    if event == "open_settings":
+        nxt["settings"] = True
+        nxt["modal_visible"] = False
+        nxt["chooser"] = True
+        nxt["difficulty_chosen"] = False
+        return nxt
+    if event == "settings_lang":
+        nxt["language"] = "sv" if nxt.get("language") == "en" else "en"
+        nxt["chooser"] = True
+        nxt["difficulty_chosen"] = False
+        return nxt
+    if event in ("close_settings", "escape_settings"):
+        nxt["settings"] = False
+        nxt["modal_visible"] = True
+        nxt["chooser"] = True
+        nxt["difficulty_chosen"] = False
+        return nxt
+    if event == "escape_chooser":
+        if nxt.get("settings"):
+            return _first_run_settings_flow(nxt, "escape_settings")
+        nxt["chooser"] = False
+        nxt["difficulty_chosen"] = True
+        return nxt
+    return nxt
+
+
+def test_first_run_language_settings() -> None:
+    """First-run chooser exposes EN/SV and Settings, then refreshes live copy."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    rules = (root / "Assets/Scripts/Core/FirstRunRules.cs").read_text(encoding="utf-8")
+    loc = (root / "Assets/Scripts/Core/Loc.cs").read_text(encoding="utf-8")
+    pad = (root / "Assets/Scripts/Core/HangarPadNav.cs").read_text(encoding="utf-8")
+
+    build = ui.split("private void BuildFirstStart(")[1].split("private static void FitFirstStartChromeLabel")[0]
+    assert 'CreateButton("FirstLang"' in build
+    assert 'CreateButton("FirstSettings"' in build
+    assert "OnFirstLanguage" in build and "OnFirstSettings" in build
+    assert "new Vector2(0.04f, 0.875f)" in build and "new Vector2(0.20f, 0.965f)" in build
+    assert "new Vector2(0.72f, 0.875f)" in build and "new Vector2(0.96f, 0.965f)" in build
+    assert "new Vector2(0.22f, 0.86f)" in build and "new Vector2(0.70f, 0.97f)" in build
+
+    paint = ui.split("private void PaintFirstStartChoices()")[1].split("private void OnFirstLanguage")[0]
+    assert "FirstLanguageToggleLabel()" in paint
+    assert "FirstSettingsLabel()" in paint
+    assert "FirstDifficultyTitle()" in paint
+    assert "EasyChoiceLabel()" in paint and "SkipTutorialLabel()" in paint
+
+    assert 'Loc.T("ui.first_lang", "EN / SV")' in rules
+    assert 'Loc.T("ui.settings", "Settings")' in rules
+    swedish = loc.split("private static readonly Dictionary")[1].split("};")[0]
+    assert '"ui.first_lang"' in swedish and "SV / EN" in swedish
+    assert '"ui.settings"' in swedish and "Inställningar" in swedish
+    assert '"ui.first_diff_title"' in swedish and "Välj svårighet" in swedish
+
+    lang_click = ui.split("private void OnFirstLanguage()")[1].split("private void OnFirstSettings")[0]
+    assert "CycleSettingsLanguage()" in lang_click
+    pick = ui.split("private void OnPickLanguage(GameLanguage language)")[1].split("private void BuildDifficultyPicker")[0]
+    assert "Loc.SetLanguage(language)" in pick and "Refresh();" in pick
+    refresh = ui.split("public void Refresh()")[1].split("private void")[0]
+    assert "RefreshFirstStart()" in refresh
+    assert "ApplyLocalizedStaticLabels()" in refresh
+
+    open_settings = ui.split("private void OpenSettings()")[1].split("private void CloseSettingsFromScrim")[0]
+    assert "FirstStartOpen()" in open_settings
+    assert "_firstStartRoot.SetActive(false)" in open_settings
+    assert "_settingsRoot.transform.SetAsLastSibling()" in open_settings
+    finish = ui.split("private void FinishSettingsClose()")[1].split("private void RestoreFirstStartAfterSettings")[0]
+    assert "FirstStartOpen()" in finish and "RestoreFirstStartAfterSettings()" in finish
+    restore = ui.split("private void RestoreFirstStartAfterSettings()")[1].split("private void DismissSettingsForPlay")[0]
+    assert "_firstStartRoot.SetActive(true)" in restore
+    assert "PaintFirstStartChoices()" in restore
+    assert "ConfirmFirstStart" not in restore and "SkipFirstStart" not in restore
+    assert "MarkDifficultyChosen" not in restore
+
+    refresh_first = ui.split("private void RefreshFirstStart()")[1].split("private void PaintFirstStartChoices")[0]
+    assert "open && !_settingsOpen" in refresh_first
+    assert "PaintFirstStartChoices()" in refresh_first
+
+    update = ui.split("private void Update()")[1].split("private void PulseHangarLaunch")[0]
+    assert "holdFirstStart && _settingsOpen" in update
+    assert "holdFirstStart && !_settingsOpen" in update
+    assert "KeyCode.F1" in update and "JoystickButton6" in update
+    assert update.index("ConfirmDialogRouter.Route") < update.index("SettingsInputRouter.Route")
+    consume = ui.split("private bool ConsumeFirstStartInput()")[1].split("private bool ConsumeTutorialSkip")[0]
+    assert "SkipFirstStart" in consume
+    assert update.index("holdFirstStart && !_settingsOpen") < update.index("ConsumeFirstStartInput()")
+
+    settings_click = ui.split("private void OnFirstSettings()")[1].split("private void OnFirstEasy")[0]
+    assert "OpenSettings()" in settings_click
+    assert "ConfirmFirstStart" not in settings_click
+
+    assert "FirstLangSlot" in pad and "FirstSettingsSlot" in pad
+    assert "slot == FirstLangSlot" in pad and "slot == FirstSettingsSlot" in pad
+    assert "HangarPadNav.FirstLangSlot" in ui and "HangarPadNav.FirstSettingsSlot" in ui
+
+    rects = _first_run_header_rects()
+    names = list(rects)
+    for i, left in enumerate(names):
+        for right in names[i + 1 :]:
+            assert not _rects_overlap(rects[left], rects[right]), (left, right)
+
+    labels = {
+        "lang": (("EN / SV", 16), ("SV / EN", 16)),
+        "title": (("Choose difficulty", 26), ("Välj svårighet", 26)),
+        "settings": (("Settings", 16), ("Inställningar", 16)),
+    }
+    for width, height in ((1920, 1080), (3440, 1440)):
+        scale = _canvas_scale(width, height)
+        canvas_w = width / scale
+        canvas_h = height / scale
+        card_w = (0.82 - 0.18) * canvas_w
+        card_h = (0.84 - 0.16) * canvas_h
+        for name, pairs in labels.items():
+            x0, y0, x1, y1 = rects[name]
+            box_w = (x1 - x0) * card_w
+            box_h = (y1 - y0) * card_h
+            for text, size in pairs:
+                assert _estimate_width(text, size) <= box_w, (width, height, name, text, box_w)
+                assert _kenney_future_width(text, size) <= box_w * 1.05, (width, height, name, text, box_w)
+                assert size <= box_h, (width, height, name, text, box_h)
+
+    state = {
+        "language": "en",
+        "chooser": True,
+        "settings": False,
+        "modal_visible": True,
+        "difficulty_chosen": False,
+    }
+    state = _first_run_settings_flow(state, "toggle_lang")
+    assert state["language"] == "sv" and state["chooser"] and not state["difficulty_chosen"]
+    state = _first_run_settings_flow(state, "open_settings")
+    assert state["settings"] and not state["modal_visible"] and state["chooser"]
+    state = _first_run_settings_flow(state, "settings_lang")
+    assert state["language"] == "en" and state["settings"] and not state["difficulty_chosen"]
+    state = _first_run_settings_flow(state, "escape_settings")
+    assert not state["settings"] and state["modal_visible"] and state["chooser"]
+    assert not state["difficulty_chosen"]
+    state = _first_run_settings_flow(state, "open_settings")
+    state = _first_run_settings_flow(state, "close_settings")
+    assert state["modal_visible"] and state["chooser"] and not state["difficulty_chosen"]
+    blocked = _first_run_settings_flow({**state, "settings": True, "modal_visible": False}, "escape_chooser")
+    assert blocked["settings"] is False and blocked["chooser"] and not blocked["difficulty_chosen"]
 
 
 def test_standalone_win64_build_entry() -> None:

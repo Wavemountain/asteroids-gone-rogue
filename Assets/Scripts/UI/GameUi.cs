@@ -206,11 +206,15 @@ namespace AsteroidsGoneRogue
         private Button _firstHard;
         private Button _firstGo;
         private Button _firstSkip;
+        private Button _firstLang;
+        private Button _firstSettings;
         private Text _firstEasyLabel;
         private Text _firstNormalLabel;
         private Text _firstHardLabel;
         private Text _firstGoLabel;
         private Text _firstSkipLabel;
+        private Text _firstLangLabel;
+        private Text _firstSettingsLabel;
         private Text _firstStartTitle;
         private DifficultyGrade _firstStartPick = DifficultyGrade.Normal;
         private bool _firstStartArmed;
@@ -5601,7 +5605,16 @@ namespace AsteroidsGoneRogue
             {
             bool skipLiveTutorial = ConsumeTutorialSkip();
             bool holdFirstStart = FirstStartOpen();
-            if (!skipLiveTutorial && !holdFirstStart)
+            bool firstStartSettings = holdFirstStart && _settingsOpen;
+            if (holdFirstStart && !_settingsOpen && !skipLiveTutorial)
+            {
+                if (Input.GetKeyDown(KeyCode.F1) || Input.GetKeyDown(KeyCode.JoystickButton6))
+                {
+                    OpenSettings();
+                }
+            }
+
+            if (!skipLiveTutorial && (!holdFirstStart || firstStartSettings))
             {
             ConfirmAction confirmAction = ConfirmAction.None;
             if (_confirmOpenedFrame != Time.frameCount)
@@ -5710,7 +5723,7 @@ namespace AsteroidsGoneRogue
                 }
             }
             }
-            if (holdFirstStart)
+            if (holdFirstStart && !_settingsOpen)
             {
                 ConsumeFirstStartInput();
                 NavigateHangarPad();
@@ -6063,7 +6076,11 @@ namespace AsteroidsGoneRogue
                     hiddenPlate.raycastTarget = false;
                 }
 
-                if (_firstStartRoot != null)
+                if (_settingsOpen && _settingsRoot != null)
+                {
+                    _settingsRoot.transform.SetAsLastSibling();
+                }
+                else if (_firstStartRoot != null)
                 {
                     _firstStartRoot.transform.SetAsLastSibling();
                 }
@@ -6427,6 +6444,16 @@ namespace AsteroidsGoneRogue
                 return ButtonIfActive(_firstSkip);
             }
 
+            if (slot == HangarPadNav.FirstLangSlot)
+            {
+                return ButtonIfActive(_firstLang);
+            }
+
+            if (slot == HangarPadNav.FirstSettingsSlot)
+            {
+                return ButtonIfActive(_firstSettings);
+            }
+
             if (slot >= HangarPadNav.LegacySlot0 && slot < HangarPadNav.LegacySlot0 + HangarPadNav.LegacyPerkSlots)
             {
                 int legacyIndex = slot - HangarPadNav.LegacySlot0;
@@ -6595,6 +6622,16 @@ namespace AsteroidsGoneRogue
             if (_firstSkip != null && go == _firstSkip.gameObject)
             {
                 return HangarPadNav.FirstSkipSlot;
+            }
+
+            if (_firstLang != null && go == _firstLang.gameObject)
+            {
+                return HangarPadNav.FirstLangSlot;
+            }
+
+            if (_firstSettings != null && go == _firstSettings.gameObject)
+            {
+                return HangarPadNav.FirstSettingsSlot;
             }
 
             if (_legacyButtons != null)
@@ -10967,6 +11004,11 @@ namespace AsteroidsGoneRogue
             _settingsIndex = SettingsRows.FirstNavigable();
             _settingsNavHeld = false;
             _settingsSoundIndex = -1;
+            if (FirstStartOpen() && _firstStartRoot != null)
+            {
+                _firstStartRoot.SetActive(false);
+            }
+
             if (_settingsRoot != null)
             {
                 _settingsRoot.SetActive(true);
@@ -10975,6 +11017,7 @@ namespace AsteroidsGoneRogue
 
             ApplyLocalizedStaticLabels();
             RefreshLanguageChrome();
+            PaintFirstStartChoices();
             RefreshSettingsFocus();
             SetSettingsNavigationLock(true);
             if (_settingsPanel != null)
@@ -11028,7 +11071,25 @@ namespace AsteroidsGoneRogue
                 return;
             }
 
+            if (FirstStartOpen())
+            {
+                RestoreFirstStartAfterSettings();
+                return;
+            }
+
             FocusHangarSlot(HangarPadNav.SettingsSlot);
+        }
+
+        private void RestoreFirstStartAfterSettings()
+        {
+            if (_firstStartRoot != null)
+            {
+                _firstStartRoot.SetActive(true);
+                _firstStartRoot.transform.SetAsLastSibling();
+            }
+
+            PaintFirstStartChoices();
+            FocusHangarSlot(HangarPadNav.OverlayHome(PadSelectableMask()));
         }
 
         private void DismissSettingsForPlay()
@@ -11494,10 +11555,24 @@ namespace AsteroidsGoneRogue
                 new Vector2(0.18f, 0.16f),
                 new Vector2(0.82f, 0.84f),
                 0.94f);
+            _firstLang = CreateButton("FirstLang", firstCard.transform, body, new Vector2(0.04f, 0.875f), new Vector2(0.20f, 0.965f));
+            _firstLangLabel = _firstLang.GetComponentInChildren<Text>();
+            FitFirstStartChromeLabel(_firstLangLabel);
+            _firstLang.onClick.AddListener(OnFirstLanguage);
+            LockButtonNavigation(_firstLang);
+
+            _firstSettings = CreateButton("FirstSettings", firstCard.transform, body, new Vector2(0.72f, 0.875f), new Vector2(0.96f, 0.965f));
+            _firstSettingsLabel = _firstSettings.GetComponentInChildren<Text>();
+            FitFirstStartChromeLabel(_firstSettingsLabel);
+            _firstSettings.onClick.AddListener(OnFirstSettings);
+            LockButtonNavigation(_firstSettings);
+
             _firstStartTitle = CreateText("FirstStartTitle", firstCard.transform, display, 26, TextAnchor.MiddleCenter, FontStyle.Bold);
-            Stretch(_firstStartTitle.rectTransform, new Vector2(0.06f, 0.86f), new Vector2(0.94f, 0.97f));
+            Stretch(_firstStartTitle.rectTransform, new Vector2(0.22f, 0.86f), new Vector2(0.70f, 0.97f));
             _firstStartTitle.color = UiTheme.Primary;
             _firstStartTitle.text = FirstRunRules.FirstDifficultyTitle();
+            _firstStartTitle.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _firstStartTitle.verticalOverflow = VerticalWrapMode.Truncate;
 
             _firstEasy = CreateButton("FirstEasy", firstCard.transform, body, new Vector2(0.04f, 0.40f), new Vector2(0.34f, 0.82f));
             _firstNormal = CreateButton("FirstNormal", firstCard.transform, body, new Vector2(0.35f, 0.40f), new Vector2(0.65f, 0.82f));
@@ -11526,7 +11601,24 @@ namespace AsteroidsGoneRogue
             LockButtonNavigation(_firstGo);
             LockButtonNavigation(_firstSkip);
             UiTheme.ApplyButton(_firstGo, true, false, false);
+            PaintFirstStartChoices();
             _firstStartRoot.SetActive(false);
+        }
+
+        private static void FitFirstStartChromeLabel(Text label)
+        {
+            if (label == null)
+            {
+                return;
+            }
+
+            label.fontSize = 16;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.horizontalOverflow = HorizontalWrapMode.Wrap;
+            label.verticalOverflow = VerticalWrapMode.Truncate;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 10;
+            label.resizeTextMaxSize = 16;
         }
 
         private static void FitChoiceLabel(Text label)
@@ -11592,7 +11684,9 @@ namespace AsteroidsGoneRogue
                 && slot != HangarPadNav.FirstNormalSlot
                 && slot != HangarPadNav.FirstHardSlot
                 && slot != HangarPadNav.FirstGoSlot
-                && slot != HangarPadNav.FirstSkipSlot)
+                && slot != HangarPadNav.FirstSkipSlot
+                && slot != HangarPadNav.FirstLangSlot
+                && slot != HangarPadNav.FirstSettingsSlot)
             {
                 return false;
             }
@@ -11604,14 +11698,21 @@ namespace AsteroidsGoneRogue
         private void RefreshFirstStart()
         {
             bool open = FirstStartOpen();
+            bool showModal = open && !_settingsOpen;
             if (_firstStartRoot != null)
             {
-                _firstStartRoot.SetActive(open);
+                _firstStartRoot.SetActive(showModal);
             }
 
             if (!open)
             {
                 _firstStartArmed = false;
+                return;
+            }
+
+            if (_settingsOpen)
+            {
+                PaintFirstStartChoices();
                 return;
             }
 
@@ -11666,10 +11767,31 @@ namespace AsteroidsGoneRogue
                 _firstSkipLabel.text = FirstRunRules.SkipTutorialLabel();
             }
 
+            if (_firstLangLabel != null)
+            {
+                _firstLangLabel.text = FirstRunRules.FirstLanguageToggleLabel();
+            }
+
+            if (_firstSettingsLabel != null)
+            {
+                _firstSettingsLabel.text = FirstRunRules.FirstSettingsLabel();
+            }
+
             UiTheme.ApplyButton(_firstEasy, _firstStartPick == DifficultyGrade.Easy, false, false);
             UiTheme.ApplyButton(_firstNormal, _firstStartPick == DifficultyGrade.Normal, false, false);
             UiTheme.ApplyButton(_firstHard, _firstStartPick == DifficultyGrade.Hard, false, false);
             UiTheme.ApplyButton(_firstGo, true, false, false);
+        }
+
+        private void OnFirstLanguage()
+        {
+            CycleSettingsLanguage();
+            PaintFirstStartChoices();
+        }
+
+        private void OnFirstSettings()
+        {
+            OpenSettings();
         }
 
         private void OnFirstEasy()
