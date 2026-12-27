@@ -5525,8 +5525,8 @@ namespace AsteroidsGoneRogue
             _flashedWave = waveIndex < 1 ? 1 : waveIndex;
             _worldFlashUntil = Time.unscaledTime + 2.4f;
             _world.horizontalOverflow = HorizontalWrapMode.Wrap;
-            _world.verticalOverflow = VerticalWrapMode.Overflow;
-            Stretch(_world.rectTransform, new Vector2(0.34f, 0.74f), new Vector2(0.66f, 0.90f));
+            _world.verticalOverflow = VerticalWrapMode.Truncate;
+            PlacePlayWorldBadge();
             _world.text = _eliteBanner;
         }
 
@@ -5546,7 +5546,7 @@ namespace AsteroidsGoneRogue
             }
             else
             {
-                Stretch(_world.rectTransform, new Vector2(0.34f, 0.74f), new Vector2(0.66f, 0.90f));
+                PlacePlayWorldBadge();
             }
             RefreshWorldBadge();
         }
@@ -5572,7 +5572,7 @@ namespace AsteroidsGoneRogue
             }
             else
             {
-                Stretch(_world.rectTransform, new Vector2(0.34f, 0.74f), new Vector2(0.66f, 0.90f));
+                PlacePlayWorldBadge();
             }
             RefreshWorldBadge();
         }
@@ -5789,6 +5789,16 @@ namespace AsteroidsGoneRogue
             if (Time.unscaledTime < _worldFlashUntil)
             {
                 _world.gameObject.SetActive(true);
+                bool playFlash = _session != null && _session.Phase == GamePhase.Playing;
+                int flashBase = playFlash ? 18 : 22;
+                int flashPulse = playFlash ? 2 : 4;
+                if (playFlash)
+                {
+                    _world.alignment = TextAnchor.UpperLeft;
+                    _world.horizontalOverflow = HorizontalWrapMode.Wrap;
+                    _world.verticalOverflow = VerticalWrapMode.Truncate;
+                }
+
                 if (!string.IsNullOrEmpty(_eliteBanner))
                 {
                     float elitePulse = EffectScale.UiPulse(
@@ -5798,7 +5808,7 @@ namespace AsteroidsGoneRogue
                     {
                         elitePulse = 0f;
                     }
-                    _world.fontSize = 22 + (int)(4f * elitePulse);
+                    _world.fontSize = flashBase + (int)(flashPulse * elitePulse);
                     _world.color = Color.Lerp(UiTheme.Danger, UiTheme.Brighten(UiTheme.Danger, 0.18f), elitePulse);
                     _world.text = _eliteBanner;
                     return;
@@ -5810,7 +5820,7 @@ namespace AsteroidsGoneRogue
                     pulse = 0f;
                 }
 
-                _world.fontSize = 22 + (int)(4f * pulse);
+                _world.fontSize = flashBase + (int)(flashPulse * pulse);
                 bool world3 = _flashedWorld == MedalCatalog.World3EntryWorld;
                 Color flashTone = world3 ? UiTheme.Secondary : UiTheme.Primary;
                 _world.color = Color.Lerp(flashTone, UiTheme.Brighten(flashTone, 0.18f), pulse);
@@ -6774,6 +6784,103 @@ namespace AsteroidsGoneRogue
             }
 
             Stretch(_world.rectTransform, HangarWorldMin, HangarWorldMax);
+            _world.alignment = TextAnchor.MiddleLeft;
+            _world.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _world.verticalOverflow = VerticalWrapMode.Truncate;
+        }
+
+        private void PlacePlayWorldBadge()
+        {
+            int width = _playHudLayoutW > 1 ? _playHudLayoutW : Screen.width;
+            int height = _playHudLayoutH > 1 ? _playHudLayoutH : Screen.height;
+            PlacePlayWorldBadge(width, height);
+        }
+
+        private void PlacePlayWorldBadge(int width, int height)
+        {
+            if (_world == null)
+            {
+                return;
+            }
+
+            if (width < 1)
+            {
+                width = 1920;
+            }
+
+            if (height < 1)
+            {
+                height = 1080;
+            }
+
+            float safeLeft = 0f;
+            float safeBottom = 0f;
+            float safeTop = 1f;
+            float safeRight = 1f;
+            if (Screen.width == width && Screen.height == height)
+            {
+                Rect area = Screen.safeArea;
+                safeLeft = area.x / width;
+                safeBottom = area.y / height;
+                safeTop = (area.y + area.height) / height;
+                safeRight = (area.x + area.width) / width;
+            }
+
+            float left = safeLeft + PlayHudLayout.WorldFlashMinX;
+            if (left < PlayHudLayout.WorldFlashMinX)
+            {
+                left = PlayHudLayout.WorldFlashMinX;
+            }
+
+            float right = PlayHudLayout.WorldFlashMaxX;
+            float safeLimit = safeRight - 0.012f;
+            if (right > safeLimit)
+            {
+                right = safeLimit;
+            }
+
+            if (right < left + 0.08f && left + 0.08f <= PlayHudLayout.WorldFlashMaxX)
+            {
+                right = left + 0.08f;
+            }
+
+            float worldWaveTop = PlayHudLayout.CaptionMinY - PlayHudLayout.WorldWaveGap;
+            float safeCap = safeTop - 0.004f;
+            if (worldWaveTop > safeCap)
+            {
+                worldWaveTop = safeCap;
+            }
+
+            float worldWaveBottom = worldWaveTop - PlayHudLayout.WorldWaveHeight;
+            float top = PlayHudLayout.WorldFlashMaxY;
+            float gap = 0.014f;
+            if (top > worldWaveBottom - gap)
+            {
+                top = worldWaveBottom - gap;
+            }
+
+            float span = PlayHudLayout.WorldFlashMaxY - PlayHudLayout.WorldFlashMinY;
+            float bottom = top - span;
+            float floor = PlayHudLayout.WorldFlashMinY;
+            float safeFloor = safeBottom + 0.040f;
+            if (floor < safeFloor)
+            {
+                floor = safeFloor;
+            }
+
+            if (bottom < floor)
+            {
+                bottom = floor;
+            }
+
+            if (bottom >= top)
+            {
+                bottom = PlayHudLayout.WorldFlashMinY;
+                top = PlayHudLayout.WorldFlashMaxY;
+            }
+
+            Stretch(_world.rectTransform, new Vector2(left, bottom), new Vector2(right, top));
+            _world.alignment = TextAnchor.UpperLeft;
             _world.horizontalOverflow = HorizontalWrapMode.Wrap;
             _world.verticalOverflow = VerticalWrapMode.Truncate;
         }
@@ -7760,6 +7867,18 @@ namespace AsteroidsGoneRogue
             PlaceSummaryCard();
             FitRunSummaryText();
             PlaceWorldWave(width, height);
+            if (_world != null && Time.unscaledTime < _worldFlashUntil)
+            {
+                bool playing = _session != null && _session.Phase == GamePhase.Playing;
+                if (playing)
+                {
+                    PlacePlayWorldBadge(width, height);
+                }
+                else
+                {
+                    PlaceHangarWorldBadge();
+                }
+            }
         }
 
         /// <summary>

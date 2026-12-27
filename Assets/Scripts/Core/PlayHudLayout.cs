@@ -70,6 +70,17 @@ namespace AsteroidsGoneRogue
         public const float CaptionMaxY = 0.964f;
         public const float ScoreMinY = 0.970f;
         public const float ScoreMaxY = 0.998f;
+        // In-play world / elite / medal flash. Left HUD column under WorldWave
+        // (WorldWave bottom is CaptionMinY - 0.008 - 0.032 = 0.906). Right stays
+        // left of HangarHudLayout.MedalRow.MinX (0.490) so 16:9 and 21:9 keep
+        // the banner off the arena and the medal ticker.
+        public const float WorldFlashMinX = Left;
+        public const float WorldFlashMaxX = 0.28f;
+        public const float WorldFlashMinY = 0.720f;
+        public const float WorldFlashMaxY = 0.892f;
+        public const float WorldWaveGap = 0.008f;
+        public const float WorldWaveHeight = 0.032f;
+        public const float MedalRowMinX = 0.490f;
 
         public static float ColumnMaxX(float screenWidth)
         {
@@ -159,6 +170,11 @@ namespace AsteroidsGoneRogue
             }
 
             if (!ScoreClearsCaption())
+            {
+                return false;
+            }
+
+            if (!WorldFlashClearsHud())
             {
                 return false;
             }
@@ -360,6 +376,87 @@ namespace AsteroidsGoneRogue
             return true;
         }
 
+        public static float WorldWaveBottomY()
+        {
+            return CaptionMinY - WorldWaveGap - WorldWaveHeight;
+        }
+
+        public static bool WorldFlashClearsHud()
+        {
+            if (!InsideUnit(WorldFlashMinX, WorldFlashMinY, WorldFlashMaxX, WorldFlashMaxY))
+            {
+                return false;
+            }
+
+            float worldWaveBottom = WorldWaveBottomY();
+            if (!Stacked(WorldFlashMaxY, worldWaveBottom) || !GapAtLeast(worldWaveBottom, WorldFlashMaxY, 0.014f))
+            {
+                return false;
+            }
+
+            if (!Stacked(WorldFlashMaxX, MedalRowMinX) || !Stacked(WorldFlashMaxX, HangarHudLayout.MedalRow.MinX))
+            {
+                return false;
+            }
+
+            if (Overlaps(WorldFlashMinX, WorldFlashMinY, WorldFlashMaxX, WorldFlashMaxY, Left, CaptionMinY, NarrowCap, CaptionMaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(WorldFlashMinX, WorldFlashMinY, WorldFlashMaxX, WorldFlashMaxY, Left, ScoreMinY, NarrowCap, ScoreMaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(WorldFlashMinX, WorldFlashMinY, WorldFlashMaxX, WorldFlashMaxY, PlayHintMinX, PlayHintMinY, PlayHintMaxX, PlayHintMaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(WorldFlashMinX, WorldFlashMinY, WorldFlashMaxX, WorldFlashMaxY, UtilityMinX, UtilityMinY, UtilityMaxX, UtilityMaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(WorldFlashMinX, WorldFlashMinY, WorldFlashMaxX, WorldFlashMaxY, DoctrineMinX, DoctrineMinY, DoctrineMaxX, DoctrineMaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(WorldFlashMinX, WorldFlashMinY, WorldFlashMaxX, WorldFlashMaxY, AbortMinX, AbortMinY, AbortMaxX, AbortMaxY))
+            {
+                return false;
+            }
+
+            // StatusMinY/StatusMaxY are unused leftovers and share this Y span.
+            // Live combat bands are the ones placed by GameUi.
+            float[] widths = { 1280f, 1920f, 2560f, 3440f };
+            for (int widthIndex = 0; widthIndex < widths.Length; widthIndex++)
+            {
+                float barMin;
+                float barMax;
+                BarX(widths[widthIndex], out barMin, out barMax);
+                if (Overlaps(WorldFlashMinX, WorldFlashMinY, WorldFlashMaxX, WorldFlashMaxY, barMin, HealthMinY, barMax, HealthMaxY))
+                {
+                    return false;
+                }
+
+                if (Overlaps(WorldFlashMinX, WorldFlashMinY, WorldFlashMaxX, WorldFlashMaxY, barMin, BossMinY, barMax, BossMaxY))
+                {
+                    return false;
+                }
+
+                float column = ColumnMaxX(widths[widthIndex]);
+                if (Overlaps(WorldFlashMinX, WorldFlashMinY, WorldFlashMaxX, WorldFlashMaxY, Left, HealthMinY, column, HealthMaxY))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         private static void BarX(float screenWidth, out float minX, out float maxX)
         {
             float span = 280f / screenWidth;
@@ -375,6 +472,16 @@ namespace AsteroidsGoneRogue
         private static bool Stacked(float lowerMax, float upperMin)
         {
             return lowerMax < upperMin;
+        }
+
+        private static bool InsideUnit(float minX, float minY, float maxX, float maxY)
+        {
+            return minX >= 0f && minY >= 0f && maxX <= 1f && maxY <= 1f && minX < maxX && minY < maxY;
+        }
+
+        private static bool GapAtLeast(float upper, float lower, float minGap)
+        {
+            return (upper - lower) + 0.0001f >= minGap;
         }
 
         private static bool Overlaps(
