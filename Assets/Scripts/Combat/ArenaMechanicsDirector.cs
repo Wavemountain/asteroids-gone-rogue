@@ -257,6 +257,88 @@ namespace AsteroidsGoneRogue
             float[] placedZ = new float[ArenaFuelCellRules.MaxPerWave];
             int placed = 0;
             int seed = RunRng.ActiveDailySeed;
+
+            bool bossWave = BossRules.IsBossWave(_wave);
+            bool eliteWave = WaveModifier.IsElite(_wave);
+            int extras = DifficultyCurve.ForWave(_wave).ExtraEnemies + DifficultySettings.ExtraEnemyCount;
+            int reserved = (bossWave ? 1 : 0) + (eliteWave ? 1 : 0);
+            int budget = DifficultyCurve.MaxSpawnedEnemies - reserved;
+            if (budget < 1)
+            {
+                budget = 1;
+            }
+
+            float ringPhase = (float)SpawnLayout.PhaseRadians(RunRng.ActiveDailySeed, _wave);
+            EnemyKind[] roster = WaveRoster.FitEliteBossRoster(WaveManager.RosterForWave(_wave), _wave, extras);
+            float[] candAngles = new float[ArenaFuelCellRules.MaxLaneCandidates];
+            float[] laneX = new float[ArenaFuelCellRules.MaxLaneCandidates];
+            float[] laneZ = new float[ArenaFuelCellRules.MaxLaneCandidates];
+            int candCount = 0;
+            int laneCount = 0;
+            int spawned = 0;
+            ArenaShape shape = ArenaShapeCatalog.ForWorld(1);
+            int rosterLength = roster != null ? roster.Length : 0;
+            for (int rosterIndex = 0; rosterIndex < rosterLength; rosterIndex++)
+            {
+                if (spawned >= budget)
+                {
+                    break;
+                }
+
+                if (!WaveRoster.IncludeInSpawn(roster[rosterIndex], _wave))
+                {
+                    continue;
+                }
+
+                float rosterAngle = _wave * 0.55f
+                    + (Mathf.PI * 2f * spawned) / Mathf.Max(1, rosterLength)
+                    + 1.1f
+                    + ringPhase;
+                if (candCount < candAngles.Length)
+                {
+                    candAngles[candCount] = rosterAngle;
+                    candCount++;
+                }
+
+                AddLaneEntry(shape, rosterAngle, laneX, laneZ, ref laneCount);
+                spawned++;
+            }
+
+            for (int extraIndex = 0; extraIndex < extras; extraIndex++)
+            {
+                if (spawned >= budget)
+                {
+                    break;
+                }
+
+                float extraAngle = _wave * 0.31f + 2.4f + extraIndex * 0.9f + ringPhase;
+                AddLaneEntry(shape, extraAngle, laneX, laneZ, ref laneCount);
+                spawned++;
+            }
+
+            float[] laneOutX = new float[ArenaFuelCellRules.MaxPerWave];
+            float[] laneOutZ = new float[ArenaFuelCellRules.MaxPerWave];
+            int lanePlaced = ArenaFuelCellRules.PlaceOnLanes(
+                _wave,
+                playerX,
+                playerZ,
+                candAngles,
+                candCount,
+                laneX,
+                laneZ,
+                laneCount,
+                laneOutX,
+                laneOutZ);
+            if (lanePlaced > 0)
+            {
+                for (int i = 0; i < lanePlaced; i++)
+                {
+                    SpawnOneCell(new Vector3(laneOutX[i], 0f, laneOutZ[i]));
+                }
+
+                return;
+            }
+
             for (int i = 0; i < count; i++)
             {
                 float x;
@@ -271,6 +353,19 @@ namespace AsteroidsGoneRogue
                 placed++;
                 SpawnOneCell(new Vector3(x, 0f, z));
             }
+        }
+
+        private static void AddLaneEntry(ArenaShape shape, float angle, float[] laneX, float[] laneZ, ref int laneCount)
+        {
+            if (shape == null || laneX == null || laneZ == null || laneCount >= laneX.Length || laneCount >= laneZ.Length)
+            {
+                return;
+            }
+
+            float radius = shape.RadiusAt(angle) - ArenaFuelCellRules.LaneEntryInset;
+            laneX[laneCount] = radius * Mathf.Cos(angle);
+            laneZ[laneCount] = radius * Mathf.Sin(angle);
+            laneCount++;
         }
 
         private void SpawnOneCell(Vector3 position)

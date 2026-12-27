@@ -23,6 +23,10 @@ namespace AsteroidsGoneRogue
         public const float PlaceMaxRadius = 26.5f;
         public const float PlaceMinRadius = 11f;
         public const int PlaceAttempts = 48;
+        public const float LaneRadius = 18f;
+        public static readonly float[] LaneRadiusFallbacks = { 18f, 20f, 22f, 16f };
+        public const float LaneEntryInset = 0.4f;   // EntryFlight.InsideSnap
+        public const int MaxLaneCandidates = 16;    // DifficultyCurve.MaxSpawnedEnemies
 
         public static int LayoutWorld(int worldNumber)
         {
@@ -239,6 +243,270 @@ namespace AsteroidsGoneRogue
             }
 
             return false;
+        }
+
+        /// <summary>Placerar alla celler för vågen. Returnerar antal placerade (0 = använd inte, anroparen faller tillbaka).</summary>
+        public static int PlaceOnLanes(
+            int waveIndex,
+            float playerX, float playerZ,
+            float[] candAngles, int candCount,
+            float[] laneX, float[] laneZ, int laneCount,
+            float[] outX, float[] outZ)
+        {
+            if (!EnabledForWave(waveIndex) || candCount == 0 || candAngles == null || outX == null || outZ == null)
+            {
+                return 0;
+            }
+
+            int k = CountForWave(waveIndex);
+            if (k < 1)
+            {
+                return 0;
+            }
+
+            if (candCount > candAngles.Length)
+            {
+                candCount = candAngles.Length;
+            }
+
+            if (candCount > MaxLaneCandidates)
+            {
+                candCount = MaxLaneCandidates;
+            }
+
+            float[] unique = new float[MaxLaneCandidates];
+            int uniqueCount = 0;
+            for (int i = 0; i < candCount; i++)
+            {
+                float angle = candAngles[i];
+                bool duplicate = false;
+                for (int u = 0; u < uniqueCount; u++)
+                {
+                    if (AngleDelta(angle, unique[u]) < 0.001f)
+                    {
+                        duplicate = true;
+                        break;
+                    }
+                }
+
+                if (duplicate)
+                {
+                    continue;
+                }
+
+                unique[uniqueCount] = angle;
+                uniqueCount++;
+            }
+
+            if (uniqueCount == 0)
+            {
+                return 0;
+            }
+
+            int pick = k;
+            if (pick > uniqueCount)
+            {
+                pick = uniqueCount;
+            }
+
+            if (outX.Length < pick || outZ.Length < pick)
+            {
+                return 0;
+            }
+
+            int lanes = laneCount;
+            if (laneX == null || laneZ == null)
+            {
+                lanes = 0;
+            }
+            else
+            {
+                if (lanes > laneX.Length)
+                {
+                    lanes = laneX.Length;
+                }
+
+                if (lanes > laneZ.Length)
+                {
+                    lanes = laneZ.Length;
+                }
+
+                if (lanes < 0)
+                {
+                    lanes = 0;
+                }
+            }
+
+            int[] combo = new int[pick];
+            int[] best = new int[pick];
+            float[] trialX = new float[pick];
+            float[] trialZ = new float[pick];
+            for (int r = 0; r < LaneRadiusFallbacks.Length; r++)
+            {
+                float rc = LaneRadiusFallbacks[r];
+                int bestScore = -1;
+                bool found = false;
+                for (int i = 0; i < pick; i++)
+                {
+                    combo[i] = i;
+                }
+
+                while (true)
+                {
+                    bool accepted = true;
+                    for (int p = 0; p < pick; p++)
+                    {
+                        float angle = unique[combo[p]];
+                        trialX[p] = rc * (float)System.Math.Cos(angle);
+                        trialZ[p] = rc * (float)System.Math.Sin(angle);
+                        if (!AcceptPlace(trialX[p], trialZ[p], playerX, playerZ, trialX, trialZ, p))
+                        {
+                            accepted = false;
+                            break;
+                        }
+                    }
+
+                    if (accepted)
+                    {
+                        int score = ScoreLanes(trialX, trialZ, pick, laneX, laneZ, lanes, playerX, playerZ);
+                        if (!found || score > bestScore)
+                        {
+                            bestScore = score;
+                            found = true;
+                            for (int p = 0; p < pick; p++)
+                            {
+                                best[p] = combo[p];
+                            }
+                        }
+                    }
+
+                    if (!NextCombination(combo, pick, uniqueCount))
+                    {
+                        break;
+                    }
+                }
+
+                if (!found)
+                {
+                    continue;
+                }
+
+                for (int p = 0; p < pick; p++)
+                {
+                    float angle = unique[best[p]];
+                    outX[p] = rc * (float)System.Math.Cos(angle);
+                    outZ[p] = rc * (float)System.Math.Sin(angle);
+                }
+
+                return pick;
+            }
+
+            return 0;
+        }
+
+        static float AngleDelta(float a, float b)
+        {
+            float delta = a - b;
+            if (delta < 0f)
+            {
+                delta = -delta;
+            }
+
+            const float tau = 6.28318530718f;
+            while (delta > tau)
+            {
+                delta -= tau;
+            }
+
+            if (delta > tau - delta)
+            {
+                delta = tau - delta;
+            }
+
+            return delta;
+        }
+
+        static bool NextCombination(int[] combo, int pick, int uniqueCount)
+        {
+            int i = pick - 1;
+            while (i >= 0)
+            {
+                int maxIndex = uniqueCount - pick + i;
+                if (combo[i] < maxIndex)
+                {
+                    combo[i]++;
+                    for (int j = i + 1; j < pick; j++)
+                    {
+                        combo[j] = combo[j - 1] + 1;
+                    }
+
+                    return true;
+                }
+
+                i--;
+            }
+
+            return false;
+        }
+
+        static int ScoreLanes(
+            float[] cellX,
+            float[] cellZ,
+            int cellCount,
+            float[] laneX,
+            float[] laneZ,
+            int laneCount,
+            float playerX,
+            float playerZ)
+        {
+            int score = 0;
+            for (int i = 0; i < laneCount; i++)
+            {
+                bool covered = false;
+                for (int c = 0; c < cellCount; c++)
+                {
+                    if (DistanceToSegment(cellX[c], cellZ[c], laneX[i], laneZ[i], playerX, playerZ)
+                        <= ExplosionRadius + 0.0001f)
+                    {
+                        covered = true;
+                        break;
+                    }
+                }
+
+                if (covered)
+                {
+                    score++;
+                }
+            }
+
+            return score;
+        }
+
+        static float DistanceToSegment(float px, float pz, float ax, float az, float bx, float bz)
+        {
+            float abx = bx - ax;
+            float abz = bz - az;
+            float apx = px - ax;
+            float apz = pz - az;
+            float abLenSq = (abx * abx) + (abz * abz);
+            float t = 0f;
+            if (abLenSq > 0.0000001f)
+            {
+                t = ((apx * abx) + (apz * abz)) / abLenSq;
+                if (t < 0f)
+                {
+                    t = 0f;
+                }
+
+                if (t > 1f)
+                {
+                    t = 1f;
+                }
+            }
+
+            float dx = px - (ax + (t * abx));
+            float dz = pz - (az + (t * abz));
+            return (float)System.Math.Sqrt((dx * dx) + (dz * dz));
         }
 
         public static bool SelfCheck()

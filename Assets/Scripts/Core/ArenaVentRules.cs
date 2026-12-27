@@ -7,14 +7,14 @@ namespace AsteroidsGoneRogue
     public static class ArenaVentRules
     {
         public const int PairCount = 3;
-        public const float PairRadius = 15f;
+        public const float PairRadius = 12f;
         public const float BeamLength = 7.5f;
         public const float BeamWidth = 2.2f;
         public const float TelegraphSeconds = 1.2f;
         public const float TelegraphEasySeconds = 1.5f;
-        public const float ActiveSeconds = 1.8f;
-        public const float CooldownSeconds = 6.5f;
-        public const float CycleSeconds = 9.5f;
+        public const float ActiveSeconds = 2.6f;
+        public const float CooldownSeconds = 5.2f;
+        public const float CycleSeconds = 9.0f;
         public const float StaggerSeconds = 3.0f;
         public const int EnemyHitDamage = 3;
         public const int EnemyTickDamage = 2;
@@ -23,7 +23,7 @@ namespace AsteroidsGoneRogue
         public const int BossTickDamage = 1;
         public const int BossCycleCap = 3;
         public const int PlayerHitDamage = 1;
-        public const float PlayerImmunitySeconds = 1.0f;
+        public const float PlayerImmunitySeconds = 2.6f;
         public const int PlayerCycleCap = 1;
 
         public const int PhaseIdle = 0;
@@ -368,7 +368,18 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
-            if (PairOffset(1) < 2.999f || PairOffset(1) > 3.001f || CycleTime(9.5f, 0) > 0.001f)
+            if (PairOffset(1) < 2.999f || PairOffset(1) > 3.001f || CycleTime(9.0f, 0) > 0.001f)
+            {
+                return false;
+            }
+
+            float activeSeconds = ActiveSeconds;
+            float staggerSeconds = StaggerSeconds;
+            float cycleSeconds = CycleSeconds;
+            float immunitySeconds = PlayerImmunitySeconds;
+            if (activeSeconds > staggerSeconds - 0.399f
+                || cycleSeconds < 3f * staggerSeconds - 0.001f
+                || immunitySeconds < activeSeconds - 0.001f)
             {
                 return false;
             }
@@ -397,7 +408,14 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
-            if (PhaseAt(3.1f, 0, false) != PhaseIdle || PhaseAt(3.1f, 1, false) != PhaseTelegraph)
+            if (PhaseAt(3.9f, 0, false) != PhaseIdle || PhaseAt(3.9f, 1, false) != PhaseTelegraph)
+            {
+                return false;
+            }
+
+            if (PhaseAt(3.7f, 0, false) != PhaseActive
+                || PhaseAt(3.9f, 0, true) != PhaseActive
+                || PhaseAt(4.15f, 0, true) != PhaseIdle)
             {
                 return false;
             }
