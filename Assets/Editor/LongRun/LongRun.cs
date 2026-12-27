@@ -276,6 +276,10 @@ namespace AsteroidsGoneRogue.EditorTools
         static string _lastProjectile = "none";
         static float _lastProjectileSpeed;
         static float _menuPulseAt = -1f;
+        static int _menuPulseFrame = -1;
+        static bool _menuPulseHeld;
+        static int _diffCancels;
+        static int _diffNavSteps;
         static int _buyBefore;
         static int _menuWave = -1;
         static int _shopSteps;
@@ -432,7 +436,17 @@ namespace AsteroidsGoneRogue.EditorTools
         static void TickBody(LongRunState state)
         {
             FlushLogs(state);
-            GamepadInput.SetEditorMenu(0, 0, false, false, false);
+            // Release the previous menu pulse only after the game has had a frame to
+            // read it. EditorApplication.update can run several times inside one
+            // player frame; clearing on the very next editor tick dropped Cancel
+            // and d-pad pulses before GameUi.Update ever saw them. Holding until
+            // two frame counts have passed keeps the pulse through the whole next
+            // player frame regardless of editor/player loop order.
+            if (!_menuPulseHeld || Time.frameCount >= _menuPulseFrame + 2)
+            {
+                GamepadInput.SetEditorMenu(0, 0, false, false, false);
+                _menuPulseHeld = false;
+            }
             GamepadInput.SetEditorUtility(false);
             if (_startHold > 0)
             {
@@ -1076,6 +1090,8 @@ namespace AsteroidsGoneRogue.EditorTools
                 _menuSig = string.Empty;
                 _menuSigCount = 0;
                 _menuTries = 0;
+                _diffCancels = 0;
+                _diffNavSteps = 0;
             }
 
             if (Time.realtimeSinceStartup - _menuPulseAt < 0.35f)
@@ -1164,9 +1180,19 @@ namespace AsteroidsGoneRogue.EditorTools
                 return;
             }
 
-            if (panels.IndexOf("difficulty", System.StringComparison.Ordinal) >= 0 || focusName.StartsWith("Diff", System.StringComparison.Ordinal))
+            bool onDifficulty = panels.IndexOf("difficulty", System.StringComparison.Ordinal) >= 0 || focusName.StartsWith("Diff", System.StringComparison.Ordinal);
+            if (!onDifficulty)
             {
-                if (focusName != "DiffNormal" && _menuSigCount < 2)
+                _diffCancels = 0;
+                _diffNavSteps = 0;
+            }
+
+            if (onDifficulty)
+            {
+                // Once Cancel has failed twice, stay on d-pad navigation even if a
+                // left/right step lands on DiffEasy or DiffHard.
+                bool diffNavFallback = _diffCancels >= 2;
+                if (!diffNavFallback && focusName != "DiffNormal" && _menuSigCount < 2)
                 {
                     int step = focusName == "DiffHard" ? -1 : 1;
                     TapMenu(step, 0, false, false, false);
@@ -1174,16 +1200,32 @@ namespace AsteroidsGoneRogue.EditorTools
                     return;
                 }
 
-                if (focusName == "DiffNormal" && _menuSigCount < 1)
+                if (!diffNavFallback && focusName == "DiffNormal" && _menuSigCount < 1)
                 {
                     bool picked = TapMenu(0, 0, true, false, false);
                     NoteHangar(state, session, "confirm-difficulty", focusName, control, panels, picked);
                     return;
                 }
 
-                TapMenu(0, 0, false, true, false);
-                NoteHangar(state, session, "snap-next-wave", focusName, control, panels, false);
-                NotePilotDecision(state, session, "stall leave-difficulty focus=" + focusName);
+                if (!diffNavFallback)
+                {
+                    _diffCancels += 1;
+                    TapMenu(0, 0, false, true, false);
+                    NoteHangar(state, session, "snap-next-wave", focusName, control, panels, false);
+                    NotePilotDecision(state, session, "stall leave-difficulty focus=" + focusName);
+                    return;
+                }
+
+                // Cancel did not move focus off the difficulty row. Walk out with the
+                // d-pad only: down from DiffNormal reaches Next Wave (Primary);
+                // left/right/up cover the other Diff buttons and rows.
+                int diffStep = _diffNavSteps % 4;
+                _diffNavSteps += 1;
+                int diffNavX = diffStep == 1 ? -1 : (diffStep == 2 ? 1 : 0);
+                int diffNavY = diffStep == 0 ? -1 : (diffStep == 3 ? 1 : 0);
+                TapMenu(diffNavX, diffNavY, false, false, false);
+                NoteHangar(state, session, "leave-difficulty-nav", focusName, control, panels, false);
+                NotePilotDecision(state, session, "stall leave-difficulty-nav focus=" + focusName);
                 return;
             }
 
@@ -1569,6 +1611,12 @@ namespace AsteroidsGoneRogue.EditorTools
         static bool PulseMenu(int navX, int navY, bool confirm, bool cancel, bool start, bool submit)
         {
             _menuPulseAt = Time.realtimeSinceStartup;
+            _menuPulseFrame = Time.frameCount;
+            // Confirm is delivered synchronously through the submit handler, so a
+            // held confirm is released on the next editor tick as before. Cancel
+            // and d-pad are only read by the game's own Update, so keep them
+            // asserted until the frame advances.
+            _menuPulseHeld = !confirm && !start && (cancel || navX != 0 || navY != 0);
             GamepadInput.SetEditorPump(true, 0f, 0f, 0f, 0f, false);
             GamepadInput.SetEditorMenu(navX, navY, confirm, cancel, start);
             if (start)
