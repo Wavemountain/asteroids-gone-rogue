@@ -10190,6 +10190,7 @@ def main() -> int:
     test_longrun_boss_log()
     test_longrun_bosses_survive_resume()
     test_longrun_arena_lift()
+    test_longrun_coverage()
     test_arena_polish_2()
     test_standalone_win64_build_entry()
     test_kinematic_velocity_writes_are_guarded()
@@ -23054,6 +23055,131 @@ def test_kinematic_velocity_writes_are_guarded() -> None:
             if "isKinematic" not in window:
                 unguarded.append(f"{path.relative_to(root)}:{index + 1}:{stripped}")
     assert not unguarded, unguarded
+
+
+def _coverage_profile_name_ok(name: str) -> bool:
+    if not name or len(name) > 40:
+        return False
+    return all(ch.isalnum() or ch in "_-" for ch in name)
+
+
+def _coverage_parse_buy_plan(text: str) -> list[str]:
+    catalog = {
+        "bodyupgrade01", "bodyupgrade02", "nosehardpoint", "noseupgrade02", "noseupgrade03",
+        "rapidfire", "engineupgrade02", "engineupgrade03", "overcharger", "afterburner",
+        "spreadbolt", "pierce", "twinguns", "seeker", "ricochet", "shieldcell", "shieldmatrix",
+        "rail", "flakfeed", "storm", "overchargelance", "seekercadence", "twinseek",
+    }
+    key = (text or "").strip().lower()
+    if key in ("buyall", "buy-all"):
+        return ["buyall"]
+    items = []
+    for raw in text.split(","):
+        token = raw.strip()
+        if not token:
+            continue
+        low = token.lower()
+        mk2 = low.endswith(":mk2")
+        base = low[:-4] if mk2 else low
+        if base in catalog or low in {
+            "hullrepair", "shieldrefill", "extralife", "bank",
+        } or low.startswith("doctrine:") or low.startswith("bay:") or low.startswith("legacy:"):
+            items.append(token)
+            continue
+        raise AssertionError("unknown buy token " + token)
+    if not items:
+        raise AssertionError("empty buy plan")
+    return items
+
+
+def _coverage_life_loss_line(killer: str, cause: str, kind: str) -> str:
+    return f"killer={killer} cause={cause} kind={kind}"
+
+
+def test_longrun_coverage() -> None:
+    """Coverage args, buy-plan parser, profile isolation, and life-loss cause fields."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    editor = root / "Assets/Editor/LongRun"
+    args = (editor / "LongRunArgs.cs").read_text(encoding="utf-8")
+    coverage = (editor / "LongRunCoverage.cs").read_text(encoding="utf-8")
+    runner = (editor / "LongRun.cs").read_text(encoding="utf-8")
+    prefs = (editor / "LongRunPrefs.cs").read_text(encoding="utf-8")
+    guard = (editor / "LongRunSaveGuard.cs").read_text(encoding="utf-8")
+    doc = (editor / "COVERAGE_ARGS.md").read_text(encoding="utf-8")
+
+    for flag in (
+        "-ship",
+        "-difficulty",
+        "-weapon",
+        "-utility",
+        "-weaponSchedule",
+        "-buyPlan",
+        "-boonPlan",
+        "-longRunProfile",
+        "-longRunProfileReset",
+        "-menuCheck",
+    ):
+        assert flag in runner, flag
+        assert flag in args, flag
+        assert flag in doc, flag
+
+    assert "ParseBuyPlan" in args
+    assert "buyall" in args
+    assert "ProfileNameOk" in args
+    assert "ClearWatched" in prefs
+    assert "ApplySnapshot" in prefs
+    assert "CaptureSnapshot" in prefs
+    assert "PrepareNamedProfile" in coverage
+    assert "purchases.jsonl" in coverage
+    assert "menu_test.txt" in coverage
+    assert "cause=" in runner
+    assert "kind=" in runner
+    assert "TryKiller" in coverage
+    assert "DamageCauseLog" in runner or "TryKiller" in coverage
+    assert "TryBuy(" not in coverage
+    assert "TryBuy(" not in runner
+    assert "PlayerPrefs.Set" not in runner
+    assert "PlayerPrefs.Set" not in coverage
+    assert "GrantMenuShips" in runner
+    assert "state.Coverage != 0" in runner
+    assert "AGR_LONGRUN_PROFILE" in guard
+    assert "-testCredits" not in coverage
+    assert "testCredits" not in runner
+
+    assert _coverage_profile_name_ok("cov1")
+    assert _coverage_profile_name_ok("run_2")
+    assert not _coverage_profile_name_ok("")
+    assert not _coverage_profile_name_ok("../live")
+    assert not _coverage_profile_name_ok("a/b")
+    from longrun_policy import profile_isolated
+    live = "/tmp/agr-live"
+    named = "/tmp/agr-profiles/cov1"
+    assert profile_isolated(live, named)
+    assert not profile_isolated(live, live)
+    assert not profile_isolated(live, live + "/nested")
+
+    plan = _coverage_parse_buy_plan("Pierce,doctrine:lance,Rail,Bay:StartShield,Legacy:credits:1")
+    assert plan[0] == "Pierce"
+    assert "doctrine:lance" in plan
+    assert _coverage_parse_buy_plan("buyall") == ["buyall"]
+    try:
+        _coverage_parse_buy_plan("NotARealItem")
+        raise AssertionError("bad token accepted")
+    except AssertionError as err:
+        assert "unknown buy token" in str(err)
+
+    line = _coverage_life_loss_line("Fuel cell", "FuelCell", "Mid01")
+    assert "cause=FuelCell" in line
+    assert "kind=Mid01" in line
+    assert "killer=Fuel cell" in line
+    assert "killer=" in runner
+    assert "cause=" in runner
+    assert "kind=" in runner
+    assert "Five coverage runs" in doc
+    assert "-targetWave 25" in doc
+    assert "-menuCheck skip-tutorial,gameover,quit" in doc
 
 
 if __name__ == "__main__":

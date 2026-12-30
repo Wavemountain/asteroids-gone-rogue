@@ -16,9 +16,25 @@ namespace AsteroidsGoneRogue.EditorTools
     /// Editor batch play of a real run. Entry point:
     /// AsteroidsGoneRogue.EditorTools.LongRun.Run
     /// Does not skip waves, grant credits, or change rules. Not in player builds.
+    ///
+    /// Existing args: -targetWave, -longRunMinutes, -seed, -resumeAfterWorld,
+    /// -resumeAfterMinutes, -longRunOut, -backup, -startWorld, -startWave,
+    /// -loadout, -diagnosticInvulnerable, -menuProbe.
+    ///
+    /// Coverage args (defaults keep the previous run). See COVERAGE_ARGS.md.
+    /// -ship arrow|dart|anvil
+    /// -difficulty easy|normal|hard
+    /// -weapon bolt|spread|twin|pierce|rail
+    /// -utility none|seeker|ricochet|seeker,ricochet
+    /// -weaponSchedule off|wave|seconds:N
+    /// -buyPlan buyall|&lt;ordered list&gt;
+    /// -boonPlan first|random|&lt;preference list&gt;
+    /// -longRunProfile &lt;name&gt;
+    /// -longRunProfileReset
+    /// -menuCheck first-run,skip-tutorial,menus,pause,gameover,quit
     /// </summary>
     [InitializeOnLoad]
-    public static class LongRun
+    public static partial class LongRun
     {
         const string PlayScene = "Assets/Scenes/Play.unity";
         const string KeyRunning = "LongRun.Running";
@@ -417,6 +433,11 @@ namespace AsteroidsGoneRogue.EditorTools
             LongRunBossLog.AbsorbEventsOnce(Path.Combine(state.OutDir, "events.jsonl"));
             LongRunArenaLog.Bind(state.OutDir);
             LongRunArenaLog.AbsorbEventsOnce(Path.Combine(state.OutDir, "events.jsonl"));
+            RehydrateCoverage(state);
+            if (state.Profile.Length > 0)
+            {
+                Environment.SetEnvironmentVariable(LongRunSaveGuard.EnvProfile, state.Profile);
+            }
 
             try
             {
@@ -822,6 +843,10 @@ namespace AsteroidsGoneRogue.EditorTools
                 maneuver = "hold";
             }
 
+            string killer;
+            string cause;
+            string kind;
+            NoteLifeCause(state, out killer, out cause, out kind);
             string line = "source=" + source
                 + " nearest=" + _lastNearest
                 + " distance=" + _lastNearestDist.ToString("0.00", CultureInfo.InvariantCulture)
@@ -833,10 +858,13 @@ namespace AsteroidsGoneRogue.EditorTools
                 + " speed=" + _lastNearestSpeed.ToString("0.00", CultureInfo.InvariantCulture)
                 + " shipSpeed=" + _lastShipSpeed.ToString("0.00", CultureInfo.InvariantCulture)
                 + " wave=" + WaveOf(session).ToString(CultureInfo.InvariantCulture)
-                + " killer=" + _lastNearest
+                + " killer=" + killer
+                + " cause=" + cause
+                + " kind=" + kind
                 + " evade=" + maneuver
                 + " standoff=" + _standoffDist.ToString("0.0", CultureInfo.InvariantCulture);
             File.AppendAllText(Path.Combine(state.OutDir, "life-loss.txt"), line + "\n");
+            File.AppendAllText(Path.Combine(state.OutDir, "life-loss.txt"), LifeCauseSummary() + "\n");
             float lifeNow = Time.realtimeSinceStartup;
             for (int evadeIndex = 0; evadeIndex < _evadeAt.Length; evadeIndex++)
             {
@@ -996,12 +1024,28 @@ namespace AsteroidsGoneRogue.EditorTools
 
         static void Menu(LongRunState state, GameManager game, GameSession session)
         {
+            if (session.Phase == GamePhase.Playing)
+            {
+                CoveragePlayMenus(state, game, session);
+                return;
+            }
+
+            if (session.Phase == GamePhase.Failed && state.MenuCheck.Length > 0)
+            {
+                DriveMenuCheck(state, game, session);
+            }
+
             if (session.Phase == GamePhase.Playing || session.Phase == GamePhase.Failed)
             {
                 return;
             }
 
             state.Settle += 1;
+            if (CoverageMenu(state, game, session))
+            {
+                return;
+            }
+
             if (game.ShowDifficultyChooser)
             {
                 if (state.Settle < 5)
@@ -1028,6 +1072,11 @@ namespace AsteroidsGoneRogue.EditorTools
 
             if (game.BoonChoiceOpen)
             {
+                if (CoverageActive(state) && DriveBoon(state, game, session))
+                {
+                    return;
+                }
+
                 if (state.Settle < 8)
                 {
                     return;
@@ -1143,7 +1192,8 @@ namespace AsteroidsGoneRogue.EditorTools
             }
 
             _menuTries += 1;
-            if (_menuTries > 36 || _menuSigCount >= 16)
+            int hangarCap = _coverageBuyCount > 0 || CoverageActive(state) ? 240 : 36;
+            if (_menuTries > hangarCap || _menuSigCount >= 16)
             {
                 NoteHangar(state, session, "fail", focusName, control, panels, false);
                 NotePilotDecision(state, session, "stall hangar input repeated without a phase change focus=" + focusName + " panels=" + panels);
@@ -1349,7 +1399,7 @@ namespace AsteroidsGoneRogue.EditorTools
                 return false;
             }
 
-            if (state.ClearedWaves != 0 || state.ResumeReached != 0)
+            if (state.ClearedWaves != 0 || state.ResumeReached != 0 || state.Coverage != 0)
             {
                 state.MenuShot = MenuShotFiles.Length + 1;
                 return false;
@@ -2247,6 +2297,8 @@ namespace AsteroidsGoneRogue.EditorTools
             }
 
             _held.Maneuver = stick.Maneuver;
+            CoverageSteer(state, ref stick);
+            _held = stick;
             GamepadInput.SetEditorPump(true, stick.MoveX, stick.MoveY, stick.AimX, stick.AimY, stick.Fire);
             GamepadInput.SetEditorUtility(stick.Utility);
             RememberAim(ship, stick);
@@ -3115,6 +3167,18 @@ namespace AsteroidsGoneRogue.EditorTools
 
             LongRunSaveGuard.WriteManifest(Path.Combine(state.Backup, "manifest.txt"), LongRunSaveGuard.SaveNames, hashes);
             LongRunPrefs.Capture(Path.Combine(state.Backup, "prefs.json"));
+            string liveDetail;
+            if (!LongRunSaveGuard.ManifestMatchesLive(Path.Combine(state.Backup, "manifest.txt"), state.Live, out liveDetail))
+            {
+                throw new IOException("live save backup verify failed: " + liveDetail);
+            }
+
+            PrepareNamedProfile(state);
+            if (!LongRunSaveGuard.ProfileIsIsolated(state.Live, state.Profile))
+            {
+                throw new IOException("test profile is not isolated from " + state.Live);
+            }
+
             Environment.SetEnvironmentVariable(LongRunSaveGuard.EnvProfile, state.Profile);
         }
 
@@ -3157,6 +3221,16 @@ namespace AsteroidsGoneRogue.EditorTools
             LongRunArenaLog.Disarm();
             GamepadInput.SetEditorPump(false, 0f, 0f, 0f, 0f, false);
             Environment.SetEnvironmentVariable(LongRunSaveGuard.EnvProfile, null);
+            try
+            {
+                PersistNamedProfile(state);
+            }
+            catch (Exception persistEx)
+            {
+                state.SaveFailed = 1;
+                state.Fault = "profile persist failed: " + persistEx.Message;
+            }
+
             string saveDetail;
             bool savesOk = LongRunSaveGuard.ManifestMatchesLive(
                 Path.Combine(state.Backup, "manifest.txt"),
@@ -3292,6 +3366,10 @@ namespace AsteroidsGoneRogue.EditorTools
             builder.Append(state.MaxWorld.ToString(CultureInfo.InvariantCulture));
             builder.Append("\n- Purchases: ");
             builder.Append(state.Purchases.ToString(CultureInfo.InvariantCulture));
+            builder.Append("\n- Purchase plan: ");
+            builder.Append(PurchaseSummary(state));
+            builder.Append("\n- Life-loss cause: ");
+            builder.Append(LifeCauseSummary());
             builder.Append("\n- Deaths: ");
             builder.Append((state.Deaths + state.Continues).ToString(CultureInfo.InvariantCulture));
             builder.Append("\n- Lives lost and continued: ");
@@ -3412,7 +3490,7 @@ namespace AsteroidsGoneRogue.EditorTools
             if (losses > 0 && state.LifeLogs >= losses)
             {
                 lifeResult = "PASS";
-                lifeReason = "nearest threat, perception, maneuver, projectile, and speed logged";
+                lifeReason = "killer, cause, and kind from DamageCauseLog; " + LifeCauseSummary();
             }
             else if (losses > 0)
             {
@@ -4414,6 +4492,12 @@ namespace AsteroidsGoneRogue.EditorTools
                 state.Minutes = LongRunVerdict.TargetMinutesWhenUnspecified;
             }
 
+            ApplyCoverageArgs(state, out error);
+            if (error.Length > 0)
+            {
+                return null;
+            }
+
             if (HasArg("-diagnosticInvulnerable"))
             {
                 state.Invulnerable = 1;
@@ -4525,6 +4609,11 @@ namespace AsteroidsGoneRogue.EditorTools
             state.Profile = Path.Combine(state.OutDir, "profile");
             state.Backup = Path.Combine(state.OutDir, "backup");
             state.Live = Application.persistentDataPath;
+            if (state.ProfileName.Length > 0)
+            {
+                state.Profile = NamedProfileDir(state.ProfileName);
+            }
+
             state.Phase = "wait";
             state.StartUtc = DateTime.UtcNow.Ticks;
             state.WaitUtc = state.StartUtc;
@@ -4663,6 +4752,22 @@ namespace AsteroidsGoneRogue.EditorTools
             AppendField(builder, "menuShip", state.MenuShip.ToString(CultureInfo.InvariantCulture));
             AppendField(builder, "menuUnlock", state.MenuUnlock.ToString(CultureInfo.InvariantCulture));
             AppendField(builder, "menuMetaKept", state.MenuMetaKept.ToString(CultureInfo.InvariantCulture));
+            AppendField(builder, "coverage", state.Coverage.ToString(CultureInfo.InvariantCulture));
+            AppendField(builder, "shipWant", state.ShipWant.ToString(CultureInfo.InvariantCulture));
+            AppendField(builder, "shipSet", state.ShipSet.ToString(CultureInfo.InvariantCulture));
+            AppendField(builder, "diffWant", state.DiffWant.ToString(CultureInfo.InvariantCulture));
+            AppendField(builder, "diffSet", state.DiffSet.ToString(CultureInfo.InvariantCulture));
+            AppendField(builder, "weaponWant", state.WeaponWant);
+            AppendField(builder, "utilityWant", state.UtilityWant);
+            AppendField(builder, "weaponSchedule", state.WeaponSchedule);
+            AppendField(builder, "weaponSeconds", state.WeaponSeconds.ToString(CultureInfo.InvariantCulture));
+            AppendField(builder, "buyPlan", state.BuyPlan);
+            AppendField(builder, "boonPolicy", state.BoonPolicy);
+            AppendField(builder, "boonPrefs", state.BoonPrefs);
+            AppendField(builder, "profileName", state.ProfileName);
+            AppendField(builder, "profileReset", state.ProfileReset.ToString(CultureInfo.InvariantCulture));
+            AppendField(builder, "menuCheck", state.MenuCheck);
+            AppendField(builder, "buyAt", state.BuyAt.ToString(CultureInfo.InvariantCulture));
             File.WriteAllText(Path.Combine(state.OutDir, "state.txt"), builder.ToString());
         }
 
@@ -4950,6 +5055,70 @@ namespace AsteroidsGoneRogue.EditorTools
             {
                 state.MenuMetaKept = ParseInt(value);
             }
+            else if (key == "coverage")
+            {
+                state.Coverage = ParseInt(value);
+            }
+            else if (key == "shipWant")
+            {
+                state.ShipWant = ParseInt(value);
+            }
+            else if (key == "shipSet")
+            {
+                state.ShipSet = ParseInt(value);
+            }
+            else if (key == "diffWant")
+            {
+                state.DiffWant = ParseInt(value);
+            }
+            else if (key == "diffSet")
+            {
+                state.DiffSet = ParseInt(value);
+            }
+            else if (key == "weaponWant")
+            {
+                state.WeaponWant = value;
+            }
+            else if (key == "utilityWant")
+            {
+                state.UtilityWant = value;
+            }
+            else if (key == "weaponSchedule")
+            {
+                state.WeaponSchedule = value;
+            }
+            else if (key == "weaponSeconds")
+            {
+                state.WeaponSeconds = ParseInt(value);
+            }
+            else if (key == "buyPlan")
+            {
+                state.BuyPlan = value;
+            }
+            else if (key == "boonPolicy")
+            {
+                state.BoonPolicy = value;
+            }
+            else if (key == "boonPrefs")
+            {
+                state.BoonPrefs = value;
+            }
+            else if (key == "profileName")
+            {
+                state.ProfileName = value;
+            }
+            else if (key == "profileReset")
+            {
+                state.ProfileReset = ParseInt(value);
+            }
+            else if (key == "menuCheck")
+            {
+                state.MenuCheck = value;
+            }
+            else if (key == "buyAt")
+            {
+                state.BuyAt = ParseInt(value);
+            }
         }
 
         static float ParseFloat(string value)
@@ -5050,6 +5219,22 @@ namespace AsteroidsGoneRogue.EditorTools
         public int MenuShip;
         public int MenuUnlock;
         public int MenuMetaKept;
+        public int Coverage;
+        public int ShipWant;
+        public int ShipSet;
+        public int DiffWant = 1;
+        public int DiffSet;
+        public string WeaponWant = string.Empty;
+        public string UtilityWant = "none";
+        public string WeaponSchedule = "off";
+        public int WeaponSeconds;
+        public string BuyPlan = string.Empty;
+        public string BoonPolicy = "first";
+        public string BoonPrefs = string.Empty;
+        public string ProfileName = string.Empty;
+        public int ProfileReset;
+        public string MenuCheck = string.Empty;
+        public int BuyAt;
     }
 
     /// <summary>
