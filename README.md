@@ -44,7 +44,7 @@ Product name in Player Settings is exactly **Asteroids gone rogue**.
 
 HUD / hangar typography: bundled **Kenney Future** (titles, world badge, medals, 28–46) and **Kenney Future Narrow** (HUD, shop, body, 14–22). CC0, see CREDITS.md. LegacyRuntime is the Unity 6.6 fallback only. Never Arial.
 
-`UiTheme` holds locked Atmos tokens: void `#070B12`, surface `#0E1520` / `#141C28`, primary `#D4A04A`, secondary `#6AA8C8`, accent `#C8CED6`, danger `#B85A28`, disabled `#3A4450`@0.45, focus `#E8C878`. Hangar / title / difficulty / language / shop / pause Abort / fail / wave-clear / HUD plates share that chrome (header + amber rule). Fail uses a danger header; win / wave-clear uses primary; Abort is danger-tint. Shop idle is a secondary outline; owned is a muted check; unaffordable is disabled. Language chips desaturate when idle, secondary-ring when selected, focus-ring when pad-focused.
+`UiTheme` holds locked Atmos tokens: void `#070B12`, surface `#0E1520` / `#141C28`, primary `#D4A04A`, secondary `#6AA8C8`, accent `#C8CED6`, danger `#C2453A`, disabled `#3A4450`@0.45, focus `#E8C878`. Hangar / title / difficulty / language / shop / pause Abort / fail / wave-clear / HUD plates share that chrome (header + amber rule). Fail uses a danger header; win / wave-clear uses primary; Abort is danger-tint. Shop idle is a secondary outline; owned is a muted check; unaffordable is disabled. Language chips desaturate when idle, secondary-ring when selected, focus-ring when pad-focused.
 
 ## Look bible (0.40+)
 

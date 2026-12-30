@@ -1510,7 +1510,7 @@ namespace AsteroidsGoneRogue
                         if (dailyLocked)
                         {
                             paintLabel.text = DailyCopy.LockedButton(dailyRemaining);
-                            paintLabel.color = UiTheme.Danger;
+                            paintLabel.color = UiTheme.DangerInk;
                         }
                         else
                         {
@@ -3346,7 +3346,7 @@ namespace AsteroidsGoneRogue
             if (_summaryTitle != null)
             {
                 _summaryTitle.fontSize = UiTheme.TypeTitle;
-                _summaryTitle.color = failed ? UiTheme.Danger : UiTheme.Primary;
+                _summaryTitle.color = failed ? UiTheme.DangerInk : UiTheme.Primary;
             }
 
             if (_summaryRoot != null)
@@ -5886,7 +5886,7 @@ namespace AsteroidsGoneRogue
                         elitePulse = 0f;
                     }
                     _world.fontSize = flashBase + (int)(flashPulse * elitePulse);
-                    _world.color = Color.Lerp(UiTheme.Danger, UiTheme.Brighten(UiTheme.Danger, 0.18f), elitePulse);
+                    _world.color = Color.Lerp(UiTheme.DangerInk, UiTheme.Brighten(UiTheme.DangerInk, 0.18f), elitePulse);
                     _world.text = _eliteBanner;
                     return;
                 }
@@ -7577,7 +7577,7 @@ namespace AsteroidsGoneRogue
                 body,
                 new Vector2(0.04f, 0.06f),
                 new Vector2(0.96f, 0.94f),
-                UiTheme.Danger,
+                UiTheme.DangerInk,
                 out _bossLabel,
                 out _bossCount,
                 out _bossFill);

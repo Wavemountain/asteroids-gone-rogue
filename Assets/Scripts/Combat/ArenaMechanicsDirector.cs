@@ -439,8 +439,8 @@ namespace AsteroidsGoneRogue
                 ventRoot.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
                 Material telegraphMat = ArenaMechanicsLook.MakeLit(
                     "Mat_Arena_VentTelegraph_" + pair,
-                    ArenaMechanicsLook.Amber,
-                    ArenaMechanicsLook.Amber,
+                    ArenaMechanicsLook.VentWarn,
+                    ArenaMechanicsLook.VentWarn,
                     0.55f);
                 Material laneMat = ArenaMechanicsLook.MakeLit(
                     "Mat_Arena_VentLane_" + pair,
@@ -703,19 +703,21 @@ namespace AsteroidsGoneRogue
                 return;
             }
 
-            _cellBody = ArenaMechanicsLook.MakeLit("Mat_Arena_FuelCell", ArenaMechanicsLook.Body, ArenaMechanicsLook.Amber, 0.25f);
-            _cellAccent = ArenaMechanicsLook.MakeLit("Mat_Arena_FuelCellAccent", ArenaMechanicsLook.Amber, ArenaMechanicsLook.Amber, 0.40f);
+            Color fuelAccent = ArenaMechanicsLook.PropAccent(1);
+            Color ringAccent = ArenaMechanicsLook.PropAccent(3);
+            _cellBody = ArenaMechanicsLook.MakeLit("Mat_Arena_FuelCell", ArenaMechanicsLook.Body, fuelAccent, 0.25f);
+            _cellAccent = ArenaMechanicsLook.MakeLit("Mat_Arena_FuelCellAccent", fuelAccent, fuelAccent, 0.40f);
             _warnMat = ArenaMechanicsLook.MakeFloorRing("Mat_Arena_FuelWarn", ArenaMechanicsLook.Crimson);
             ArenaMechanicsLook.PaintFuelFill(_warnMat);
             _pylonBody = ArenaMechanicsLook.MakeLit("Mat_Arena_VentPylon", ArenaMechanicsLook.Body, ArenaMechanicsLook.Steel, 0.18f);
             _pylonAccent = ArenaMechanicsLook.MakeLit("Mat_Arena_VentPylonAccent", ArenaMechanicsLook.Steel, ArenaMechanicsLook.Steel, 0.28f);
-            _ventTelegraph = ArenaMechanicsLook.MakeLit("Mat_Arena_VentTelegraph", ArenaMechanicsLook.Amber, ArenaMechanicsLook.Amber, 0.55f);
+            _ventTelegraph = ArenaMechanicsLook.MakeLit("Mat_Arena_VentTelegraph", ArenaMechanicsLook.VentWarn, ArenaMechanicsLook.VentWarn, 0.55f);
             _ventLane = ArenaMechanicsLook.MakeLit("Mat_Arena_VentLane", ArenaMechanicsLook.Crimson, ArenaMechanicsLook.Crimson, 0.75f);
-            _pillarBody = ArenaMechanicsLook.MakeLit("Mat_Arena_Reactor", ArenaMechanicsLook.Body, ArenaMechanicsLook.Steel, 0.22f);
-            _pillarAccent = ArenaMechanicsLook.MakeLit("Mat_Arena_ReactorAccent", ArenaMechanicsLook.Steel, ArenaMechanicsLook.Amber, 0.30f);
+            _pillarBody = ArenaMechanicsLook.MakeLit("Mat_Arena_Reactor", ArenaMechanicsLook.Body, ringAccent, 0.22f);
+            _pillarAccent = ArenaMechanicsLook.MakeLit("Mat_Arena_ReactorAccent", ringAccent, ringAccent, 0.30f);
             _boostMat = ArenaMechanicsLook.MakeFloorRing("Mat_Arena_Boost", ArenaMechanicsLook.Steel);
-            _buoyBody = ArenaMechanicsLook.MakeLit("Mat_Arena_BoostBuoy", ArenaMechanicsLook.Body, ArenaMechanicsLook.Steel, 0.18f);
-            _buoyAccent = ArenaMechanicsLook.MakeLit("Mat_Arena_BoostBuoyAccent", ArenaMechanicsLook.Amber, ArenaMechanicsLook.Amber, 0.35f);
+            _buoyBody = ArenaMechanicsLook.MakeLit("Mat_Arena_BoostBuoy", ArenaMechanicsLook.Body, ringAccent, 0.18f);
+            _buoyAccent = ArenaMechanicsLook.MakeLit("Mat_Arena_BoostBuoyAccent", ringAccent, ringAccent, 0.35f);
         }
 
         private Material RemapCell(string meshName, Material imported)

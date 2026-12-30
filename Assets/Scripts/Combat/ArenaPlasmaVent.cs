@@ -125,7 +125,7 @@ namespace AsteroidsGoneRogue
 
             if (_telegraphRenderer != null && _telegraphMat != null)
             {
-                Color color = active ? ArenaMechanicsLook.Crimson : ArenaMechanicsLook.Amber;
+                Color color = active ? ArenaMechanicsLook.Crimson : ArenaMechanicsLook.VentWarn;
                 float bright = active ? 0.70f : TelegraphBright();
                 _telegraphMat.color = color;
                 _telegraphMat.SetColor("_EmissionColor", color * bright);
