@@ -343,6 +343,7 @@ namespace AsteroidsGoneRogue
         private Text _confirmNoLabel;
         private Button _quitButton;
         private Text _quitLabel;
+        private bool _refreshDirty;
         private bool _pauseSession;
         private bool _pauseOpen;
         private bool _pauseFromSettings;
@@ -530,8 +531,14 @@ namespace AsteroidsGoneRogue
             ForcePreviewChrome();
         }
 
+        public void RequestRefresh()
+        {
+            _refreshDirty = true;
+        }
+
         public void Refresh()
         {
+            _refreshDirty = false;
             if (_session == null)
             {
                 return;
@@ -5949,6 +5956,14 @@ namespace AsteroidsGoneRogue
             }
         }
 
+        private void LateUpdate()
+        {
+            if (_refreshDirty)
+            {
+                Refresh();
+            }
+        }
+
         private void PulseHangarLaunch()
         {
             if (_primaryPlate == null || _session == null || _session.Phase == GamePhase.Playing)
@@ -6420,6 +6435,11 @@ namespace AsteroidsGoneRogue
                 return ButtonIfActive(_creditsButton);
             }
 
+            if (slot == HangarPadNav.QuitSlot)
+            {
+                return ButtonIfActive(_quitButton);
+            }
+
             if (slot == HangarPadNav.EasySlot)
             {
                 return BezelButton(_easyBezel);
@@ -6603,6 +6623,11 @@ namespace AsteroidsGoneRogue
             if (_creditsButton != null && go == _creditsButton.gameObject)
             {
                 return HangarPadNav.CreditsSlot;
+            }
+
+            if (_quitButton != null && go == _quitButton.gameObject)
+            {
+                return HangarPadNav.QuitSlot;
             }
 
             if (_easyBezel != null && go == _easyBezel.gameObject)
@@ -7944,6 +7969,7 @@ namespace AsteroidsGoneRogue
             FitRunSummaryText();
             PlaceWorldWave(width, height);
             PlaceDeathCause();
+            PlacePromptCard();
             if (_world != null && Time.unscaledTime < _worldFlashUntil)
             {
                 bool playing = _session != null && _session.Phase == GamePhase.Playing;
@@ -12308,8 +12334,35 @@ namespace AsteroidsGoneRogue
             _promptRoot.SetActive(false);
         }
 
+        private void PlacePromptCard()
+        {
+            if (_promptRect == null)
+            {
+                return;
+            }
+
+            bool playing = _session != null && _session.Phase == GamePhase.Playing;
+            if (playing)
+            {
+                Stretch(
+                    _promptRect,
+                    new Vector2(PlayHudLayout.PauseHintMinX, PlayHudLayout.PauseHintMinY),
+                    new Vector2(PlayHudLayout.PauseHintMaxX, PlayHudLayout.PauseHintMaxY));
+            }
+            else
+            {
+                Stretch(
+                    _promptRect,
+                    new Vector2(TutorialPrompt.AnchorMinX, TutorialPrompt.AnchorMinY),
+                    new Vector2(TutorialPrompt.AnchorMaxX, TutorialPrompt.AnchorMaxY));
+            }
+
+            _promptRest = _promptRect.anchoredPosition;
+        }
+
         private void TickPromptCards()
         {
+            PlacePromptCard();
             NotePromptActions();
             int promptMask = _settings != null ? _settings.TutorialCards : TutorialPrompt.AllSeen;
             TutorialPrompt.Context promptCtx = ReadPromptContext();
@@ -12440,6 +12493,7 @@ namespace AsteroidsGoneRogue
             }
 
             _promptVisible = promptId;
+            PlacePromptCard();
             _promptRoot.SetActive(true);
             PaintPrompt(_promptBody, PromptCardLine(promptId));
             _promptMotion.Begin(UiMotionKind.Menu, UiMotionDir.In, 1);

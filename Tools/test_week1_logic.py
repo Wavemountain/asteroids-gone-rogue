@@ -10175,6 +10175,8 @@ def main() -> int:
     test_feel_scale()
     test_boss_phases()
     test_contact_blob_physics_path_has_no_immediate_destroy()
+    test_gameplay_refresh_defers_prompt_destroy()
+    test_pause_hint_clears_health_rack()
     test_contact_blob_is_one_soft_disc()
     test_meta_unlocks()
     test_meta_ship_tiles()
@@ -10185,6 +10187,7 @@ def main() -> int:
     test_atmosbot_audio_pass()
     test_boss_name_band_and_hud_glyphs()
     test_hangar_top_right_controls_clear()
+    test_hangar_quit_pad_nav()
     test_arena_lift_stage1()
     test_arena_lift_stage2()
     test_arena_polish_2()
@@ -16368,7 +16371,7 @@ def test_p4_tutorial_prompt_cards() -> None:
     assert "public const int Overlay = 150" in order_src
     order = rows.split("Order =")[1].split(";")[0]
     assert order.index("ChangeControls") < order.index("ResetTutorial") < order.index("SettingsRowId.Controls")
-    assert "get { return FirstSettingsSlot + 1; }" in pad
+    assert "get { return QuitSlot + 1; }" in pad
     assert "RunRng" not in ui
     assert "sortingOrder = CanvasOrder.Overlay" in ui
     assert "blocksRaycasts = false" in ui
@@ -20265,6 +20268,114 @@ def test_contact_blob_physics_path_has_no_immediate_destroy() -> None:
     assert "DestroyImmediate" not in create
 
 
+def test_gameplay_refresh_defers_prompt_destroy() -> None:
+    """Threat kills refresh the HUD from physics callbacks. PromptLineView.Clear still uses DestroyImmediate, so gameplay must mark the UI dirty and repaint in LateUpdate."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    manager = (root / "Assets/Scripts/Core/GameManager.cs").read_text(encoding="utf-8")
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    prompt = (root / "Assets/Scripts/UI/PromptLineView.cs").read_text(encoding="utf-8")
+    ui_dir = root / "Assets/Scripts/UI"
+
+    raise_state = manager.split("private void RaiseStateChanged()")[1].split("private ")[0]
+    assert "_ui.RequestRefresh()" in raise_state
+    assert "_ui.Refresh()" not in raise_state
+    refresh_hud = manager.split("public void RefreshHud()")[1].split("private void CompleteWave")[0]
+    assert "_ui.RequestRefresh()" in refresh_hud
+    assert "_ui.Refresh()" not in refresh_hud
+    assert "_ui.Refresh()" not in manager
+
+    assert "public void RequestRefresh()" in ui
+    request = ui.split("public void RequestRefresh()")[1].split("public void Refresh()")[0]
+    assert "_refreshDirty = true" in request
+    refresh = ui.split("public void Refresh()")[1].split("private void")[0]
+    assert "_refreshDirty = false" in refresh
+    late = ui.split("private void LateUpdate()")[1].split("private void")[0]
+    assert "_refreshDirty" in late
+    assert "Refresh()" in late
+
+    clear = prompt.split("private static void Clear(Transform host)")[1].split("private static void RememberSegment")[0]
+    assert "DestroyImmediate" in clear
+    ui_scripts = sorted(ui_dir.glob("*.cs"))
+    assert ui_scripts, "ui scripts"
+    for path in ui_scripts:
+        text = path.read_text(encoding="utf-8")
+        if path.name == "PromptLineView.cs":
+            continue
+        assert "DestroyImmediate" not in text, path.name
+
+
+def test_pause_hint_clears_health_rack() -> None:
+    """Play pause/prompt card stays off the health rack at 16:9 and 21:9."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    layout = (root / "Assets/Scripts/Core/PlayHudLayout.cs").read_text(encoding="utf-8")
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    hangar = (root / "Assets/Scripts/Core/HangarHudLayout.cs").read_text(encoding="utf-8")
+
+    def const(name: str, source: str = layout) -> float:
+        match = re.search(rf"public const float {name} = ([0-9.]+)f;", source)
+        assert match, name
+        return float(match.group(1))
+
+    assert "PauseHintClearsHud()" in layout
+    assert "if (!PauseHintClearsHud())" in layout
+    hint = (
+        const("PauseHintMinX"),
+        const("PauseHintMinY"),
+        const("PauseHintMaxX"),
+        const("PauseHintMaxY"),
+    )
+    assert hint[1] > const("HealthMaxY")
+    assert hint[1] > const("BossMaxY")
+    assert hint[3] < const("WorldFlashMinY")
+    assert abs((hint[3] - hint[1]) - 0.12) < 1e-9
+    left = const("Left")
+    flash_min_x = left if "public const float WorldFlashMinX = Left;" in layout else const("WorldFlashMinX")
+    bands = {
+        "hint": (const("PlayHintMinX"), const("PlayHintMinY"), const("PlayHintMaxX"), const("PlayHintMaxY")),
+        "utility": (const("UtilityMinX"), const("UtilityMinY"), const("UtilityMaxX"), const("UtilityMaxY")),
+        "doctrine": (const("DoctrineMinX"), const("DoctrineMinY"), const("DoctrineMaxX"), const("DoctrineMaxY")),
+        "abort": (const("AbortMinX"), const("AbortMinY"), const("AbortMaxX"), const("AbortMaxY")),
+        "flash": (flash_min_x, const("WorldFlashMinY"), const("WorldFlashMaxX"), const("WorldFlashMaxY")),
+        "banner": (0.16, 0.18, 0.62, 0.30),
+        "caption": (left, const("CaptionMinY"), const("NarrowCap"), const("CaptionMaxY")),
+        "score": (left, const("ScoreMinY"), const("NarrowCap"), const("ScoreMaxY")),
+        "medal": (0.490, 0.950, 0.738, 0.998),
+    }
+    assert "MedalRow = new ScreenBand(0.490f" in hangar
+    for name, band in bands.items():
+        assert not _rects_overlap(hint, band), name
+
+    def bar_x(screen_width: float) -> tuple[float, float]:
+        span = 280.0 / screen_width
+        if span > 0.46:
+            span = 0.46
+        return 0.5 - span * 0.5, 0.5 + span * 0.5
+
+    for width, height in ((1920.0, 1080.0), (3440.0, 1440.0)):
+        bar_min, bar_max = bar_x(width)
+        health = (bar_min, const("HealthMinY"), bar_max, const("HealthMaxY"))
+        boss = (bar_min, const("BossMinY"), bar_max, const("BossMaxY"))
+        assert not _rects_overlap(hint, health), (width, height, "health")
+        assert not _rects_overlap(hint, boss), (width, height, "boss")
+        assert (hint[1] - const("HealthMaxY")) * height >= 4.0
+        assert (hint[1] - const("BossMaxY")) * height >= 4.0
+
+    place = ui.split("private void PlacePromptCard()")[1].split("private void TickPromptCards()")[0]
+    assert "PlayHudLayout.PauseHintMinX" in place
+    assert "PlayHudLayout.PauseHintMinY" in place
+    assert "PlayHudLayout.PauseHintMaxX" in place
+    assert "PlayHudLayout.PauseHintMaxY" in place
+    assert "TutorialPrompt.AnchorMinY" in place
+    apply = ui.split("public void ApplyPlayHudLayout(int width, int height)")[1].split("public void RefitPlayHint()")[0]
+    assert "PlacePromptCard()" in apply
+    assert 'Loc.T("prompt.pause", "Pause with {pause}.")' in ui
+
+
 def test_contact_blob_is_one_soft_disc() -> None:
     """One radial, alpha-blended disc per owner, capped in size, removed when the host is gone."""
     from pathlib import Path
@@ -22319,6 +22430,162 @@ def test_kinematic_velocity_writes_are_guarded() -> None:
             if "isKinematic" not in window:
                 unguarded.append(f"{path.relative_to(root)}:{index + 1}:{stripped}")
     assert not unguarded, unguarded
+
+
+def test_hangar_quit_pad_nav() -> None:
+    """Hangar Quit is reachable with the D-pad: Right from Credits, Left back."""
+    import os
+    import subprocess
+    import sys
+    import tempfile
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    tools = str(root / "Tools")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from roslyn_core_check import find_dotnet
+
+    pad = (root / "Assets/Scripts/Core/HangarPadNav.cs").read_text(encoding="utf-8")
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    assert "public static int QuitSlot" in pad
+    from_slot = ui.split("private Button ButtonFromSlot(int slot)")[1].split("private static Button BezelButton")[0]
+    assert "slot == HangarPadNav.QuitSlot" in from_slot and "ButtonIfActive(_quitButton)" in from_slot
+    selected = ui.split("private int SlotFromSelected(GameObject go)")[1].split("private void SyncHangarPadSelection")[0]
+    assert "go == _quitButton.gameObject" in selected and "return HangarPadNav.QuitSlot;" in selected
+    # Quit keeps its existing click behaviour; no confirmation is added or removed.
+    quit_click = ui.split("private void OnHangarQuit()")[1].split("}")[0]
+    assert "Application.Quit();" in quit_click
+
+    program = r"""
+using System;
+using AsteroidsGoneRogue;
+
+public static class QuitNavProbe
+{
+    static void Need(bool ok, string why)
+    {
+        if (!ok) throw new Exception(why);
+    }
+
+    static bool[] AllLive()
+    {
+        bool[] mask = new bool[HangarPadNav.SlotCount];
+        for (int i = 0; i < mask.Length; i++) mask[i] = true;
+        mask[HangarPadNav.GotItSlot] = false;
+        mask[HangarPadNav.DoctrineHintSlot] = false;
+        return mask;
+    }
+
+    public static void Main()
+    {
+        try
+        {
+            int quit = HangarPadNav.QuitSlot;
+            int credits = HangarPadNav.CreditsSlot;
+            Need(quit == HangarPadNav.SlotCount - 1, "quit is the last slot");
+            Need(HangarPadNav.Step(credits, 1, 0) == quit, "right from credits reaches quit");
+            Need(HangarPadNav.Step(quit, -1, 0) == credits, "left from quit returns to credits");
+            Need(HangarPadNav.Step(credits, -1, 0) != quit, "left from credits unchanged");
+            Need(HangarPadNav.Step(credits, 0, 1) == HangarPadNav.MetaEntrySlot, "credits down still meta");
+            Need(HangarPadNav.Step(credits, 0, -1) != quit, "credits up unchanged");
+
+            bool[] live = AllLive();
+            Need(HangarPadNav.StepSelectable(credits, 1, 0, live) == quit, "selectable right reaches quit");
+            Need(HangarPadNav.StepSelectable(quit, -1, 0, live) == credits, "selectable left returns");
+            int[][] dirs = { new[] { 1, 0 }, new[] { 0, 1 }, new[] { 0, -1 } };
+            foreach (int[] d in dirs)
+            {
+                Need(HangarPadNav.StepSelectable(quit, d[0], d[1], live) == quit, "quit stays on other directions");
+            }
+
+            // Hidden quit (playing, or end credits open): credits keeps its old right neighbour.
+            bool[] hidden = AllLive();
+            hidden[quit] = false;
+            int oldRight = HangarPadNav.StepSelectable(credits, 1, 0, hidden);
+            Need(oldRight != quit && oldRight != credits, "hidden quit is skipped");
+            Need(HangarPadNav.ResolveFallback(quit, hidden) == HangarPadNav.PrimarySlot, "hidden quit falls back");
+
+            // No other hangar control lands on quit through the grid search.
+            for (int slot = 0; slot < HangarPadNav.SlotCount; slot++)
+            {
+                if (slot == quit || slot == credits) continue;
+                foreach (int[] d in new[] { new[] { 1, 0 }, new[] { -1, 0 }, new[] { 0, 1 }, new[] { 0, -1 } })
+                {
+                    Need(HangarPadNav.Step(slot, d[0], d[1]) != quit, "unexpected path to quit from " + slot);
+                }
+            }
+
+            // Reachable from Next Wave by walking the graph.
+            bool[] seen = new bool[HangarPadNav.SlotCount];
+            var queue = new System.Collections.Generic.Queue<int>();
+            queue.Enqueue(HangarPadNav.PrimarySlot);
+            seen[HangarPadNav.PrimarySlot] = true;
+            while (queue.Count > 0)
+            {
+                int cur = queue.Dequeue();
+                foreach (int[] d in new[] { new[] { 1, 0 }, new[] { -1, 0 }, new[] { 0, 1 }, new[] { 0, -1 } })
+                {
+                    int next = HangarPadNav.StepSelectable(cur, d[0], d[1], live);
+                    if (!seen[next]) { seen[next] = true; queue.Enqueue(next); }
+                }
+            }
+            Need(seen[quit], "quit reachable from primary");
+            Need(HangarPadNav.LayoutSelfCheck(), "layout self check");
+            Console.WriteLine("quit-nav-ok");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            Environment.ExitCode = 1;
+        }
+    }
+}
+"""
+    dotnet = find_dotnet()
+    assert dotnet, "quit nav test needs dotnet"
+    with tempfile.TemporaryDirectory(prefix="agr-quit-nav-") as tmp:
+        work = Path(tmp)
+        (work / "Program.cs").write_text(program, encoding="utf-8")
+        core = root / "Assets/Scripts/Core"
+        (work / "Stubs.cs").write_text(
+            "namespace AsteroidsGoneRogue { "
+            "public static class Loc { public static string T(string key, string fallback) { return fallback; } } "
+            "public static class PromptText { public static string Flatten(string text, object scheme) { return text; } } "
+            "public static class InputSchemeDriver { public static object Current { get { return null; } } } "
+            "}\n",
+            encoding="utf-8",
+        )
+        (work / "quit.csproj").write_text(
+            "\n".join((
+                '<Project Sdk="Microsoft.NET.Sdk">',
+                "  <PropertyGroup>",
+                "    <OutputType>Exe</OutputType>",
+                "    <TargetFramework>net8.0</TargetFramework>",
+                "    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>",
+                "    <Nullable>disable</Nullable>",
+                "    <ImplicitUsings>disable</ImplicitUsings>",
+                "  </PropertyGroup>",
+                "  <ItemGroup>",
+                '    <Compile Include="Program.cs" />',
+                f'    <Compile Include="{core / "HangarPadNav.cs"}" />',
+                f'    <Compile Include="{core / "ShopCatalog.cs"}" />',
+                f'    <Compile Include="{core / "UpgradeId.cs"}" />',
+                '    <Compile Include="Stubs.cs" />',
+                "  </ItemGroup>",
+                "</Project>",
+            )),
+            encoding="utf-8",
+        )
+        env = dict(os.environ)
+        env["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
+        env["DOTNET_NOLOGO"] = "1"
+        run = subprocess.run(
+            [dotnet, "run", "--project", str(work / "quit.csproj"), "-v", "q"],
+            cwd=work, capture_output=True, text=True, check=False, env=env,
+        )
+        assert run.returncode == 0, run.stdout + "\n" + run.stderr
+        assert "quit-nav-ok" in run.stdout
 
 
 if __name__ == "__main__":
