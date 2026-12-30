@@ -1095,7 +1095,8 @@ def test_sniper_fardrift_037() -> None:
     assert "ScoutWingTitle" in summary
     assert "RunSummary.ShowContinueHint(" in ui
     assert "persist.LadderLine()" in ui
-    assert "playing ? 16 : 14" in ui
+    assert "HangarHudLayout.BadgeTickerText" in ui
+    assert "HangarHudLayout.BadgeSize" in ui
     complete = manager.split("private void CompleteWave()")[1].split("private bool TryAwardWorldMedal")[0]
     assert "PlayFarDriftAward" in complete
     assert "PlayWaveClear" in complete
@@ -10159,6 +10160,7 @@ def main() -> int:
     test_shop_columns_inside_hangar_inner()
     test_enemy_bounds_within_048()
     test_hud_text_and_perk_clearance()
+    test_medal_ticker_readable()
     test_hud_world_wave_label()
     test_play_world_flash_hud_band()
     test_w2_floor_marks()
@@ -17720,6 +17722,8 @@ class Program
         if (!AsteroidsGoneRogue.PlayHudLayout.BossCountFitsBar()) throw new Exception("boss count");
         if (!AsteroidsGoneRogue.HangarHudLayout.HudClearsNeighbours()) throw new Exception("hangar hud");
         if (!AsteroidsGoneRogue.HangarHudLayout.TopRightControlsClear()) throw new Exception("top right");
+        if (!AsteroidsGoneRogue.HangarHudLayout.SelfCheck()) throw new Exception("hangar layout");
+        if (!AsteroidsGoneRogue.HangarHudLayout.MedalRowClearsHud()) throw new Exception("medal row");
         if (!AsteroidsGoneRogue.HangarHudLayout.WeaponsGroupInsideInner()) throw new Exception("weapons inner");
         if (!AsteroidsGoneRogue.HangarHudLayout.ShopColumnsInsideInner()) throw new Exception("shop inner");
         if (!AsteroidsGoneRogue.HangarHudLayout.ExtendsAboveInnerTop(0.80f)) throw new Exception("above inner");
@@ -17728,6 +17732,8 @@ class Program
         if (!AsteroidsGoneRogue.HangarHudLayout.BadgeTextFits(800f)) throw new Exception("badge 800");
         if (!AsteroidsGoneRogue.HangarHudLayout.BadgeTextFits(1080f)) throw new Exception("badge 1080");
         if (!AsteroidsGoneRogue.HangarHudLayout.BadgeTextFits(1440f)) throw new Exception("badge 1440");
+        if (!AsteroidsGoneRogue.HangarHudLayout.BadgeTextFits(1920f, 1080f)) throw new Exception("badge 16:9");
+        if (!AsteroidsGoneRogue.HangarHudLayout.BadgeTextFits(3440f, 1440f)) throw new Exception("badge 21:9");
         if (!AsteroidsGoneRogue.PremiumLook.SelfCheck()) throw new Exception("look");
         if (!AsteroidsGoneRogue.PromptLayout.SelfCheck()) throw new Exception("prompt fit");
         if (!AsteroidsGoneRogue.CaptureContinue.SelfCheck()) throw new Exception("capture continue");
@@ -18325,7 +18331,7 @@ def test_play_world_flash_hud_band() -> None:
         "health": (left, const("HealthMinY"), const("NarrowCap"), const("HealthMaxY")),
         "boss": (0.27, const("BossMinY"), 0.73, const("BossMaxY")),
         "world_wave": (left, world_wave_bottom, 0.47, caption_min - 0.008),
-        "medal": (0.490, 0.954, 0.742, 0.998),
+        "medal": (0.490, 0.950, 0.738, 0.998),
     }
     for name, band in bands.items():
         assert not _rects_overlap(flash, band), name
@@ -18423,6 +18429,116 @@ def test_hud_text_and_perk_clearance() -> None:
     assert "ScoreGlyphFits" in play and "PlayHudLayout.ScoreSize" in ui
     assert "GlyphFits" in digits and "UiDigits.GlyphWidth" in status and "UiDigits.GlyphHeight" in status
     assert "CanvasOrder" in (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+
+
+def test_medal_ticker_readable() -> None:
+    """Medal ticker stays Normal, >=16px, two fitted lines, and clear of neighbour HUD."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    layout = (root / "Assets/Scripts/Core/HangarHudLayout.cs").read_text(encoding="utf-8")
+    play = (root / "Assets/Scripts/Core/PlayHudLayout.cs").read_text(encoding="utf-8")
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    medals = (root / "Assets/Scripts/Core/MedalCatalog.cs").read_text(encoding="utf-8")
+
+    def band(name: str, source: str = layout) -> tuple[float, float, float, float]:
+        match = re.search(
+            rf"ScreenBand {name} = new ScreenBand\(([0-9.]+)f, ([0-9.]+)f, ([0-9.]+)f, ([0-9.]+)f\);",
+            source,
+        )
+        assert match, name
+        return tuple(float(part) for part in match.groups())
+
+    def const(name: str, source: str = layout) -> float:
+        match = re.search(rf"public const float {name} = ([0-9.]+)f;", source)
+        assert match, name
+        return float(match.group(1))
+
+    medal = band("MedalRow")
+    world = band("WorldRow")
+    title = band("Title")
+    difficulty = band("Difficulty")
+    gear = band("SettingsGear")
+    meta = band("MetaEntry")
+    assert medal == (0.490, 0.950, 0.738, 0.998)
+    assert medal[0] > const("WorldWaveMaxX")
+    assert medal[2] < const("RightColumnMinX")
+    assert medal[1] > world[3]
+    assert medal[0] > title[2]
+    for other in (world, title, difficulty, gear, meta):
+        assert not _rects_overlap(medal, other), other
+
+    flash = (
+        0.012,
+        float(re.search(r"public const float WorldFlashMinY = ([0-9.]+)f;", play).group(1)),
+        float(re.search(r"public const float WorldFlashMaxX = ([0-9.]+)f;", play).group(1)),
+        float(re.search(r"public const float WorldFlashMaxY = ([0-9.]+)f;", play).group(1)),
+    )
+    score = (0.012, 0.970, 0.28, 0.998)
+    caption = (0.012, 0.946, 0.28, 0.964)
+    world_wave = (0.012, 0.906, 0.47, 0.938)
+    assert not _rects_overlap(medal, flash)
+    assert not _rects_overlap(medal, score)
+    assert not _rects_overlap(medal, caption)
+    assert not _rects_overlap(medal, world_wave)
+    assert flash[2] < medal[0]
+    assert "HangarHudLayout.RightColumnMinX" in play
+    assert "MedalRowClearsHud" in layout
+    assert "public static bool SelfCheck()" in layout
+    assert "BadgeFont = 16f" in layout
+    assert "BadgeFontNarrow = 18f" in layout
+    assert "BadgeLines = 2f" in layout
+    assert "BadgeLineSpacing = 1.0f" in layout
+
+    built = ui.split('CreateText("BadgeRow"')[1].split("_achievementLadder")[0]
+    assert "FontStyle.Normal" in built
+    assert "FontStyle.Bold" not in built
+    assert "AddReadability(_badgeRow" not in built
+    refresh = ui.split("private void RefreshBadgeRow(bool playing)")[1].split("private void RefreshAchievementLadder")[0]
+    assert "FontStyle.Normal" in refresh
+    assert "FontStyle.Bold" not in refresh
+    assert "HorizontalWrapMode.Overflow" in refresh
+    assert "HorizontalWrapMode.Wrap" not in refresh
+    assert "VerticalWrapMode.Truncate" in refresh
+    assert "HangarHudLayout.BadgeSize" in refresh
+    assert "HangarHudLayout.BadgeTickerText" in refresh
+    assert 'Loc.T("ui.medals", MedalLadderPrefix)' in refresh
+    assert "playing ? 16 : 14" not in refresh
+    assert "LadderLine" in medals
+    assert 'line += "  ·  ";' in medals
+
+    def ticker(prefix: str, ladder: str) -> tuple[str, str]:
+        split = ladder.find("  ·  ")
+        assert split > 0, ladder
+        return prefix + "  " + ladder[:split], ladder[split + 5 :]
+
+    samples = (
+        ("MEDALS", "+ Scout Wing  ·  + Deep Orbit  ·  + Far Drift"),
+        ("MEDALS", "• Scout Wing  ·  • Deep Orbit  ·  • Far Drift"),
+        ("MEDALJER", "+ Spejarvinge  ·  + Djup omloppsbana  ·  + Fjärrdrift"),
+        ("MEDALJER", "• Spejarvinge  ·  • Djup omloppsbana  ·  • Fjärrdrift"),
+    )
+    for width, height in ((1280, 800), (1920, 1080), (3440, 1440)):
+        scale = _canvas_scale(width, height)
+        canvas_w = width / scale
+        canvas_h = height / scale
+        band_w = (medal[2] - medal[0]) * canvas_w
+        band_h = (medal[3] - medal[1]) * canvas_h
+        floor = 18 if width <= 1280 else 16
+        fit = int((band_h + 2.0) / (2.0 * 1.2))
+        size = min(fit, 18)
+        if size < floor:
+            size = floor
+        if 2.0 * size * 1.2 > band_h + 2.0:
+            size = fit
+        assert size >= floor, (width, height, size, floor)
+        assert size >= 16
+        assert 2.0 * size * 1.2 <= band_h + 2.0, (width, height, size, band_h)
+        for prefix, ladder in samples:
+            line1, line2 = ticker(prefix, ladder)
+            assert _kenney_future_width(line1, size) <= band_w + 0.5, (width, height, line1, size, band_w)
+            assert _kenney_future_width(line2, size) <= band_w + 0.5, (width, height, line2, size, band_w)
 
 
 def test_weapons_group_inside_hangar_inner() -> None:
@@ -20569,7 +20685,7 @@ def test_hangar_top_right_controls_clear() -> None:
     gear = (0.900, 0.951, 0.988, 0.995)
     unlocks = (0.900, 0.905, 0.988, 0.947)
     doctrine = (0.562, 0.608, 0.986, 0.898)
-    medals = (0.490, 0.954, 0.742, 0.998)
+    medals = (0.490, 0.950, 0.738, 0.998)
     world = (0.490, 0.906, 0.735, 0.948)
     for width, height in ((1280, 720), (1920, 1080), (1280, 800), (1024, 768), (1366, 768)):
         scale = _canvas_scale(width, height)

@@ -925,12 +925,13 @@ namespace AsteroidsGoneRogue
             BuildBossBar(display, body);
             ApplyPlayHudLayout();
 
-            _badgeRow = CreateText("BadgeRow", transform, display, 14, TextAnchor.MiddleLeft, FontStyle.Bold);
+            _badgeRow = CreateText("BadgeRow", transform, display, (int)HangarHudLayout.BadgeFont, TextAnchor.MiddleLeft, FontStyle.Normal);
             // Own row above WORLD, clear of the title and the toast.
             Stretch(_badgeRow.rectTransform, HangarMedalMin, HangarMedalMax);
             _badgeRow.color = UiAmber;
+            _badgeRow.fontStyle = FontStyle.Normal;
+            _badgeRow.lineSpacing = HangarHudLayout.BadgeLineSpacing;
             ClampOneLine(_badgeRow);
-            AddReadability(_badgeRow, false);
 
             _achievementLadder = CreateText("AchievementLadder", transform, body, SettingsMeasure.LadderFont, TextAnchor.UpperLeft, FontStyle.Normal);
             Stretch(
@@ -6915,20 +6916,20 @@ namespace AsteroidsGoneRogue
             _badgeRow.gameObject.SetActive(show);
             if (show)
             {
-                _badgeRow.text = Loc.T("ui.medals", MedalLadderPrefix) + "  " + row;
-                int badgeSize = playing ? 16 : 14;
-                float badgeBand = (HangarHudLayout.MedalRow.MaxY - HangarHudLayout.MedalRow.MinY) * Screen.height;
-                float badgePreferred = HangarHudLayout.BadgeLines * badgeSize * HangarHudLayout.TextLineFactor;
-                if (badgePreferred > badgeBand + HangarHudLayout.TextSlopPx)
+                _badgeRow.text = HangarHudLayout.BadgeTickerText(Loc.T("ui.medals", MedalLadderPrefix), row);
+                int badgeSize = HangarHudLayout.BadgeSize(Screen.width, Screen.height);
+                if (badgeSize < (int)HangarHudLayout.BadgeFont)
                 {
                     badgeSize = (int)HangarHudLayout.BadgeFont;
                 }
 
                 _badgeRow.fontSize = badgeSize;
+                _badgeRow.fontStyle = FontStyle.Normal;
+                _badgeRow.lineSpacing = HangarHudLayout.BadgeLineSpacing;
                 _badgeRow.color = playing
                     ? UiTheme.WithAlpha(UiTheme.Primary, 0.92f)
                     : UiTheme.Primary;
-                _badgeRow.horizontalOverflow = HorizontalWrapMode.Wrap;
+                _badgeRow.horizontalOverflow = HorizontalWrapMode.Overflow;
                 _badgeRow.verticalOverflow = VerticalWrapMode.Truncate;
             }
         }
