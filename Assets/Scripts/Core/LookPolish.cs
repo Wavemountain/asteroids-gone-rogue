@@ -124,7 +124,7 @@ namespace AsteroidsGoneRogue
         public const int TierMid = 1;
         public const int TierLarge = 2;
         public const float LargeShake = 0.28f;
-        public const float LargeHitstop = 0.05f;
+        public const float LargeHitstop = 0.055f;
         public const float BoltMuzzle = 0.06f;
         public const float RailMuzzle = 0.09f;
 

@@ -380,9 +380,9 @@ namespace AsteroidsGoneRogue
             {
                 _hull = 0;
                 _dead = true;
-                if (shieldBroke && AudioCues.Instance != null)
+                if (AudioCues.Instance != null)
                 {
-                    AudioCues.Instance.PlayShieldBreak();
+                    AudioCues.Instance.PlayDamageSource(cause, shieldOnly, shieldBroke, hullLost > 0);
                 }
 
                 ClearInvulnerability();
@@ -397,38 +397,30 @@ namespace AsteroidsGoneRogue
                 return;
             }
 
+            if (AudioCues.Instance != null)
+            {
+                AudioCues.Instance.PlayDamageSource(cause, shieldOnly, shieldBroke, hullLost > 0);
+            }
+
+            if (GameUi.Instance != null)
+            {
+                GameUi.Instance.ShowDamageSignal(cause, Vector3.zero);
+            }
+
             if (shieldOnly && shieldBroke)
             {
-                if (AudioCues.Instance != null)
-                {
-                    AudioCues.Instance.PlayShieldBreak();
-                }
-
                 CombatJuice.PlayerShieldBreak(transform);
             }
             else if (shieldOnly)
             {
-                if (AudioCues.Instance != null)
-                {
-                    AudioCues.Instance.PlayShieldHit();
-                }
-
                 CombatJuice.PlayerShieldHit(transform);
             }
             else
             {
-                if (AudioCues.Instance != null)
-                {
-                    AudioCues.Instance.PlayPlayerDamage();
-                    AudioCues.Instance.DuckMusic(AudioCues.HullDuckSeconds, AudioCues.HullDuckScale);
-                    if (shieldBroke)
-                    {
-                        AudioCues.Instance.PlayShieldBreak();
-                    }
-                }
-
                 CombatJuice.PlayerDamaged(false);
             }
+
+            NoteLowHealth();
 
             BeginInvulnerability();
             if (_game != null)
@@ -513,6 +505,30 @@ namespace AsteroidsGoneRogue
             if (AudioCues.Instance != null)
             {
                 AudioCues.Instance.PlayInvulnEnd();
+            }
+        }
+
+        private bool _lowHealthOn;
+
+        private void NoteLowHealth()
+        {
+            bool low = _hull > 0 && _maxHull > 0 && (_hull / (float)_maxHull) <= 0.30f;
+            if (low && !_lowHealthOn)
+            {
+                _lowHealthOn = true;
+                if (AudioCues.Instance != null)
+                {
+                    AudioCues.Instance.PlayLowHealthPulse();
+                }
+            }
+            else if (!low)
+            {
+                _lowHealthOn = false;
+            }
+
+            if (GameUi.Instance != null)
+            {
+                GameUi.Instance.SetLowHealthSignal(low);
             }
         }
 

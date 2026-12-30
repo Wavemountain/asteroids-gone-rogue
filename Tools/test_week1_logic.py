@@ -622,7 +622,7 @@ def test_juice_best_hud() -> None:
     assert "HangarLayerScale" in audio
     assert 'Resources.Load<AudioClip>("Audio/Sfx/impactMetal_000")' in audio
     punch = audio.split("public void PlayHit()")[1].split("public void")[0]
-    assert "HitPunchScale" in punch
+    assert "PlayHitLayered" in punch
     abort_fn = audio.split("public void PlayAbortWhoosh()")[1].split("public void")[0]
     assert "DuckMusic" in abort_fn
 
@@ -721,17 +721,15 @@ def test_enemies_launch_034() -> None:
 
     death = audio.split("public void PlayEnemyDeath()")[1].split("public void")[0]
     split = audio.split("public void PlayAsteroidSplit()")[1].split("public void")[0]
-    assert "Play(_enemyDeath)" in death
-    assert "EnemyDeathPunchScale" in death
-    assert "_enemyDeathPunch" in death
-    assert "Play(_asteroidSplit)" in split
+    assert "PlayKillLayered" in death
+    assert "PlayAsteroidSplitLayered" in split
     assert "_enemyDeathPunch" not in split
     assert 'Resources.Load<AudioClip>("Audio/Sfx/explosionCrunch_000")' in audio
     assert 'Resources.Load<AudioClip>("Audio/Sfx/explosionCrunch_003")' in audio
     assert "DuckMusic" in audio and "AbortDuckScale" in audio
     assert "HitPunchScale = 0.55f" in audio
     punch = audio.split("public void PlayHit()")[1].split("public void")[0]
-    assert "HitPunchScale" in punch
+    assert "PlayHitLayered" in punch
     abort_fn = audio.split("public void PlayAbortWhoosh()")[1].split("public void")[0]
     assert "DuckMusic" in abort_fn
 
@@ -814,11 +812,10 @@ def test_scout_drone_polish_0341() -> None:
     assert "UsesLightThreatSfx" in hit_kind
     assert "_enemyDeathLight" in death_kind
     assert "_hitLight" in hit_kind
-    assert "Play(_enemyDeath)" in death
-    assert "EnemyDeathPunchScale" in death
-    assert "Play(_asteroidSplit)" in split
+    assert "PlayKillLayered" in death
+    assert "PlayAsteroidSplitLayered" in split
     assert "_enemyDeathPunch" not in split
-    assert "HitPunchScale" in punch
+    assert "PlayHitLayered" in punch
     assert "DuckMusic" in abort_fn
     assert "PlayEnemyDeath(_kind)" in seeker
     assert "PlayHit(_kind)" in seeker
@@ -929,9 +926,8 @@ def test_medals_swarm_035() -> None:
     abort_fn = audio.split("public void PlayAbortWhoosh()")[1].split("public void")[0]
     assert "UsesLightThreatSfx" in death_kind
     assert "UsesLightThreatSfx" in hit_kind
-    assert "Play(_enemyDeath)" in death
-    assert "EnemyDeathPunchScale" in death
-    assert "Play(_asteroidSplit)" in split
+    assert "PlayKillLayered" in death
+    assert "PlayAsteroidSplitLayered" in split
     assert "_enemyDeathPunch" not in split
     assert "DuckMusic" in abort_fn
     assert 'Resources.Load<AudioClip>("Audio/Sfx/phaserUp5")' in audio
@@ -2512,26 +2508,15 @@ def test_monsters_arenas_040() -> None:
     assert "_uiClick" not in spawn
     assert "_purchase" not in spawn
     hit_kind = audio.split("public void PlayHit(EnemyKind kind)")[1].split("public void")[0]
-    assert "_bruteHits" in hit_kind
-    assert "_swarmHits" in hit_kind
-    assert "PlayPooled" in hit_kind
-    assert "PlayPooledPitched" in hit_kind
-    assert "SwarmHitPitchJitter" in hit_kind
+    assert "PlayArmorHit" in hit_kind
+    assert "PlayHitLayered" in hit_kind
     assert "_uiClick" not in hit_kind
     assert "_purchase" not in hit_kind
-    swarm_hit = hit_kind.split("EnemyKind.Swarm")[1]
-    assert "PlayPooledPitched(_swarmHits" in swarm_hit
-    assert "SwarmHitPitchJitter" in swarm_hit
     death_kind = audio.split("public void PlayEnemyDeath(EnemyKind kind)")[1].split("public static bool")[0]
-    assert "_bruteDeath" in death_kind
-    assert "_swarmDeaths" in death_kind
-    brute_death = death_kind.split("EnemyKind.Brute")[1].split("EnemyKind.Swarm")[0]
-    assert "_bruteDeath" in brute_death
-    assert "_bruteDeathLayer" in brute_death
-    assert "BruteDeathLayerScale" in brute_death
-    assert "_enemyDeathPunch" not in brute_death
-    assert "PlayPooled(_swarmDeaths" in death_kind.split("EnemyKind.Swarm")[1]
-    assert "_bruteDeath" not in death_kind.split("EnemyKind.Swarm")[1]
+    assert "PlayKillLayered" in death_kind
+    feel_audio = (root / "Assets/Scripts/Content/AudioCues.Feel.cs").read_text(encoding="utf-8")
+    assert "agr_swarm_death" in audio or "_swarmDeaths" in feel_audio
+    assert "explosionCrunch_003" in audio
     assert "_uiClick" not in death_kind
     monster_loads = audio.split("AtmosBot 0.40 list")[1].split("_arenaLoop")[0]
     assert 'Resources.Load<AudioClip>("Audio/Sfx/lowThreeTone")' in monster_loads
@@ -2549,7 +2534,8 @@ def test_monsters_arenas_040() -> None:
     assert "PlayHazardActivate" in audio
     assert "PlayHazardHit" in audio
     assert "PlayHazardActivate" in factory
-    assert "PlayHazardHit" in hazard
+    assert "PlayHazardHit" not in hazard.split("private void TryHit")[1].split("private ")[0]
+    assert "ApplyDamage" in hazard
     hazard_act = audio.split("public void PlayHazardActivate()")[1].split("public void")[0]
     assert "HazardActivateScale" in hazard_act
     assert "DuckMusic" in hazard_act
@@ -2734,8 +2720,10 @@ def test_weapons_upgrades_040b() -> None:
     assert "PlayShootTwin" in audio and "PlayShootTwin" in shooter
     assert "PlayShootRicochet" in audio and "PlayShootRicochet" in shooter
     seeker_fn = audio.split("public void PlayShootSeeker()")[1].split("public void")[0]
-    assert "_shootSeeker" in seeker_fn and "_shootPierce" in seeker_fn
+    assert "PlayLayeredShot" in seeker_fn
     assert "_worldChange" not in seeker_fn and "maximize_008" not in seeker_fn
+    feel_audio = (root / "Assets/Scripts/Content/AudioCues.Feel.cs").read_text(encoding="utf-8")
+    assert "_shootSeeker" in feel_audio
     assert 'Resources.Load<AudioClip>("Audio/Sfx/phaserUp5")' in audio
     assert 'Resources.Load<AudioClip>("Audio/Sfx/twoTone1")' in audio
     assert 'Resources.Load<AudioClip>("Audio/Sfx/agr_ricochet")' in audio
@@ -3467,10 +3455,10 @@ def test_difficulty_economy_043() -> None:
     assert "RicochetShotScale = 0.88f" in audio
     assert "RetryScale = 0.75f" in audio
     seeker_fn = audio.split("public void PlayShootSeeker()")[1].split("public void")[0]
-    assert "SeekerShotScale" in seeker_fn
+    assert "PlayLayeredShot" in seeker_fn
     assert "jingles_" not in seeker_fn
     twin_fn = audio.split("public void PlayShootTwin()")[1].split("public void")[0]
-    assert "TwinLayerScale" in twin_fn
+    assert "PlayLayeredShot" in twin_fn
     retry_fn = audio.split("public void PlayRetry()")[1].split("public void")[0]
     assert "RetryScale" in retry_fn
     assert "TwinLayerScale" not in retry_fn
@@ -4191,24 +4179,23 @@ def test_juice_firstrun_044() -> None:
     assert 'Resources.Load<AudioClip>("Audio/Sfx/powerUp7")' in audio
     assert 'Resources.Load<AudioClip>("Audio/Sfx/threeTone2")' in audio
     punch = audio.split("public void PlayHit()")[1].split("public void")[0]
-    assert "PlayPooledPitched(_hits" in punch
-    assert "HitPitchJitter" in punch
-    assert "HitPunchScale" in punch
+    assert "PlayHitLayered" in punch
     light = audio.split("public void PlayEnemyDeath(EnemyKind kind)")[1].split("public ")[0]
-    assert "LightKillScale" in light
-    assert "LightKillPitchJitter" in light
+    assert "PlayKillLayered" in light
     bolt = audio.split("public void PlayShoot()")[1].split("public void")[0]
     spread = audio.split("public void PlayShootSpread()")[1].split("public void")[0]
     pierce = audio.split("public void PlayShootPierce()")[1].split("public void")[0]
     twin = audio.split("public void PlayShootTwin()")[1].split("public void")[0]
     seeker = audio.split("public void PlayShootSeeker()")[1].split("public void")[0]
     ricochet = audio.split("public void PlayShootRicochet()")[1].split("public void")[0]
-    assert "BoltPitchJitter" in bolt
-    assert "SpreadShotScale" in spread
-    assert "PierceShotScale" in pierce
-    assert "TwinLayerScale" in twin
-    assert "SeekerShotScale" in seeker
-    assert "RicochetShotScale" in ricochet
+    feel_audio = (root / "Assets/Scripts/Content/AudioCues.Feel.cs").read_text(encoding="utf-8")
+    assert "PlayLayeredShot" in bolt
+    assert "PlayLayeredShot" in spread
+    assert "PlayLayeredShot" in pierce
+    assert "PlayLayeredShot" in twin
+    assert "PlayLayeredShot" in seeker
+    assert "PlayLayeredShot" in ricochet
+    assert "laserSmall_004" in feel_audio and "twoTone1" in audio
 
     assert "PlayExtraLifePickup" in pickup
     assert "PlayExtraLifeMiss" in pickup
@@ -4650,7 +4637,8 @@ def test_doctrine_rail_045() -> None:
     assert 'Resources.Load<AudioClip>("Audio/Sfx/jingles_NES03")' in audio
     release = audio.split("public void PlayRailRelease()")[1].split("public void")[0]
     assert "laserLarge_000" not in release
-    assert "DuckMusic(RailDuckSeconds, RailDuckScale)" in release
+    assert "PlayLayeredShot" in release
+    assert "DuckMusic(RailDuckSeconds, RailDuckScale)" not in release
     assert "_railRise.Stop()" in audio
     pick = audio.split("public void PlayDoctrinePick()")[1].split("public void")[0]
     assert "confirmation_002" not in pick
@@ -8724,7 +8712,7 @@ def test_game_feel_048() -> None:
     assert "HitstopBudget.BossSeconds" in juice and "PulseHullEdge" in juice
     assert "EffectScale.KillPop" in burst
     lethal = juice.split("public static void PlayerDamaged(bool lethal)")[1].split("public static void")[0]
-    assert lethal.index("PlayerHullHit()") < lethal.index("FlashScreen(")
+    assert lethal.index("PlayerHullHit(") < lethal.index("FlashScreen(")
     assert "RequestHitstop" in manager and "ShatterShip" in manager
     assert "JuiceBurst.KillBloom" in manager and "SpawnVfx" in manager
     assert "RunRng" not in feel and "RunRng" not in budget and "RunRng" not in timeline
@@ -8881,12 +8869,12 @@ def test_game_feel_048() -> None:
                 float second = chain.Request(0.01f, 0.06f, false);
                 float third = chain.Request(0.02f, 0.06f, false);
                 Need(Math.Abs(first - 0.06f) < 0.0001f, "first hitstop");
-                Need(Math.Abs(second - 0.06f) < 0.0001f, "second hitstop");
+                Need(second == 0f, "second hitstop should extend, not queue");
                 Need(third == 0f, "third hitstop should be refused");
                 Need(chain.UsedInWindow(0.02f) <= HitstopBudget.CapSeconds + 0.0001f, "window cap");
                 Need(chain.Active(0.05f), "chain should still be active");
                 Need(!chain.Active(chain.ActiveUntil), "chain should end at the cap");
-                Need(chain.ActiveUntil <= 0.12f + 0.0001f, "chain longer than 120 ms");
+                Need(chain.ActiveUntil <= 0.06f + 0.0001f, "non-life-loss stop longer than 60 ms");
                 HitstopBudget later = new HitstopBudget();
                 later.Request(0f, 0.06f, false);
                 float again = later.Request(1f, 0.06f, false);
@@ -10197,6 +10185,7 @@ def main() -> int:
     test_arena_polish_2()
     test_standalone_win64_build_entry()
     test_kinematic_velocity_writes_are_guarded()
+    test_pr_b_hit_feel()
     print("Week 1 logic tests passed (Hangar → Play → Clear/Fail + shop persist)")
     return 0
 
@@ -13715,7 +13704,7 @@ def test_part_c_047() -> None:
 
     juice = (root / "Assets/Scripts/Combat/CombatJuice.cs").read_text(encoding="utf-8")
     lethal = juice.split("public static void PlayerDamaged(bool lethal)")[1].split("public static void")[0]
-    assert lethal.index("PlayerHullHit()") < lethal.index("FlashScreen(")
+    assert lethal.index("PlayerHullHit(") < lethal.index("FlashScreen(")
     assert ", true)" in lethal
     health = (root / "Assets/Scripts/Player/ShipHealth.cs").read_text(encoding="utf-8")
     assert "ScaleIncoming(amount, cause, assist, ref _assistRemainder.Value)" in health
@@ -17399,13 +17388,13 @@ def test_p9_audio_arena() -> None:
     voices = (root / "ProjectSettings/AudioManager.asset").read_text(encoding="utf-8")
     stub = (root / "Tools/roslyn/UnityStub.cs").read_text(encoding="utf-8")
 
-    assert "m_RealVoiceCount: 32" in voices
-    assert "RealVoiceLimit = 32" in roster and "SlotSpan = 30" in roster
+    assert "m_RealVoiceCount: 48" in voices
+    assert "RealVoiceLimit = 48" in roster and "SlotSpan = 44" in roster
     assert "public static bool SelfCheck()" in roster
     assert "public static bool SelfCheck()" in lowpass
     assert "public static bool SelfCheck()" in depth
     assert "HitVoiceCap = 4" in fairness and "TellVoiceCap = 2" in fairness and "PickupVoiceCap = 2" in fairness
-    assert "Cap(CatHit)" in roster and "return 4" in roster
+    assert "Cap(CatHit)" in roster and "return 6" in roster
     assert 'Resources.Load<AudioClip>("Audio/Sfx/agr_death_whoosh")' in audio
     assert 'Resources.Load<AudioClip>("Audio/Sfx/agr_wave_whoosh")' in audio
     assert "AudioLowPassFilter" in audio and "AudioLowPassFilter" in stub
@@ -21393,9 +21382,11 @@ def test_atmosbot_audio_pass() -> None:
         "PlayShootRail()",
     ):
         body = audio.split("public void " + method)[1].split("public void")[0]
-        assert "PlayShipShot" in body or "ShipShotGain" in body or "ShipPitchMul" in body or "PlayRailRelease" in body
+        assert "PlayLayeredShot" in body or "PlayRailRelease" in body
     rail = audio.split("public void PlayRailRelease()")[1].split("public void")[0]
-    assert "ShipPitchMul" in rail and "ShipShotGain" in rail
+    assert "PlayLayeredShot" in rail
+    feel_audio = (root / "Assets/Scripts/Content/AudioCues.Feel.cs").read_text(encoding="utf-8")
+    assert "ShipPitchMul" in feel_audio and "ShipShotScale" in feel_audio
 
     assert "SetThrust" in audio and "SetThrust" in ship
     assert "ThrustScale = { 0.16f, 0.13f, 0.18f }" in audio
@@ -24220,5 +24211,164 @@ namespace AsteroidsGoneRogue
 
 
 
+def test_pr_b_hit_feel() -> None:
+    """PR B: hitstop caps, life-loss flag, shake/recoil, no rigidbody kick."""
+    import os
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    budget = (root / "Assets/Scripts/Core/HitstopBudget.cs").read_text(encoding="utf-8")
+    feel = (root / "Assets/Scripts/Core/FeelScale.cs").read_text(encoding="utf-8")
+    look = (root / "Assets/Scripts/Core/LookPolish.cs").read_text(encoding="utf-8")
+    juice = (root / "Assets/Scripts/Combat/CombatJuice.cs").read_text(encoding="utf-8")
+    visuals = (root / "Assets/Scripts/Player/ShipVisuals.cs").read_text(encoding="utf-8")
+    shooter = (root / "Assets/Scripts/Player/ShipShooter.cs").read_text(encoding="utf-8")
+    ui = (root / "Assets/Scripts/UI/GameUi.Feel.cs").read_text(encoding="utf-8")
+    manager = (root / "Assets/Scripts/Core/GameManager.cs").read_text(encoding="utf-8")
+    flash = (root / "Assets/Scripts/Combat/MeshHitFlash.cs").read_text(encoding="utf-8")
+
+    assert "MaxSeconds = 0.06f" in budget
+    assert "LifeLossMaxSeconds = 0.08f" in budget
+    assert "KillMidSeconds = 0.04f" in budget
+    assert "BossSeconds = 0.06f" in budget
+    assert "CapSeconds = 0.12f" in budget
+    assert "LargeHitstop = 0.055f" in look
+    assert "KillSmallHitstop = 0.03f" in feel
+    assert "LifeLossHitstop = 0.08f" in feel
+    assert "ShotShakeS = 0.015f" in feel and "ShotShakeM = 0.035f" in feel and "ShotShakeL = 0.06f" in feel
+    assert "RecoilKickS = 0.04f" in feel and "RecoilKickM = 0.09f" in feel and "RecoilKickL = 0.16f" in feel
+    assert "RecoilSecondsS = 0.08f" in feel and "RecoilSecondsM = 0.11f" in feel and "RecoilSecondsL = 0.16f" in feel
+    assert "flashBoss.IsBoss" in juice
+    assert "KillSmallHitstop" in juice and "LifeLossHitstop" in manager
+    assert "ShowKillMarker" in ui and "ShowKillMarker" in juice
+    assert "PlayRecoil" in visuals and "Rigidbody" not in visuals
+    assert "linearVelocity" not in visuals and "AddForce" not in visuals
+    assert "CombatJuice.ShotFired" in shooter
+    assert "RequestHitstop" in manager and "TransitionKind.Death" in manager
+    assert "GamePhase.Playing" in manager
+    assert "damage number" not in juice.lower() and "DamageNumber" not in ui
+    assert "SetPropertyBlock(null)" in flash
+    assert "0.35f" in (root / "Assets/Scripts/Core/WorldArenaPalette.cs").read_text(encoding="utf-8")
+
+    tools = Path(__file__).resolve().parent
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    from roslyn_core_check import find_dotnet
+
+    dotnet = find_dotnet()
+    assert dotnet, "PR B tests need dotnet"
+    work = Path(os.environ.get("TMPDIR", "/tmp")) / "agr-pr-b-feel"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    for name in ("HitstopBudget.cs", "EffectScale.cs", "FeelScale.cs"):
+        shutil.copyfile(root / "Assets/Scripts/Core" / name, work / name)
+    program = """
+using System;
+namespace AsteroidsGoneRogue
+{
+    public static class HitFlashLimiter
+    {
+        public const float MaxAlpha = 0.34f;
+        public const float MinGapSeconds = 0.12f;
+        public const float DefaultDecay = 0.18f;
+    }
+}
+class Program
+{
+    static void Need(bool ok, string message)
+    {
+        if (!ok) throw new Exception(message);
+    }
+
+    static void Main()
+    {
+        AsteroidsGoneRogue.HitstopBudget life = new AsteroidsGoneRogue.HitstopBudget();
+        float lifeGrant = life.Request(0f, 0.08f, false, true, true);
+        Need(lifeGrant <= 0.08f + 0.0001f, "life-loss <= 0.08");
+        Need(lifeGrant > 0.06f, "life-loss uses 0.08");
+        Need(life.ActiveUntil <= 0.08f + 0.0001f, "life-loss until");
+
+        AsteroidsGoneRogue.HitstopBudget plain = new AsteroidsGoneRogue.HitstopBudget();
+        float tall = plain.Request(0f, 0.20f, false);
+        Need(Math.Abs(tall - 0.06f) < 0.0001f, "non-life-loss ceiling");
+
+        AsteroidsGoneRogue.HitstopBudget mixed = new AsteroidsGoneRogue.HitstopBudget();
+        mixed.Request(0f, 0.08f, false, true, true);
+        float killDuring = mixed.Request(0.02f, 0.055f, false, true, false);
+        Need(killDuring == 0f, "kill during life-loss does not extend");
+        Need(mixed.ActiveUntil <= 0.08f + 0.0001f, "life-loss stays <= 0.08");
+        float after = mixed.Request(0.081f, 0.06f, false, true, false);
+        Need(after <= 0.06f + 0.0001f, "kill after life-loss <= 0.06");
+        Need(mixed.ActiveUntil <= 0.081f + 0.06f + 0.0001f, "no stack past own cap");
+
+        AsteroidsGoneRogue.HitstopBudget chain = new AsteroidsGoneRogue.HitstopBudget();
+        chain.Request(0f, 0.04f, false);
+        float extend = chain.Request(0.01f, 0.06f, false);
+        Need(chain.ActiveUntil <= 0.06f + 0.0001f, "extend never past 0.06");
+        Need(extend <= 0.02f + 0.0001f, "only the extension is granted");
+
+        AsteroidsGoneRogue.HitstopBudget window = new AsteroidsGoneRogue.HitstopBudget();
+        float used = 0f;
+        used += window.Request(0f, 0.06f, false, true, true, true, 5);
+        used += window.Request(0.07f, 0.06f, false, true, true, true, 5);
+        float third = window.Request(0.14f, 0.06f, false, true, true, true, 5);
+        Need(used <= 0.12f + 0.0001f, "window 0.12");
+        Need(third == 0f, "window refuses third");
+
+        AsteroidsGoneRogue.HitstopBudget quiet = new AsteroidsGoneRogue.HitstopBudget();
+        Need(quiet.Request(0f, 0.06f, true, true) == 0f, "reduce hitstop 0");
+        Need(quiet.Request(0f, 0.06f, false, false) == 0f, "hitstop off 0");
+
+        Need(AsteroidsGoneRogue.FeelScale.SelfCheck(), "feel self");
+        Need(AsteroidsGoneRogue.FeelScale.RecoilOffset(0.16f, 0.16f, 0.02f, 1f, false) > 0f, "recoil visual");
+        Console.WriteLine("pr-b-ok");
+    }
+}
+"""
+    (work / "Program.cs").write_text(program, encoding="utf-8")
+    (work / "prb.csproj").write_text(
+        "\n".join(
+            (
+                '<Project Sdk="Microsoft.NET.Sdk">',
+                "  <PropertyGroup>",
+                "    <OutputType>Exe</OutputType>",
+                "    <TargetFramework>net8.0</TargetFramework>",
+                "    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>",
+                "    <Nullable>disable</Nullable>",
+                "    <ImplicitUsings>disable</ImplicitUsings>",
+                "  </PropertyGroup>",
+                "  <ItemGroup>",
+                '    <Compile Include="HitstopBudget.cs" />',
+                '    <Compile Include="EffectScale.cs" />',
+                '    <Compile Include="FeelScale.cs" />',
+                '    <Compile Include="Program.cs" />',
+                "  </ItemGroup>",
+                "</Project>",
+                "",
+            )
+        ),
+        encoding="utf-8",
+    )
+    env = os.environ.copy()
+    env["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
+    env["DOTNET_NOLOGO"] = "1"
+    env["DOTNET_ROOT"] = str(Path(dotnet).resolve().parent)
+    result = subprocess.run(
+        [dotnet, "run", "--project", str(work / "prb.csproj"), "-v", "q"],
+        cwd=work,
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout
+    assert "pr-b-ok" in result.stdout
+
+
 if __name__ == "__main__":
     sys.exit(main())
+

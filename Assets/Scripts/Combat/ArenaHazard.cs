@@ -160,11 +160,6 @@ namespace AsteroidsGoneRogue
             ShipHealth health = other.GetComponentInParent<ShipHealth>();
             if (health != null)
             {
-                if (AudioCues.Instance != null)
-                {
-                    AudioCues.Instance.PlayHazardHit();
-                }
-
                 CombatJuice.NoteHitDirection(transform.position - health.transform.position);
                 health.ApplyDamage(Damage, DamageCause.HazardContact);
             }

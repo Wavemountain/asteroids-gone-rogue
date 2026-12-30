@@ -5853,6 +5853,7 @@ namespace AsteroidsGoneRogue
             PulseAbortIfUrgent();
             ApplyHitFlash();
             ApplyHitArc();
+            TickHitConfirm();
             ApplyHullEdge();
             PulseAchievementToast();
             TickDeathCause();

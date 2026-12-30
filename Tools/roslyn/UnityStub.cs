@@ -893,6 +893,7 @@ namespace UnityEngine
         public bool isPlaying { get; set; }
         public float volume { get; set; }
         public void Play() { }
+        public void PlayDelayed(float delay) { }
         public void Stop() { }
         public void PlayOneShot(AudioClip clip, float volumeScale) { }
         public void Pause() { }

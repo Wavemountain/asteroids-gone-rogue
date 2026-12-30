@@ -373,6 +373,8 @@ namespace AsteroidsGoneRogue
             _factory.SpawnVfx("Vfx_MuzzleFlash", origin, 0.12f);
             VfxKit.Muzzle(origin, transform.forward, (int)mode, SettingsState.ReduceEffectsEnabled);
             PlayShotCue(mode);
+            bool lance = mode == FireMode.Pierce && loadout != null && loadout.OverchargeLance;
+            CombatJuice.ShotFired(mode, lance, transform);
         }
 
         private void FireRail(LoadoutState loadout)
@@ -390,6 +392,7 @@ namespace AsteroidsGoneRogue
             VfxKit.Muzzle(origin, transform.forward, (int)FireMode.Rail, SettingsState.ReduceEffectsEnabled);
             SetChargeGlow(1.15f);
             PlayShotCue(FireMode.Rail);
+            CombatJuice.ShotFired(FireMode.Rail, false, transform);
         }
 
         private void FireSpread(Vector3 origin, LoadoutState loadout)
@@ -492,7 +495,14 @@ namespace AsteroidsGoneRogue
             }
             else if (mode == FireMode.Pierce)
             {
-                AudioCues.Instance.PlayShootPierce();
+                if (CurrentLoadout() != null && CurrentLoadout().OverchargeLance)
+                {
+                    AudioCues.Instance.PlayShootLance();
+                }
+                else
+                {
+                    AudioCues.Instance.PlayShootPierce();
+                }
             }
             else if (mode == FireMode.Seeker)
             {

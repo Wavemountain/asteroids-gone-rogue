@@ -13,10 +13,331 @@ namespace AsteroidsGoneRogue
         private Text _settingsFlashLabel;
         private Text _settingsFlashValue;
         private float _bossBarPulseUntil;
+        private readonly Image[] _killMarkStroke = new Image[FeelScale.KillMarkerCap * 4];
+        private readonly Image[] _killMarkOutline = new Image[FeelScale.KillMarkerCap * 4];
+        private readonly Vector3[] _killMarkWorld = new Vector3[FeelScale.KillMarkerCap];
+        private readonly float[] _killMarkUntil = new float[FeelScale.KillMarkerCap];
+        private readonly Image[] _damagePip = new Image[2];
+        private readonly Text[] _damageLabel = new Text[2];
+        private readonly float[] _damageUntil = new float[2];
+        private readonly DamageCause[] _damageCause = new DamageCause[2];
+        private Image _lowHealthRing;
 
         public void PulseBossBar()
         {
             _bossBarPulseUntil = Time.unscaledTime + 0.16f;
+        }
+
+        public void ShowKillMarker(Vector3 world)
+        {
+            EnsureKillMarkers();
+            int slot = -1;
+            float oldest = float.MaxValue;
+            int oldestSlot = 0;
+            for (int i = 0; i < FeelScale.KillMarkerCap; i++)
+            {
+                if (_killMarkUntil[i] <= Time.unscaledTime)
+                {
+                    slot = i;
+                    break;
+                }
+
+                if (_killMarkUntil[i] < oldest)
+                {
+                    oldest = _killMarkUntil[i];
+                    oldestSlot = i;
+                }
+            }
+
+            if (slot < 0)
+            {
+                slot = oldestSlot;
+            }
+
+            _killMarkWorld[slot] = world;
+            _killMarkUntil[slot] = Time.unscaledTime + FeelScale.KillMarkerSeconds;
+            PlaceKillMarker(slot, 1f);
+        }
+
+        public void ShowDamageSignal(DamageCause cause, Vector3 worldDirection)
+        {
+            EnsureDamageSignals();
+            int slot = 0;
+            if (_damageUntil[0] > Time.unscaledTime && _damageCause[0] == cause)
+            {
+                slot = 0;
+            }
+            else if (_damageUntil[1] > Time.unscaledTime && _damageCause[1] == cause)
+            {
+                slot = 1;
+            }
+            else if (_damageUntil[0] <= Time.unscaledTime)
+            {
+                slot = 0;
+            }
+            else if (_damageUntil[1] <= Time.unscaledTime)
+            {
+                slot = 1;
+            }
+            else
+            {
+                slot = _damageUntil[0] <= _damageUntil[1] ? 0 : 1;
+            }
+
+            _damageCause[slot] = cause;
+            _damageUntil[slot] = Time.unscaledTime + 0.90f;
+            if (_damageLabel[slot] != null)
+            {
+                _damageLabel[slot].text = DamageCauseLabel(cause);
+                _damageLabel[slot].enabled = true;
+            }
+
+            if (_damagePip[slot] != null)
+            {
+                _damagePip[slot].enabled = true;
+                float angle = 0f;
+                if (worldDirection.sqrMagnitude > 0.0001f)
+                {
+                    angle = Mathf.Atan2(worldDirection.x, worldDirection.z) * Mathf.Rad2Deg;
+                }
+
+                _damagePip[slot].rectTransform.localRotation = Quaternion.Euler(0f, 0f, -angle);
+            }
+        }
+
+        public void SetLowHealthSignal(bool on)
+        {
+            EnsureDamageSignals();
+            if (_lowHealthRing != null)
+            {
+                _lowHealthRing.enabled = on;
+            }
+        }
+
+        private void TickHitConfirm()
+        {
+            float now = Time.unscaledTime;
+            for (int i = 0; i < FeelScale.KillMarkerCap; i++)
+            {
+                if (_killMarkUntil[i] <= 0f)
+                {
+                    continue;
+                }
+
+                float remain = _killMarkUntil[i] - now;
+                if (remain <= 0f)
+                {
+                    HideKillMarker(i);
+                    continue;
+                }
+
+                float u = 1f - (remain / FeelScale.KillMarkerSeconds);
+                float scale = SettingsState.ReduceEffectsEnabled ? 1f : (1f + (0.15f * (1f - u)));
+                PlaceKillMarker(i, scale);
+            }
+
+            for (int i = 0; i < 2; i++)
+            {
+                bool live = _damageUntil[i] > now;
+                if (_damagePip[i] != null)
+                {
+                    _damagePip[i].enabled = live;
+                    if (live)
+                    {
+                        float fade = (_damageUntil[i] - now) / 0.15f;
+                        if (fade > 1f)
+                        {
+                            fade = 1f;
+                        }
+
+                        Color tint = _damagePip[i].color;
+                        tint.a = fade;
+                        _damagePip[i].color = tint;
+                    }
+                }
+
+                if (_damageLabel[i] != null)
+                {
+                    _damageLabel[i].enabled = _damageUntil[i] + 0.30f > now;
+                }
+            }
+        }
+
+        private void EnsureKillMarkers()
+        {
+            if (_killMarkStroke[0] != null)
+            {
+                return;
+            }
+
+            for (int mark = 0; mark < FeelScale.KillMarkerCap; mark++)
+            {
+                for (int stroke = 0; stroke < 4; stroke++)
+                {
+                    int index = (mark * 4) + stroke;
+                    _killMarkOutline[index] = MakeStroke("KillMarkOutline" + index, new Color(23f / 255f, 26f / 255f, 32f / 255f, 1f), 12f);
+                    _killMarkStroke[index] = MakeStroke("KillMark" + index, new Color(242f / 255f, 242f / 255f, 238f / 255f, 1f), 10f);
+                }
+            }
+        }
+
+        private Image MakeStroke(string name, Color color, float length)
+        {
+            GameObject go = CreateFill(name, transform, color, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
+            Image image = go.GetComponent<Image>();
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.sizeDelta = new Vector2(2f, length);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            image.enabled = false;
+            image.raycastTarget = false;
+            RaiseCanvas(go, CanvasOrder.Toast);
+            return image;
+        }
+
+        private void PlaceKillMarker(int slot, float scale)
+        {
+            Camera camera = Camera.main;
+            Vector2 screen = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+            if (camera != null)
+            {
+                Vector3 projected = camera.WorldToScreenPoint(_killMarkWorld[slot]);
+                screen = new Vector2(projected.x, projected.y);
+            }
+
+            bool flashOff = SettingsState.FlashLevelValue == FeelScale.FlashOff;
+            float[] angles = new float[] { 45f, -45f, 45f, -45f };
+            float[] ox = new float[] { -3f, 3f, -3f, 3f };
+            float[] oy = new float[] { 3f, 3f, -3f, -3f };
+            for (int stroke = 0; stroke < 4; stroke++)
+            {
+                int index = (slot * 4) + stroke;
+                PlaceStroke(_killMarkOutline[index], screen, ox[stroke], oy[stroke], angles[stroke], scale, true);
+                PlaceStroke(_killMarkStroke[index], screen, ox[stroke], oy[stroke], angles[stroke], scale, !flashOff);
+            }
+        }
+
+        private static void PlaceStroke(Image image, Vector2 screen, float ox, float oy, float angle, float scale, bool visible)
+        {
+            if (image == null)
+            {
+                return;
+            }
+
+            image.enabled = visible;
+            RectTransform rect = image.rectTransform;
+            float nx = Screen.width > 1 ? screen.x / Screen.width : 0.5f;
+            float ny = Screen.height > 1 ? screen.y / Screen.height : 0.5f;
+            rect.anchorMin = new Vector2(nx, ny);
+            rect.anchorMax = new Vector2(nx, ny);
+            rect.anchoredPosition = new Vector2(ox * scale, oy * scale);
+            rect.localRotation = Quaternion.Euler(0f, 0f, angle);
+            rect.localScale = new Vector3(scale, scale, 1f);
+        }
+
+        private void HideKillMarker(int slot)
+        {
+            _killMarkUntil[slot] = 0f;
+            for (int stroke = 0; stroke < 4; stroke++)
+            {
+                int index = (slot * 4) + stroke;
+                if (_killMarkStroke[index] != null)
+                {
+                    _killMarkStroke[index].enabled = false;
+                }
+
+                if (_killMarkOutline[index] != null)
+                {
+                    _killMarkOutline[index].enabled = false;
+                }
+            }
+        }
+
+        private void EnsureDamageSignals()
+        {
+            if (_damagePip[0] != null)
+            {
+                return;
+            }
+
+            Font body = UiFonts.Body();
+            for (int i = 0; i < 2; i++)
+            {
+                GameObject pip = CreateFill(
+                    "DamagePip" + i,
+                    transform,
+                    new Color(194f / 255f, 69f / 255f, 58f / 255f, 1f),
+                    new Vector2(0.5f, 0.5f),
+                    new Vector2(0.5f, 0.5f));
+                _damagePip[i] = pip.GetComponent<Image>();
+                RectTransform rect = pip.GetComponent<RectTransform>();
+                rect.sizeDelta = new Vector2(28f, 28f);
+                rect.anchoredPosition = new Vector2(0f, 90f);
+                _damagePip[i].enabled = false;
+                RaiseCanvas(pip, CanvasOrder.Toast);
+
+                _damageLabel[i] = CreateText(
+                    "DamageLabel" + i,
+                    transform,
+                    body,
+                    20,
+                    TextAnchor.MiddleCenter,
+                    FontStyle.Bold);
+                _damageLabel[i].color = new Color(242f / 255f, 242f / 255f, 238f / 255f, 1f);
+                _damageLabel[i].enabled = false;
+                Stretch(_damageLabel[i].rectTransform, new Vector2(0.30f, 0.18f + (i * 0.04f)), new Vector2(0.70f, 0.22f + (i * 0.04f)));
+            }
+
+            GameObject ring = CreateFill(
+                "LowHealthRing",
+                transform,
+                new Color(194f / 255f, 69f / 255f, 58f / 255f, 0.20f),
+                new Vector2(0.5f, 0.5f),
+                new Vector2(0.5f, 0.5f));
+            _lowHealthRing = ring.GetComponent<Image>();
+            RectTransform ringRect = ring.GetComponent<RectTransform>();
+            ringRect.sizeDelta = new Vector2(72f, 72f);
+            _lowHealthRing.enabled = false;
+            RaiseCanvas(ring, CanvasOrder.Toast);
+        }
+
+        private static string DamageCauseLabel(DamageCause cause)
+        {
+            if (cause == DamageCause.EnemyBolt)
+            {
+                return Loc.T("hit.enemy_bolt", "Enemy bolt");
+            }
+
+            if (cause == DamageCause.BossBolt)
+            {
+                return Loc.T("hit.boss_bolt", "Boss bolt");
+            }
+
+            if (cause == DamageCause.EnemyContact)
+            {
+                return Loc.T("hit.enemy_contact", "Enemy contact");
+            }
+
+            if (cause == DamageCause.AsteroidCollision)
+            {
+                return Loc.T("hit.asteroid", "Asteroid");
+            }
+
+            if (cause == DamageCause.FuelCell)
+            {
+                return Loc.T("hit.fuel_cell", "Fuel cell");
+            }
+
+            if (cause == DamageCause.PlasmaVent)
+            {
+                return Loc.T("hit.plasma_vent", "Plasma vent");
+            }
+
+            if (cause == DamageCause.HazardContact)
+            {
+                return Loc.T("hit.hazard", "Hazard");
+            }
+
+            return Loc.T("hit.unknown", "Damage");
         }
 
         private Color BossBarColor()

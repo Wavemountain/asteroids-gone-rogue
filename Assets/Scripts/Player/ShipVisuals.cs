@@ -34,6 +34,14 @@ namespace AsteroidsGoneRogue
 
         private static readonly int DimColorId = Shader.PropertyToID("_Color");
 
+        private float _recoilUntil;
+        private float _recoilStart;
+        private float _recoilKick;
+        private float _recoilSeconds;
+        private Vector3 _bodyRest;
+        private Vector3 _noseRest;
+        private Vector3 _engineRest;
+        private bool _recoilRestCaptured;
         private float _blinkUntil;
         private float _nextToggle;
         private bool _blinkHidden;
@@ -48,6 +56,19 @@ namespace AsteroidsGoneRogue
         public bool IsBlinking
         {
             get { return _blinkUntil > 0f && Time.time < _blinkUntil; }
+        }
+
+        /// <summary>
+        /// Visual-only kick of the ship model along -forward. Does not touch
+        /// the rigidbody, collider, or hitbox.
+        /// </summary>
+        public void PlayRecoil(float kick, float seconds)
+        {
+            CaptureRecoilRest();
+            _recoilKick = kick;
+            _recoilSeconds = seconds > 0.02f ? seconds : 0.02f;
+            _recoilStart = Time.unscaledTime;
+            _recoilUntil = _recoilStart + _recoilSeconds;
         }
 
         public void PlayHitBlink(float duration)
@@ -292,6 +313,7 @@ namespace AsteroidsGoneRogue
 
         private void Update()
         {
+            TickRecoil();
             if (_blinkUntil <= 0f)
             {
                 return;
@@ -428,8 +450,76 @@ namespace AsteroidsGoneRogue
             }
         }
 
+        private void CaptureRecoilRest()
+        {
+            if (_recoilRestCaptured)
+            {
+                return;
+            }
+
+            if (BodySlot != null)
+            {
+                _bodyRest = BodySlot.localPosition;
+            }
+
+            if (NoseSlot != null)
+            {
+                _noseRest = NoseSlot.localPosition;
+            }
+
+            if (EngineSlot != null)
+            {
+                _engineRest = EngineSlot.localPosition;
+            }
+
+            _recoilRestCaptured = true;
+        }
+
+        private void TickRecoil()
+        {
+            if (_recoilUntil <= 0f)
+            {
+                return;
+            }
+
+            float elapsed = Time.unscaledTime - _recoilStart;
+            float offset = FeelScale.RecoilOffset(
+                _recoilKick,
+                _recoilSeconds,
+                elapsed,
+                SettingsState.ShakeIntensityScale,
+                SettingsState.ReduceEffectsEnabled);
+            ApplyRecoil(offset);
+            if (elapsed >= _recoilSeconds)
+            {
+                ApplyRecoil(0f);
+                _recoilUntil = 0f;
+            }
+        }
+
+        private void ApplyRecoil(float metres)
+        {
+            Vector3 kick = new Vector3(0f, 0f, -metres);
+            if (BodySlot != null)
+            {
+                BodySlot.localPosition = _bodyRest + kick;
+            }
+
+            if (NoseSlot != null)
+            {
+                NoseSlot.localPosition = _noseRest + kick;
+            }
+
+            if (EngineSlot != null)
+            {
+                EngineSlot.localPosition = _engineRest + kick;
+            }
+        }
+
         private void OnDisable()
         {
+            ApplyRecoil(0f);
+            _recoilUntil = 0f;
             StopHitBlink();
         }
     }

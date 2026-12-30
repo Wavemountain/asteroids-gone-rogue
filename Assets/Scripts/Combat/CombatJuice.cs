@@ -20,6 +20,11 @@ namespace AsteroidsGoneRogue
 
         private static Vector3 _hitDir;
         private static float _lastHitShake;
+        private static float _lastShotShake;
+        private static float _lastKillSmall;
+        private static float _lastKillMid;
+        private static float _lastKillLarge;
+        private static float _lastBossBar;
 
         public static void NoteHitDirection(Vector3 direction)
         {
@@ -31,7 +36,7 @@ namespace AsteroidsGoneRogue
 
         public static void PlayerDamaged(bool lethal)
         {
-            PlayerHullHit();
+            PlayerHullHit(!lethal);
             if (lethal)
             {
                 FlashScreen(HeavyKillFlash, UiTheme.Primary, HitFlashLimiter.DefaultDecay, true);
@@ -41,13 +46,22 @@ namespace AsteroidsGoneRogue
 
         public static void PlayerHullHit()
         {
+            PlayerHullHit(true);
+        }
+
+        public static void PlayerHullHit(bool requestStop)
+        {
             Vector3 direction = ConsumeHitDirection();
             if (!SettingsState.ReduceEffectsEnabled)
             {
-                Shake(PlayerHitShake, direction);
+                Shake(PlayerHitShake, direction, true);
             }
 
-            RequestStop(HitstopBudget.HullSeconds);
+            if (requestStop)
+            {
+                RequestStop(HitstopBudget.HullSeconds, false, true, HitstopBudget.PriorityPlayer);
+            }
+
             if (GameUi.Instance != null)
             {
                 GameUi.Instance.ShowHitVignette(direction, false);
@@ -80,8 +94,8 @@ namespace AsteroidsGoneRogue
         public static void PlayerShieldBreak(Transform ship)
         {
             _hitDir = Vector3.zero;
-            Shake(FeelScale.ShieldBreakShake);
-            RequestStop(HitstopBudget.ShieldBreakSeconds);
+            Shake(FeelScale.ShieldBreakShake, Vector3.zero, true);
+            RequestStop(HitstopBudget.ShieldBreakSeconds, false, true, HitstopBudget.PriorityPlayer);
             FlashScreen(ShieldBreakFlash, UiTheme.Secondary, 0.14f, false);
             if (ship != null)
             {
@@ -95,7 +109,7 @@ namespace AsteroidsGoneRogue
 
         public static void HeavyKill(Vector3 position, float shake)
         {
-            HeavyKill(position, shake, true);
+            HeavyKill(position, shake, false);
         }
 
         public static void HeavyKill(Vector3 position, float shake, bool flash)
@@ -104,7 +118,7 @@ namespace AsteroidsGoneRogue
             JuiceBurst.KillBloom(position, true);
             VfxKit.Explode(position, VfxBudget.Large, SettingsState.ReduceEffectsEnabled);
             ShakeWorld(shake, position);
-            RequestStop(HitstopBudget.HeavySeconds);
+            RequestKillStop(HitstopBudget.HeavySeconds, HitstopBudget.PriorityKillLarge, ref _lastKillLarge, FeelScale.KillLargeCooldown);
             if (flash)
             {
                 FlashScreen(HeavyKillFlash, UiTheme.Primary, HitFlashLimiter.DefaultDecay, true);
@@ -118,8 +132,13 @@ namespace AsteroidsGoneRogue
         public static void BossKill(Vector3 position)
         {
             HeavyKill(position, FeelScale.BossKillShake, false);
+            RequestStop(HitstopBudget.HeavySeconds, false, false, HitstopBudget.PriorityBossKill);
             float radius = LookPolish.EnemyBossDiameter * BossRules.VisualScale;
             BossKillSequence.Begin(position, radius);
+            if (GameUi.Instance != null)
+            {
+                GameUi.Instance.ShowKillMarker(position);
+            }
         }
 
         public static void BossPhase(Vector3 origin, Vector3 direction)
@@ -133,7 +152,7 @@ namespace AsteroidsGoneRogue
                 ShakeWorld(BossPhaseShake, origin);
             }
 
-            RequestStop(HitstopBudget.BossSeconds);
+            RequestStop(HitstopBudget.BossSeconds, false, false, HitstopBudget.PriorityKillLarge);
             FlashScreen(FeelScale.BossPhaseFlash, UiTheme.Secondary, HitFlashLimiter.DefaultDecay, false);
         }
 
@@ -182,14 +201,12 @@ namespace AsteroidsGoneRogue
         public static void ThreatDamaged(Transform target, bool exploded, bool heavy)
         {
             bool armor = false;
-            bool monster = false;
             if (target != null)
             {
                 EnemySeeker seeker = target.GetComponent<EnemySeeker>();
                 if (seeker != null)
                 {
                     armor = seeker.Kind == EnemyKind.Brute || seeker.IsBoss;
-                    monster = AudioCues.UsesMonsterThreatSfx(seeker.Kind) || seeker.IsElite || seeker.IsBoss;
                 }
             }
 
@@ -221,14 +238,26 @@ namespace AsteroidsGoneRogue
                 EnemySeeker bossHit = target.GetComponent<EnemySeeker>();
                 if (bossHit != null && bossHit.IsBoss && GameUi.Instance != null)
                 {
-                    GameUi.Instance.PulseBossBar();
+                    float nowBar = Time.unscaledTime;
+                    if (nowBar - _lastBossBar >= FeelScale.BossBarPulseGap)
+                    {
+                        _lastBossBar = nowBar;
+                        GameUi.Instance.PulseBossBar();
+                    }
                 }
 
                 JuiceBurst.HitSpark(target.position);
+                Color spark = new Color(194f / 255f, 69f / 255f, 58f / 255f, 1f);
+                Asteroid sparkRock = target.GetComponent<Asteroid>();
+                if (sparkRock != null)
+                {
+                    spark = new Color(154f / 255f, 160f / 255f, 168f / 255f, 1f);
+                }
+
                 VfxKit.Sparks(
                     target.position,
-                    4,
-                    new Color(LookPolish.CoreR, LookPolish.CoreG, LookPolish.CoreB, 1f),
+                    3,
+                    spark,
                     reduce);
             }
 
@@ -237,6 +266,10 @@ namespace AsteroidsGoneRogue
             {
                 JuiceBurst.KillBloom(target.position, heavy);
                 VfxKit.Explode(target.position, tier, reduce);
+                if (GameUi.Instance != null)
+                {
+                    GameUi.Instance.ShowKillMarker(target.position);
+                }
             }
 
             if (target != null && !(exploded && reduce))
@@ -260,27 +293,29 @@ namespace AsteroidsGoneRogue
             {
                 if (EffectScale.AllowsHitstop(reduce))
                 {
-                    RequestStop(LookPolish.LargeHitstop);
+                    RequestKillStop(LookPolish.LargeHitstop, HitstopBudget.PriorityKillLarge, ref _lastKillLarge, FeelScale.KillLargeCooldown);
                 }
             }
             else if (exploded && tier == LookPolish.TierMid)
             {
                 if (EffectScale.AllowsHitstop(reduce))
                 {
-                    RequestStop(HitstopBudget.KillMidSeconds);
+                    RequestKillStop(HitstopBudget.KillMidSeconds, HitstopBudget.PriorityKillMid, ref _lastKillMid, FeelScale.KillMidCooldown);
+                }
+            }
+            else if (exploded && tier == LookPolish.TierSmall)
+            {
+                if (EffectScale.AllowsHitstop(reduce))
+                {
+                    RequestKillStop(FeelScale.KillSmallHitstop, HitstopBudget.PriorityKillSmall, ref _lastKillSmall, FeelScale.KillSmallCooldown);
                 }
             }
             else if (exploded && heavy)
             {
                 if (EffectScale.AllowsHitstop(reduce))
                 {
-                    RequestStop(HitstopBudget.HeavySeconds);
+                    RequestKillStop(HitstopBudget.HeavySeconds, HitstopBudget.PriorityKillLarge, ref _lastKillLarge, FeelScale.KillLargeCooldown);
                 }
-            }
-
-            if (exploded && monster)
-            {
-                FlashScreen(HeavyKillFlash, UiTheme.Primary, HitFlashLimiter.DefaultDecay, true);
             }
         }
 
@@ -365,12 +400,47 @@ namespace AsteroidsGoneRogue
             return VfxBudget.Mid;
         }
 
+        public static void ShotFired(FireMode mode, bool lance, Transform ship)
+        {
+            float now = Time.unscaledTime;
+            if (now - _lastShotShake >= FeelScale.ShotShakeGateSeconds)
+            {
+                _lastShotShake = now;
+                float amp = FeelScale.ShotShakeAmplitude((int)mode, lance);
+                Shake(amp, ship != null ? -ship.forward : Vector3.zero, false);
+            }
+
+            if (ship == null)
+            {
+                return;
+            }
+
+            ShipVisuals visuals = ship.GetComponent<ShipVisuals>();
+            if (visuals == null)
+            {
+                visuals = ship.GetComponentInChildren<ShipVisuals>();
+            }
+
+            if (visuals != null)
+            {
+                float kick;
+                float seconds;
+                FeelScale.ShotRecoil((int)mode, lance, out kick, out seconds);
+                visuals.PlayRecoil(kick, seconds);
+            }
+        }
+
         public static void Shake(float amplitude)
         {
-            Shake(amplitude, Vector3.zero);
+            Shake(amplitude, Vector3.zero, false);
         }
 
         public static void Shake(float amplitude, Vector3 direction)
+        {
+            Shake(amplitude, direction, false);
+        }
+
+        public static void Shake(float amplitude, Vector3 direction, bool playerDamage)
         {
             Camera camera = Camera.main;
             if (camera == null)
@@ -381,7 +451,7 @@ namespace AsteroidsGoneRogue
             FollowCamera follow = camera.GetComponent<FollowCamera>();
             if (follow != null)
             {
-                follow.AddShake(amplitude, direction);
+                follow.AddShake(amplitude, direction, playerDamage);
             }
         }
 
@@ -409,13 +479,30 @@ namespace AsteroidsGoneRogue
 
         private static void RequestStop(float seconds)
         {
+            RequestStop(seconds, false, false, 0);
+        }
+
+        private static void RequestStop(float seconds, bool lifeLoss, bool playerDamage, int priority)
+        {
             GameManager live = GameManager.Live;
             if (live == null)
             {
                 return;
             }
 
-            live.RequestHitstop(seconds);
+            live.RequestHitstop(seconds, lifeLoss, playerDamage, priority);
+        }
+
+        private static void RequestKillStop(float seconds, int priority, ref float lastAt, float cooldown)
+        {
+            float now = Time.unscaledTime;
+            if (now - lastAt < cooldown)
+            {
+                return;
+            }
+
+            lastAt = now;
+            RequestStop(seconds, false, false, priority);
         }
 
         public static void FlashScreen(float strength)
