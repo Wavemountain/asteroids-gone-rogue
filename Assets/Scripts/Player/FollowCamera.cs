@@ -13,6 +13,8 @@ namespace AsteroidsGoneRogue
 
         private Transform _target;
         private float _shake;
+        private float _shakeLock;
+        private bool _shakePlayer;
         private bool _hangarFraming;
         private bool _captureHold;
         private Vector3 _capturePos;
@@ -98,10 +100,15 @@ namespace AsteroidsGoneRogue
 
         public void AddShake(float amplitude)
         {
-            AddShake(amplitude, Vector3.zero);
+            AddShake(amplitude, Vector3.zero, false);
         }
 
         public void AddShake(float amplitude, Vector3 direction)
+        {
+            AddShake(amplitude, direction, false);
+        }
+
+        public void AddShake(float amplitude, Vector3 direction, bool playerDamage)
         {
             if (!SettingsState.ScreenShakeEnabled)
             {
@@ -120,9 +127,33 @@ namespace AsteroidsGoneRogue
                 return;
             }
 
+            float remain = Mathf.Sqrt((_ox * _ox) + (_oy * _oy) + (_oz * _oz));
+            bool weapon = !playerDamage && applied <= FeelScale.ShotShakeL + 0.0001f;
+            if (weapon && (_shakePlayer || _shakeLock + 0.0001f >= FeelScale.LargeKillShake))
+            {
+                return;
+            }
+
+            if (!playerDamage && remain > 0.0001f && applied < remain && _shakeLock >= applied)
+            {
+                return;
+            }
+
+            if (playerDamage || applied >= remain)
+            {
+                _ox = 0f;
+                _oy = 0f;
+                _oz = 0f;
+                _vx = 0f;
+                _vy = 0f;
+                _vz = 0f;
+            }
+
             CameraFeel.Impulse(ref _vx, ref _vy, ref _vz, direction.x, direction.y, direction.z, applied);
             float shakeCap = EffectScale.ShakeCap(SettingsState.ReduceEffectsEnabled, MaxShake);
             _shake = shakeCap;
+            _shakeLock = applied;
+            _shakePlayer = playerDamage;
         }
 
         public void AddShakeWorld(float amplitude, Vector3 worldPosition)
@@ -141,6 +172,8 @@ namespace AsteroidsGoneRogue
         private void ClearShake()
         {
             _shake = 0f;
+            _shakeLock = 0f;
+            _shakePlayer = false;
             _ox = 0f;
             _oy = 0f;
             _oz = 0f;
@@ -251,6 +284,11 @@ namespace AsteroidsGoneRogue
                     step,
                     shakeCap);
                 _shake = Mathf.Sqrt((_ox * _ox) + (_oy * _oy) + (_oz * _oz));
+                if (_shake < 0.002f)
+                {
+                    _shakeLock = 0f;
+                    _shakePlayer = false;
+                }
             }
             else
             {

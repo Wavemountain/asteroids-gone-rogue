@@ -1127,6 +1127,8 @@ namespace AsteroidsGoneRogue
             // respawn so a quit keeps the lives the ship actually has.
             WriteWaveProgress();
 
+            RequestHitstop(FeelScale.LifeLossHitstop, true);
+
             if (_ui != null)
             {
                 _ui.AnnounceLifeLost(_session.Lives, _session.DeathCard);
@@ -1137,6 +1139,16 @@ namespace AsteroidsGoneRogue
         }
 
         public void RequestHitstop(float seconds)
+        {
+            RequestHitstop(seconds, false, false, 0);
+        }
+
+        public void RequestHitstop(float seconds, bool lifeLoss)
+        {
+            RequestHitstop(seconds, lifeLoss, lifeLoss, lifeLoss ? HitstopBudget.PriorityLifeLoss : 0);
+        }
+
+        public void RequestHitstop(float seconds, bool lifeLoss, bool playerDamage, int priority)
         {
             if (_session == null || _session.Phase != GamePhase.Playing)
             {
@@ -1152,7 +1164,10 @@ namespace AsteroidsGoneRogue
                 Time.unscaledTime,
                 seconds,
                 SettingsState.ReduceEffectsEnabled,
-                SettingsState.HitstopEnabled);
+                SettingsState.HitstopEnabled,
+                lifeLoss,
+                playerDamage,
+                priority);
         }
 
         public void HoldFeelInput()

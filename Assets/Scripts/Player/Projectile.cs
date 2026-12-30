@@ -340,6 +340,10 @@ namespace AsteroidsGoneRogue
             }
 
             _bounces--;
+            if (!_hostile && AudioCues.Instance != null)
+            {
+                AudioCues.Instance.PlayRicochetBounce(2 - _bounces);
+            }
         }
 
         private void OnTriggerEnter(Collider other)

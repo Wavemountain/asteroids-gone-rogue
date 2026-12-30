@@ -14,6 +14,35 @@ namespace AsteroidsGoneRogue
         public const float FalloffFar = 0.35f;
         public const float FalloffDistance = 24f;
         public const float HitShakeGateSeconds = 0.12f;
+        public const float ShotShakeGateSeconds = 0.10f;
+        public const float KillSmallHitstop = 0.03f;
+        public const float LifeLossHitstop = 0.08f;
+        public const float ShotShakeS = 0.015f;
+        public const float ShotShakeM = 0.035f;
+        public const float ShotShakeL = 0.06f;
+        public const float ShotShakeLance = 0.040f;
+        public const float RecoilKickS = 0.04f;
+        public const float RecoilKickM = 0.09f;
+        public const float RecoilKickL = 0.16f;
+        public const float RecoilSecondsS = 0.08f;
+        public const float RecoilSecondsM = 0.11f;
+        public const float RecoilSecondsL = 0.16f;
+        public const float RecoilKickTwin = 0.05f;
+        public const float RecoilKickSeeker = 0.05f;
+        public const float RecoilKickRicochet = 0.05f;
+        public const float RecoilKickPierce = 0.08f;
+        public const float RecoilSecondsTwin = 0.08f;
+        public const float RecoilSecondsSeeker = 0.09f;
+        public const float RecoilSecondsRicochet = 0.09f;
+        public const float KillMarkerSeconds = 0.12f;
+        public const int KillMarkerCap = 3;
+        public const float KillMarkerPixels = 10f;
+        public const float KillSmallCooldown = 0.25f;
+        public const float KillMidCooldown = 0.15f;
+        public const float KillLargeCooldown = 0.20f;
+        public const float BossBarPulseGap = 0.15f;
+        public const float FlashObjectGap = 0.12f;
+        public const int FlashObjectCap = 8;
 
         public const int FlashFull = 0;
         public const int FlashHalf = 1;
@@ -169,6 +198,105 @@ namespace AsteroidsGoneRogue
             return alpha;
         }
 
+        /// <summary>
+        /// Visual-only recoil envelope. elapsed and seconds are unscaled.
+        /// Returns metres along -forward. Never writes a physics impulse.
+        /// </summary>
+        public static float RecoilOffset(float kick, float seconds, float elapsed, float intensity, bool reduce)
+        {
+            if (kick <= 0f || seconds <= 0.0001f || elapsed < 0f || elapsed >= seconds)
+            {
+                return 0f;
+            }
+
+            float u = elapsed / seconds;
+            float remain = 1f - u;
+            float offset = kick * remain * remain;
+            offset *= ClampIntensity(intensity);
+            if (reduce)
+            {
+                offset *= EffectScale.ShakeMul;
+            }
+
+            return offset;
+        }
+
+        public static float ShotShakeAmplitude(int fireMode, bool lance)
+        {
+            if (lance || fireMode == 2)
+            {
+                if (lance)
+                {
+                    return ShotShakeLance;
+                }
+
+                return ShotShakeM;
+            }
+
+            if (fireMode == 1)
+            {
+                return ShotShakeM;
+            }
+
+            if (fireMode == 6)
+            {
+                return ShotShakeL;
+            }
+
+            if (fireMode == 0)
+            {
+                return ShotShakeS;
+            }
+
+            return 0.020f;
+        }
+
+        public static void ShotRecoil(int fireMode, bool lance, out float kick, out float seconds)
+        {
+            kick = RecoilKickS;
+            seconds = RecoilSecondsS;
+            if (fireMode == 3)
+            {
+                kick = RecoilKickTwin;
+                seconds = RecoilSecondsTwin;
+                return;
+            }
+
+            if (fireMode == 4)
+            {
+                kick = RecoilKickSeeker;
+                seconds = RecoilSecondsSeeker;
+                return;
+            }
+
+            if (fireMode == 5)
+            {
+                kick = RecoilKickRicochet;
+                seconds = RecoilSecondsRicochet;
+                return;
+            }
+
+            if (fireMode == 1 || lance)
+            {
+                kick = RecoilKickM;
+                seconds = RecoilSecondsM;
+                return;
+            }
+
+            if (fireMode == 2)
+            {
+                kick = RecoilKickPierce;
+                seconds = RecoilSecondsM;
+                return;
+            }
+
+            if (fireMode == 6)
+            {
+                kick = RecoilKickL;
+                seconds = RecoilSecondsL;
+            }
+        }
+
         public static float DistanceFalloff(float distance)
         {
             float span = FalloffDistance;
@@ -258,7 +386,43 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
-            return BossKillShake <= 0.36f && HitShakeGateSeconds >= 0.12f;
+            if (!Near(ShotShakeS, 0.015f) || !Near(ShotShakeM, 0.035f) || !Near(ShotShakeL, 0.06f))
+            {
+                return false;
+            }
+
+            if (!Near(RecoilKickS, 0.04f) || !Near(RecoilKickM, 0.09f) || !Near(RecoilKickL, 0.16f))
+            {
+                return false;
+            }
+
+            if (!Near(RecoilSecondsS, 0.08f) || !Near(RecoilSecondsM, 0.11f) || !Near(RecoilSecondsL, 0.16f))
+            {
+                return false;
+            }
+
+            if (!Near(KillSmallHitstop, 0.03f) || !Near(LifeLossHitstop, 0.08f))
+            {
+                return false;
+            }
+
+            if (!Near(RecoilOffset(0.16f, 0.16f, 0f, 1f, false), 0.16f))
+            {
+                return false;
+            }
+
+            if (RecoilOffset(0.16f, 0.16f, 0.16f, 1f, false) != 0f)
+            {
+                return false;
+            }
+
+            float reducedKick = RecoilOffset(0.16f, 0.16f, 0f, 1f, true);
+            if (!Near(reducedKick, 0.16f * EffectScale.ShakeMul))
+            {
+                return false;
+            }
+
+            return BossKillShake <= 0.36f && HitShakeGateSeconds >= 0.12f && ShotShakeGateSeconds >= 0.10f;
         }
 
         private static bool Near(float a, float b)
