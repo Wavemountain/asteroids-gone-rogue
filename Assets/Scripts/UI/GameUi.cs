@@ -146,6 +146,8 @@ namespace AsteroidsGoneRogue
         private Text _hudCaption;
         private Text _worldWave;
         private int _worldWaveKey = int.MinValue;
+        private Text _deathCauseText;
+        private float _deathCauseUntil;
         private Image _deathFlash;
         private Image _deathEdge;
         private static Sprite _deathFlashSprite;
@@ -643,6 +645,11 @@ namespace AsteroidsGoneRogue
 
             ApplyBottomHint(playing);
             RefreshWorldBadge();
+            if (!playing)
+            {
+                HideDeathCause();
+            }
+
             RefreshBadgeRow(playing);
             RefreshDoctrineBadge(playing);
             RefreshAchievementLadder(playing);
@@ -902,6 +909,14 @@ namespace AsteroidsGoneRogue
             ClampOneLine(_worldWave);
             AddReadability(_worldWave, false);
             _worldWave.gameObject.SetActive(false);
+            _deathCauseText = CreateText("DeathCause", transform, display, PlayHudLayout.DeathCauseFont, TextAnchor.MiddleCenter, FontStyle.Bold);
+            _deathCauseText.color = UiTheme.Danger;
+            _deathCauseText.raycastTarget = false;
+            _deathCauseText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _deathCauseText.verticalOverflow = VerticalWrapMode.Truncate;
+            AddReadability(_deathCauseText, true);
+            PlaceDeathCause();
+            _deathCauseText.gameObject.SetActive(false);
             _deathFlash = CreateFill("DeathFlash", transform, new Color(1f, 1f, 1f, 0f), Vector2.zero, Vector2.one).GetComponent<Image>();
             _deathFlash.raycastTarget = false;
             EnsureDeathFlashSprite(_deathFlash);
@@ -4877,18 +4892,77 @@ namespace AsteroidsGoneRogue
 
         public void AnnounceLifeLost(int livesLeft, string deathCard)
         {
-            string lives = Loc.Tf("ui.life_lost", "LIFE LOST  ·  {0} left", livesLeft);
-            if (!string.IsNullOrEmpty(deathCard))
+            ShowDeathCause(deathCard);
+        }
+
+        private void ShowDeathCause(string deathCard)
+        {
+            if (_deathCauseText == null)
             {
-                lives = deathCard.Replace("\n", "  ·  ") + "  ·  " + lives;
-            }
-            LocalBest session = _game != null ? _game.SessionBest : null;
-            if (session != null && _session != null)
-            {
-                lives += "  ·  " + session.DeathRetryLine(_session.Score);
+                return;
             }
 
-            AnnounceMedalBeat(lives, 1.6f);
+            // Hits.Clear() already ran on respawn. The card was captured from
+            // DamageCauseLog.TryKiller / KillerLine before that reset.
+            string line = deathCard == null ? string.Empty : deathCard;
+            if (string.IsNullOrEmpty(line))
+            {
+                HideDeathCause();
+                return;
+            }
+
+            _deathCauseText.text = line;
+            _deathCauseText.fontSize = PlayHudLayout.DeathCauseFont;
+            _deathCauseText.color = UiTheme.Danger;
+            _deathCauseUntil = Time.unscaledTime + PlayHudLayout.DeathCauseSeconds;
+            PlaceDeathCause();
+            _deathCauseText.gameObject.SetActive(true);
+        }
+
+        private void HideDeathCause()
+        {
+            _deathCauseUntil = 0f;
+            if (_deathCauseText != null)
+            {
+                _deathCauseText.gameObject.SetActive(false);
+            }
+        }
+
+        private void TickDeathCause()
+        {
+            if (_deathCauseText == null)
+            {
+                return;
+            }
+
+            bool playing = _session != null && _session.Phase == GamePhase.Playing;
+            if (!playing || Time.unscaledTime >= _deathCauseUntil)
+            {
+                if (_deathCauseText.gameObject.activeSelf)
+                {
+                    HideDeathCause();
+                }
+
+                return;
+            }
+
+            _deathCauseText.fontSize = PlayHudLayout.DeathCauseFont;
+            _deathCauseText.color = UiTheme.Danger;
+        }
+
+        private void PlaceDeathCause()
+        {
+            if (_deathCauseText == null)
+            {
+                return;
+            }
+
+            Stretch(
+                _deathCauseText.rectTransform,
+                new Vector2(PlayHudLayout.DeathCauseMinX, PlayHudLayout.DeathCauseMinY),
+                new Vector2(PlayHudLayout.DeathCauseMaxX, PlayHudLayout.DeathCauseMaxY));
+            _deathCauseText.alignment = TextAnchor.MiddleCenter;
+            _deathCauseText.fontSize = PlayHudLayout.DeathCauseFont;
         }
 
         public void AnnounceAchievement(AchievementId id)
@@ -5781,6 +5855,7 @@ namespace AsteroidsGoneRogue
             ApplyHitArc();
             ApplyHullEdge();
             PulseAchievementToast();
+            TickDeathCause();
 
             if (_world == null)
             {
@@ -7868,6 +7943,7 @@ namespace AsteroidsGoneRogue
             PlaceSummaryCard();
             FitRunSummaryText();
             PlaceWorldWave(width, height);
+            PlaceDeathCause();
             if (_world != null && Time.unscaledTime < _worldFlashUntil)
             {
                 bool playing = _session != null && _session.Phase == GamePhase.Playing;
