@@ -469,6 +469,7 @@ namespace AsteroidsGoneRogue.EditorTools
                 _menuPulseHeld = false;
             }
             GamepadInput.SetEditorUtility(false);
+            TickCoverageStart();
             if (_startHold > 0)
             {
                 GamePhase heldPhase = GamePhase.Hangar;
@@ -600,6 +601,12 @@ namespace AsteroidsGoneRogue.EditorTools
                 return;
             }
 
+            if (state.Phase == "menuEnd")
+            {
+                TickTerminalMenu(state, game, session);
+                return;
+            }
+
             if (state.Phase == "overContinue")
             {
                 OverContinue(state, game, session);
@@ -689,6 +696,11 @@ namespace AsteroidsGoneRogue.EditorTools
 
         static void Stop(LongRunState state)
         {
+            if (state.ExitAsked == 0 && EditorApplication.isPlaying && !FinalizeMenuChecks(state))
+            {
+                return;
+            }
+
             GamepadInput.SetEditorPump(false, 0f, 0f, 0f, 0f, false);
             if (EditorApplication.isPlaying)
             {
@@ -950,6 +962,23 @@ namespace AsteroidsGoneRogue.EditorTools
             bool waveChanged = wave != state.LastWave;
             bool worldChanged = world != state.LastWorld;
             bool livesChanged = state.LastLives >= 0 && lives < state.LastLives;
+            if (CoverageActive(state) && session.Phase == GamePhase.Playing && (phaseChanged || first))
+            {
+                _buyNewVisit = true;
+                ResetLaunch();
+            }
+
+            if (CoverageActive(state) && GameManager.Live != null && GameManager.Live.TutorialActive)
+            {
+                _sawTutorial = true;
+            }
+
+            if (CoverageActive(state) && _sawTutorial && session.Phase == GamePhase.Hangar)
+            {
+                _sawTutorial = false;
+                _launchPostTutorialPending = true;
+            }
+
             if (first || phaseChanged || waveChanged || worldChanged || livesChanged)
             {
                 string name = phase;
@@ -971,6 +1000,7 @@ namespace AsteroidsGoneRogue.EditorTools
                     state.Phase = "overContinue";
                     state.StepUtc = DateTime.UtcNow.Ticks;
                     state.ExitAsked = 0;
+                    BeginTerminalMenu(state);
                 }
                 else if (!first && worldChanged)
                 {
@@ -1031,6 +1061,14 @@ namespace AsteroidsGoneRogue.EditorTools
         {
             if (session.Phase == GamePhase.Playing)
             {
+                if (CoverageActive(state) && state.MenuCheck.Length > 0
+                    && _menuStepAt < _menuStepCount && _menuSteps[_menuStepAt] == "quit")
+                {
+                    state.Phase = "menuEnd";
+                    state.StepUtc = DateTime.UtcNow.Ticks;
+                    return;
+                }
+
                 CoveragePlayMenus(state, game, session);
                 return;
             }
@@ -1198,7 +1236,7 @@ namespace AsteroidsGoneRogue.EditorTools
 
             _menuTries += 1;
             int hangarCap = _coverageBuyCount > 0 || CoverageActive(state) ? 240 : 36;
-            if (_menuTries > hangarCap || _menuSigCount >= 16)
+            if (_menuTries > hangarCap || (_menuSigCount >= 16 && !(CoverageActive(state) && focusName == "Primary")))
             {
                 NoteHangar(state, session, "fail", focusName, control, panels, false);
                 NotePilotDecision(state, session, "stall hangar input repeated without a phase change focus=" + focusName + " panels=" + panels);
@@ -1208,6 +1246,11 @@ namespace AsteroidsGoneRogue.EditorTools
                 state.ExitAsked = 0;
                 Save(state);
                 Debug.LogError("LongRun FAIL: hangar input repeated without a phase change");
+                return;
+            }
+
+            if (CoverageHangarOverlays(state, game, session, focusName))
+            {
                 return;
             }
 
@@ -1296,7 +1339,8 @@ namespace AsteroidsGoneRogue.EditorTools
                 return;
             }
 
-            bool shopping = state.BoughtWave != session.WaveIndex && session.Credits > 0 && _shopSteps < 6;
+            bool shopping = state.BoughtWave != session.WaveIndex && session.Credits > 0 && _shopSteps < 6
+                && !(CoverageActive(state) && state.BuyPlan.Length > 0);
             if (shopping && WantedUpgrade(focusName) && !_awaitingBuy)
             {
                 _buyBefore = session.Credits;
@@ -1323,6 +1367,11 @@ namespace AsteroidsGoneRogue.EditorTools
                 state.BoughtWave = session.WaveIndex;
             }
 
+            if (CoverageLaunchAway(state, session, focusName, control, panels))
+            {
+                return;
+            }
+
             if (focusName != "Primary")
             {
                 if (_menuSigCount >= 2)
@@ -1336,6 +1385,20 @@ namespace AsteroidsGoneRogue.EditorTools
 
                 TapMenu(0, 0, false, true, false);
                 NoteHangar(state, session, "snap-next-wave", focusName, control, panels, false);
+                return;
+            }
+
+            if (CoverageActive(state))
+            {
+                if (_launchStage == 4)
+                {
+                    // Back on Primary after d-pad refocus: try one more Confirm,
+                    // then continue the fallback cycle.
+                    _launchStage = 0;
+                    _launchConfirms = LaunchConfirmCap - 1;
+                }
+
+                DriveCoverageLaunch(state, game, session, focusName, control, panels);
                 return;
             }
 
@@ -3128,7 +3191,7 @@ namespace AsteroidsGoneRogue.EditorTools
         static void ArmProbe(int attempt)
         {
             LongRunTrace.Armed = true;
-            LongRunTrace.Write = LongRunDeathLog.Append;
+            LongRunTrace.Write = CaptureDamageTrace;
             LongRunArenaLog.Arm();
             if (_probeLogged)
             {
@@ -3221,6 +3284,12 @@ namespace AsteroidsGoneRogue.EditorTools
             }
 
             _finishing = true;
+            if (CoverageActive(state) && state.MenuCheck.Length > 0)
+            {
+                _stopShotAt = -100000f;
+                FinalizeMenuChecks(state);
+            }
+
             LongRunTrace.Armed = false;
             LongRunTrace.Write = null;
             LongRunArenaLog.Disarm();

@@ -112,6 +112,7 @@ namespace AsteroidsGoneRogue.EditorTools
             _menuStepAt = 0;
             _menuSub = 0;
             ResetFirstStart();
+            ResetHarnessFixes();
             _walkTries = 0;
             _walkWant = string.Empty;
             _coverageReady = false;
@@ -1044,79 +1045,172 @@ namespace AsteroidsGoneRogue.EditorTools
 
         static bool DriveBuyPlan(LongRunState state, GameManager game, GameSession session)
         {
+            SyncBuyPlan(state);
             if (_awaitingBuy && _pendingBuy.Length > 0)
             {
                 int after = session.Credits;
                 bool spent = after < _pendingBefore;
-                string reason = spent ? "ok" : "no credit change";
-                LogPurchase(state, session, _pendingBuy, _pendingPrice, _pendingBefore, after, spent, reason);
-                if (spent)
+                if (_pendingLegacyLevel >= 0 && game.Meta != null)
                 {
-                    NotePurchase(state, session, _pendingBuy, _pendingBefore);
+                    spent = LegacyProgress.Level(game.Meta, LegacyPerkOf(_pendingBuy)) > _pendingLegacyLevel;
                 }
 
-                _coverageBuyAt += 1;
-                state.BuyAt = _coverageBuyAt;
-
+                string bought = _pendingBuy;
+                int boughtPrice = _pendingPrice;
                 _awaitingBuy = false;
                 _pendingBuy = string.Empty;
+                _buyBefore = 0;
+                if (spent)
+                {
+                    LogPurchase(state, session, bought, boughtPrice, _pendingBefore, after, true, "ok");
+                    NotePurchase(state, session, bought, _pendingBefore);
+                    AdvanceBuy(state);
+                }
+
+                // A rejected confirmation is re-evaluated on the next pulse,
+                // with the same per-item confirmation cap.
                 return true;
             }
 
+            BeginBuyVisit(state);
             SkipOwnedOrBlocked(state, game, session);
             if (_coverageBuyAt >= _coverageBuyCount)
             {
                 if (PanelActive("SinkShopCanvas") || PanelActive("MetaUnlockCanvas"))
                 {
-                    TapMenu(0, 0, false, true, false);
-                    return true;
+                    _buyCloseTries += 1;
+                    if (_buyCloseTries <= 4)
+                    {
+                        TapMenu(0, 0, false, true, false);
+                        return true;
+                    }
                 }
 
                 return false;
             }
 
+            _buyCloseTries = 0;
             string item = CoverageBuy[_coverageBuyAt];
+            string key = _coverageBuyAt.ToString(CultureInfo.InvariantCulture) + ":" + item;
+            if (_buyTrack != key)
+            {
+                ClearBuyAttempt();
+                _buyTrack = key;
+            }
+
             string reasonSkip;
             int price;
             if (!CanAttemptBuy(state, game, session, item, out price, out reasonSkip))
             {
-                LogPurchase(state, session, item, price, session.Credits, session.Credits, false, reasonSkip);
-                _coverageBuyAt += 1;
-                state.BuyAt = _coverageBuyAt;
+                SkipBuy(state, session, item, price, reasonSkip);
                 return true;
             }
 
-            if (session.Credits < price)
+            bool legacy = item.StartsWith("Legacy:", StringComparison.Ordinal);
+            if (!legacy && session.Credits < price)
             {
-                return false;
+                SkipBuy(state, session, item, price, "not enough credits");
+                return true;
             }
 
             string focusWant = FocusForBuy(item);
-            if (item.StartsWith("Bay:", StringComparison.Ordinal))
+            bool bay = item.StartsWith("Bay:", StringComparison.Ordinal);
+            if (GameSession.ShopLockedForPhase(session.Phase))
             {
-                return DriveBayBuy(state, session, item, price);
+                SkipBuy(state, session, item, price, "shop locked in this phase");
+                return true;
             }
 
-            if (PanelActive("SinkShopCanvas"))
+            if (_buyConfirms >= BuyConfirmCap)
             {
+                SkipBuy(state, session, item, price, "confirm limit");
+                return true;
+            }
+
+            if (_buyNav >= BuyNavCap)
+            {
+                SkipBuy(state, session, item, price, "navigation limit");
+                return true;
+            }
+
+            if (!bay && PanelActive("SinkShopCanvas"))
+            {
+                _buyNav += 1;
                 TapMenu(0, 0, false, true, false);
                 return true;
             }
 
+            string control = focusWant;
+            if (bay)
+            {
+                control = PanelActive("SinkShopCanvas")
+                    ? "SinkTile" + SinkIdOf(item).ToString(CultureInfo.InvariantCulture)
+                    : "SinkBay";
+            }
+
+            string problem = BuyControlProblem(control);
+            if (problem.Length > 0)
+            {
+                _buyMissing += 1;
+                if (_buyMissing >= 3)
+                {
+                    SkipBuy(state, session, item, price, problem);
+                }
+
+                return true;
+            }
+
+            _buyMissing = 0;
+            if (bay)
+            {
+                _buyNav += 1;
+                if (!PanelActive("SinkShopCanvas"))
+                {
+                    if (FocusName() == "SinkBay")
+                    {
+                        if (_buyOpenConfirms >= BuyConfirmCap)
+                        {
+                            SkipBuy(state, session, item, price, "confirm limit");
+                            return true;
+                        }
+
+                        _buyOpenConfirms += 1;
+                    }
+                }
+
+                return DriveBayBuy(state, session, item, price);
+            }
+
             if (FocusName() != focusWant)
             {
+                _buyNav += 1;
+                if (!game.ShowDifficultyChooser && !PanelActive("MetaUnlockCanvas") && !PanelActive("SettingsRoot"))
+                {
+                    int direction = FindHangarDirection(FocusName(), focusWant, ReadHangarMask());
+                    if (direction == -1)
+                    {
+                        _buyNoPath += 1;
+                        if (_buyNoPath >= 3)
+                        {
+                            _buyNoPath = 0;
+                            SkipBuy(state, session, item, price, "no d-pad path");
+                        }
+
+                        return true;
+                    }
+                }
+
+                _buyNoPath = 0;
                 WalkTo(state, session, focusWant);
                 return true;
             }
 
-            _pendingBuy = item;
-            _pendingPrice = price;
-            _pendingBefore = session.Credits;
-            _buyBefore = session.Credits;
-            _awaitingBuy = true;
-            TapMenu(0, 0, true, false, false);
+            StartBuyConfirm(session, game, item, price);
             return true;
         }
+
+        static int _buyCloseTries;
+        static int _buyNoPath;
 
         static void SkipOwnedOrBlocked(LongRunState state, GameManager game, GameSession session)
         {
@@ -1374,11 +1468,8 @@ namespace AsteroidsGoneRogue.EditorTools
                 return true;
             }
 
-            _pendingBuy = item;
-            _pendingPrice = price;
-            _pendingBefore = session.Credits;
-            _awaitingBuy = true;
-            TapMenu(0, 0, true, false, false);
+            StartBuyConfirm(session, GameManager.Live, item, price);
+            _buyNav -= 1;
             return true;
         }
 
@@ -1436,6 +1527,11 @@ namespace AsteroidsGoneRogue.EditorTools
                 _walkWant = want;
                 _walkTries = 0;
                 _walkDir = 0;
+            }
+
+            if (DirectedWalk(state, session, focus, want))
+            {
+                return;
             }
 
             _walkTries += 1;
@@ -1534,10 +1630,41 @@ namespace AsteroidsGoneRogue.EditorTools
             LogEvent(state, "purchase-plan", item, WorldOf(session), session.WaveIndex, after, session.Lives, ",\"ok\":" + (ok ? "true" : "false") + ",\"reason\":\"" + Json(reason) + "\"");
         }
 
+        static void LogPurchaseSkip(LongRunState state, GameSession session, string item, int price, string category, string detail, bool retry)
+        {
+            string reason = "skip reason=" + category;
+            string credits = session.Credits.ToString(CultureInfo.InvariantCulture);
+            char q = (char)34;
+            string line = "{" + q + "item" + q + ":" + q + Json(item) + q
+                + "," + q + "price" + q + ":" + price.ToString(CultureInfo.InvariantCulture)
+                + "," + q + "creditsBefore" + q + ":" + credits
+                + "," + q + "creditsAfter" + q + ":" + credits
+                + "," + q + "ok" + q + ":false"
+                + "," + q + "action" + q + ":" + q + "skip" + q
+                + "," + q + "reason" + q + ":" + q + reason + q
+                + "," + q + "detail" + q + ":" + q + Json(detail) + q
+                + "," + q + "retry" + q + ":" + (retry ? "true" : "false")
+                + "," + q + "wave" + q + ":" + session.WaveIndex.ToString(CultureInfo.InvariantCulture)
+                + "}";
+            File.AppendAllText(Path.Combine(state.OutDir, "purchases.jsonl"), line + Environment.NewLine);
+            string extra = "," + q + "ok" + q + ":false," + q + "reason" + q + ":" + q + reason + q
+                + "," + q + "detail" + q + ":" + q + Json(detail) + q;
+            LogEvent(state, "purchase-plan", item, WorldOf(session), session.WaveIndex, session.Credits, session.Lives, extra);
+        }
+
         static void CoverageSteer(LongRunState state, ref LongRunPilot.Stick stick)
         {
             if (!CoverageActive(state))
             {
+                return;
+            }
+
+            if (PanelActive("PauseRoot") || PanelActive("ConfirmRoot"))
+            {
+                stick.Fire = false;
+                stick.Utility = false;
+                stick.MoveX = 0f;
+                stick.MoveY = 0f;
                 return;
             }
 
@@ -1766,13 +1893,13 @@ namespace AsteroidsGoneRogue.EditorTools
 
             if (_menuSub == 0)
             {
-                if (FocusName() != "PauseResume")
+                if (PauseFocusName() != "PauseResume")
                 {
                     TapMenu(0, -1, false, false, false);
                     return true;
                 }
 
-                TapMenu(0, 0, true, false, false);
+                ConfirmVisual("PauseResume");
                 NoteMenuStep(state, "pause-resume", true, "Resume");
                 ShotMenu(state, "menu_pause_resume.png");
                 _menuSub = 1;
@@ -1788,13 +1915,13 @@ namespace AsteroidsGoneRogue.EditorTools
 
             if (_menuSub == 2)
             {
-                if (FocusName() != "PauseSettings")
+                if (PauseFocusName() != "PauseSettings")
                 {
                     TapMenu(0, -1, false, false, false);
                     return true;
                 }
 
-                TapMenu(0, 0, true, false, false);
+                ConfirmVisual("PauseSettings");
                 _menuSub = 3;
                 return true;
             }
@@ -1821,22 +1948,22 @@ namespace AsteroidsGoneRogue.EditorTools
                     return true;
                 }
 
-                if (FocusName() != "PauseAbort")
+                if (PauseFocusName() != "PauseAbort")
                 {
                     TapMenu(0, -1, false, false, false);
                     return true;
                 }
 
-                TapMenu(0, 0, true, false, false);
+                ConfirmVisual("PauseAbort");
                 _menuSub = 5;
                 return true;
             }
 
             if (_menuSub == 5)
             {
-                if (FocusName() != "ConfirmYes" && PanelActive("ConfirmRoot"))
+                if (ConfirmFocusName() != "ConfirmYes" && PanelActive("ConfirmRoot"))
                 {
-                    TapMenu(1, 0, false, false, false);
+                    TapMenu(-1, 0, false, false, false);
                     return true;
                 }
 
@@ -1853,49 +1980,164 @@ namespace AsteroidsGoneRogue.EditorTools
 
         static bool DriveGameOverCheck(LongRunState state, GameManager game, GameSession session)
         {
+            if (_menuEndMode != 0)
+            {
+                return true;
+            }
+
             if (session.Phase != GamePhase.Failed)
             {
                 return false;
             }
 
-            if (_gameOverAt < 0f)
-            {
-                _gameOverAt = Time.realtimeSinceStartup;
-                ShotMenu(state, "menu_gameover.png");
-                NoteMenuStep(state, "gameover", true, "failed screen");
-            }
-
-            return false;
+            _gameOverAt = Time.realtimeSinceStartup;
+            BeginMenuCapture("gameover", true, "failed screen wave=" + session.WaveIndex.ToString(CultureInfo.InvariantCulture)
+                + " lives=" + session.Lives.ToString(CultureInfo.InvariantCulture));
+            state.Phase = "menuEnd";
+            return true;
         }
 
         static bool DriveQuitCheck(LongRunState state, GameSession session)
         {
-            if (session.Phase == GamePhase.Playing)
+            if (_quitLogged)
             {
                 return false;
             }
 
-            if (!_quitLogged)
+            if (_menuEndMode != 0)
             {
-                if (FocusName() != "HangarQuit")
-                {
-                    WalkTo(state, session, "HangarQuit");
-                    return true;
-                }
-
-                ShotMenu(state, "menu_quit_focus.png");
-                NoteMenuStep(state, "quit-no", true, "Quit focused; confirm dialog is pause-only");
-                File.AppendAllText(
-                    Path.Combine(state.OutDir, "menu_test.txt"),
-                    "PASS quit-yes editor-log Application.Quit is not invoked; harness stops after the Quit control is reached\n");
-                _quitLogged = true;
-                _menuStepAt += 1;
-                state.Phase = "stop";
-                state.ExitAsked = 0;
                 return true;
             }
 
-            return false;
+            if (_quitStartedAt < 0f)
+            {
+                _quitStartedAt = Time.realtimeSinceStartup;
+            }
+
+            string focus = FocusName();
+            TrackQuitFocus(focus);
+            if (focus == "HangarQuit")
+            {
+                BeginMenuCapture("quit", true, "HangarQuit focused; confirm dialog is pause-only; Application.Quit is not invoked; path=" + _quitPath);
+                File.AppendAllText(
+                    Path.Combine(state.OutDir, "menu_test.txt"),
+                    "PASS quit-no editor-log Quit focused; Application.Quit is not invoked; path=" + _quitPath + Environment.NewLine);
+                _quitLogged = true;
+                state.Phase = "menuEnd";
+                return true;
+            }
+
+            if (_quitActions >= 30 || Time.realtimeSinceStartup - _quitStartedAt > 40f)
+            {
+                FailQuit(state, "HangarQuit not reached within the navigation limit");
+                return true;
+            }
+
+            _quitActions += 1;
+            if (PanelActive("ConfirmRoot"))
+            {
+                // Only the abort dialog opened by this check may be confirmed.
+                if (_quitAbortSent)
+                {
+                    if (ConfirmFocusName() != "ConfirmYes")
+                    {
+                        TapMenu(-1, 0, false, false, false);
+                    }
+                    else
+                    {
+                        ConfirmVisual("ConfirmYes");
+                    }
+                }
+                else
+                {
+                    TapMenu(0, 0, false, true, false);
+                }
+
+                state.Phase = "menuEnd";
+                return true;
+            }
+
+            if (session.Phase == GamePhase.Playing)
+            {
+                state.Phase = "menuEnd";
+                if (_quitAbortSent)
+                {
+                    return true;
+                }
+
+                if (!PanelActive("PauseRoot"))
+                {
+                    TapMenu(0, 0, false, false, true);
+                }
+                else if (PauseFocusName() != "PauseAbort")
+                {
+                    TapMenu(0, -1, false, false, false);
+                }
+                else
+                {
+                    ConfirmVisual("PauseAbort");
+                    _quitAbortSent = true;
+                }
+
+                TrackQuitFocus(PauseFocusName());
+                return true;
+            }
+
+            if (PanelActive("SettingsRoot") || PanelActive("SinkShopCanvas") || PanelActive("MetaUnlockCanvas") || PanelActive("EndCreditsRoot"))
+            {
+                TapMenu(0, 0, false, true, false);
+                return true;
+            }
+
+            GameObject quit = GameObject.Find("HangarQuit");
+            if (quit == null || !quit.activeInHierarchy)
+            {
+                if (_quitActions >= 3)
+                {
+                    FailQuit(state, "HangarQuit is not visible");
+                }
+
+                return true;
+            }
+
+            if (focus == "null" || FindHangarDirection(focus, "Primary", ReadHangarMask()) == -2)
+            {
+                TapMenu(0, 0, false, true, false);
+                return true;
+            }
+
+            int direction = FindHangarDirection(focus, "HangarQuit", ReadHangarMask());
+            if (direction >= 0)
+            {
+                TapMenu(NavX[direction], NavY[direction], false, false, false);
+                return true;
+            }
+
+            // HangarQuit is visible but absent from the game's d-pad graph.
+            // Probe each direction once to detect any navigation the graph misses.
+            if (_quitProbe < 4)
+            {
+                int d = _quitProbe++;
+                TapMenu(NavX[d], NavY[d], false, false, false);
+                return true;
+            }
+
+            // From the game-over screen, retry and abort back to the hangar so
+            // the pause menu's Quit control can also be inspected without confirming.
+            BeginMenuCapture("quit", false, "reason=HangarQuit has no d-pad path; phase=" + PhaseName(session.Phase)
+                + " path=" + _quitPath);
+            _quitLogged = true;
+            state.Phase = "menuEnd";
+            return true;
+        }
+
+        static int _quitProbe;
+
+        static void FailQuit(LongRunState state, string reason)
+        {
+            _quitLogged = true;
+            BeginMenuCapture("quit", false, "reason=" + reason + " path=" + _quitPath);
+            state.Phase = "menuEnd";
         }
 
         static bool HasMenuStep(string step)
@@ -1920,6 +2162,11 @@ namespace AsteroidsGoneRogue.EditorTools
         static void ShotMenu(LongRunState state, string file)
         {
             string path = Path.Combine(state.OutDir, "frames", file);
+            if (_uiShot != null && _uiShot.Finished)
+            {
+                DestroyUiShot();
+            }
+
             BeginUiShot(path);
         }
 
@@ -1928,15 +2175,48 @@ namespace AsteroidsGoneRogue.EditorTools
             killer = "unknown";
             cause = "Unknown";
             kind = "none";
-            ShipController ship = ShipOf();
-            if (ship == null || ship.Health == null || ship.Health.Hits == null)
+            SyncKillerState(state.OutDir);
+            string path = Path.Combine(state.OutDir, "damage.log");
+            string[] lines = File.Exists(path) ? File.ReadAllLines(path) : new string[0];
+            DamageHit hit = new DamageHit();
+            bool found = false;
+            string captured = null;
+            while (_capturedKills.Count > 0 && captured == null)
             {
-                _lifeCauseUnknown += 1;
-                return;
+                string candidate = _capturedKills.Dequeue();
+                if (ParseLethalDamage(candidate, out hit))
+                {
+                    captured = candidate;
+                    found = true;
+                }
             }
 
-            DamageHit hit;
-            if (!ship.Health.Hits.TryKiller(out hit))
+            if (found)
+            {
+                // Later queued hits, if any, must remain available.
+                int total = CountLethalDamage(lines);
+                int remaining = _capturedKills.Count;
+                _killerConsumed = total - remaining;
+                if (_killerConsumed < 0) _killerConsumed = 0;
+            }
+            else
+            {
+                ShipController ship = ShipOf();
+                int total;
+                if (FallbackLethalDamage(lines, _killerConsumed, out hit, out total))
+                {
+                    found = true;
+                    _killerConsumed = total;
+                }
+                else if (ship != null && ship.Health != null && ship.Health.Hits != null
+                    && ship.Health.Hits.TryKiller(out hit))
+                {
+                    found = true;
+                }
+            }
+
+            SaveKillerState();
+            if (!found)
             {
                 _lifeCauseUnknown += 1;
                 return;

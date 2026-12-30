@@ -10192,6 +10192,7 @@ def main() -> int:
     test_longrun_arena_lift()
     test_longrun_coverage()
     test_longrun_first_start()
+    test_longrun_coverage_regressions()
     test_arena_polish_2()
     test_standalone_win64_build_entry()
     test_kinematic_velocity_writes_are_guarded()
@@ -23505,6 +23506,508 @@ namespace AsteroidsGoneRogue
         )
         assert run.returncode == 0, run.stdout + "\n" + run.stderr
         assert "first-start-ok" in run.stdout
+
+
+
+def test_longrun_coverage_regressions() -> None:
+    """Execute purchase, hangar launch, end-menu, and death-cause harness logic."""
+    import os
+    import re
+    import subprocess
+    import sys
+    import tempfile
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(root / "Tools"))
+    from roslyn_core_check import find_dotnet
+
+    editor = root / "Assets/Editor/LongRun"
+    sources = [(editor / name).read_text(encoding="utf-8") for name in
+               ("LongRunCoverageFixes.cs", "LongRunCoverage.cs", "LongRun.cs")]
+    fixes, coverage, runner = sources
+
+    def extract(name: str) -> str:
+        # Extract one member declared directly inside the LongRun class.
+        decl = re.compile(
+            r"^        (?:(?:static|const|readonly|private|public)\s+)+[^\n]*?\b"
+            + re.escape(name) + r"\b\s*(?:=\s*[^;]*;|;|\()",
+            re.M,
+        )
+        for src in sources[:2] + [runner]:
+            m = decl.search(src)
+            if not m:
+                continue
+            text = m.group(0)
+            if text.endswith(";"):
+                return text + "\n"
+            # Field initializers may contain parentheses; methods have a body.
+            i = m.end() - 1
+            depth = 0
+            mode = None
+            started = False
+            j = i
+            while j < len(src):
+                c = src[j]
+                if mode:
+                    if c == "\\":
+                        j += 2
+                        continue
+                    if c == mode:
+                        mode = None
+                elif c in ('"', "'"):
+                    mode = c
+                elif src.startswith("//", j):
+                    nl = src.find("\n", j)
+                    j = len(src) if nl < 0 else nl
+                    continue
+                elif c in "({[":
+                    depth += 1
+                    if c == "{":
+                        started = True
+                elif c in ")}]":
+                    depth -= 1
+                    if started and depth == 0:
+                        return src[m.start():j + 1] + "\n"
+                elif c == ";" and depth == 0:
+                    return src[m.start():j + 1] + "\n"
+                j += 1
+        raise AssertionError("missing harness member " + name)
+
+    names = """
+        BuyNavCap BuyConfirmCap _buyDeferred _buyRun _buyNewVisit _buyTrack
+        _buyNav _buyConfirms _buyMissing _buyOpenConfirms _pendingLegacyLevel
+        ClearBuyAttempt SaveBuyDeferred SyncBuyPlan BeginBuyVisit AdvanceBuy
+        BuySkipCategory BuySkipRetryable SkipBuy StartBuyConfirm
+        HangarSlotName NavX NavY FindHangarDirection
+        DriveBuyPlan DriveBayBuy FocusForBuy LogPurchase LogPurchaseSkip
+        _buyCloseTries _buyNoPath
+        LaunchConfirmCap LaunchFallbackCycles _launchConfirms _launchStage
+        _launchCycles _launchWait _launchHintCancels _launchPostTutorialPending
+        ResetLaunch NextLaunchAction
+        _menuEndMode _menuEndCaptureAt _menuEndWantPass _menuEndDetail _menuEndStep
+        _quitActions _quitPath _quitStartedAt _quitAbortSent
+        MenuLines MenuResultLogged StopAfterMenu TerminalShot BeginMenuCapture
+        CompleteMenuCapture BeginTerminalMenu TickTerminalMenu EndTerminalStep
+        TrackQuitFocus DriveGameOverCheck DriveQuitCheck _quitProbe FailQuit
+        _capturedKills _killerConsumed _deathRun DamageField ParseLethalDamage
+        SaveKillerState SyncKillerState CaptureDamageTrace FallbackLethalDamage
+        CountLethalDamage NoteLifeCause
+    """.split()
+    body = "".join(extract(n) for n in names)
+
+    assert "LongRunTrace.Write = CaptureDamageTrace;" in runner
+    assert "BeginTerminalMenu(state);" in runner
+    assert "FinalizeMenuChecks(state)" in runner
+    assert "DriveCoverageLaunch(state, game, session, focusName, control, panels);" in runner
+    assert "Application.Quit" not in fixes
+
+    program = r"""using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using UnityEngine;
+using UnityEditor;
+
+namespace UnityEngine
+{
+    public static class Time { public static float realtimeSinceStartup; }
+    public static class Debug { public static void LogError(object o) { } }
+    public class GameObject
+    {
+        public static Dictionary<string, GameObject> All = new Dictionary<string, GameObject>();
+        public bool activeInHierarchy = true;
+        public static GameObject Find(string n) { GameObject g; return All.TryGetValue(n, out g) ? g : null; }
+    }
+    public static class EditorApplication2 { }
+}
+namespace UnityEditor
+{
+    public static class SessionState
+    {
+        static Dictionary<string,string> data = new Dictionary<string,string>();
+        public static string GetString(string k, string d) { string v; return data.TryGetValue(k,out v) ? v : d; }
+        public static void SetString(string k,string v) { data[k]=v; }
+    }
+}
+
+namespace AsteroidsGoneRogue
+{
+    public enum GamePhase { Hangar, Playing, WaveClear, Failed, CampaignClear }
+    public enum DamageCause { Unknown, AsteroidCollision, EnemyContact, HazardContact, EnemyBolt, BossBolt, FuelCell, PlasmaVent }
+    public enum EnemyKind { Mid01, Scout, Brute }
+    public struct DamageHit { public DamageCause Cause; public EnemyKind Kind; public int Amount, HullLost, Wave, World; public bool ShieldOnly, Elite; public string Modifier; }
+    public class DamageCauseLog
+    {
+        public bool Available;
+        public bool TryKiller(out DamageHit h) { h=new DamageHit(); return Available; }
+    }
+    public class ShopItem { public string Id; }
+    public static class ShopCatalog
+    {
+        public static ShopItem[] Items = new ShopItem[] {
+            new ShopItem { Id="Pierce" }, new ShopItem { Id="Rail" },
+            new ShopItem { Id="OverchargeLance" }, new ShopItem { Id="TwinGuns" }, new ShopItem { Id="NoseHardpoint" }, new ShopItem { Id="SpreadBolt" }
+        };
+    }
+    public static class HangarPadNav
+    {
+        public const int PrimarySlot=0;
+        public static int CreditsSlot { get { return 5; } }
+        public static int EasySlot { get { return 6; } }
+        public static int NormalSlot { get { return 7; } }
+        public static int HardSlot { get { return 8; } }
+        public static int GotItSlot { get { return 9; } }
+        public static int TutorialSkipSlot { get { return 10; } }
+        public static int BarrageSlot { get { return 11; } }
+        public static int LanceSlot { get { return 12; } }
+        public static int HunterSlot { get { return 13; } }
+        public static int SettingsSlot { get { return 14; } }
+        public static int NewRunSlot { get { return 15; } }
+        public static int LegacySlot0 { get { return 16; } }
+        public const int LegacyPerkSlots=4;
+        public static int HullRepairSlot { get { return 20; } }
+        public static int ExtraLifeSlot { get { return 21; } }
+        public static int ShieldRefillSlot { get { return 22; } }
+        public static int BankSlot { get { return 23; } }
+        public static int SinkSlot { get { return 24; } }
+        public static int MetaEntrySlot { get { return 25; } }
+        public static int SlotCount { get { return 26; } }
+        public static bool TryShopIndex(int slot,out int shop) { shop=slot-1; return shop>=0 && shop<ItemsCount; }
+        static int ItemsCount { get { return ShopCatalog.Items.Length; } }
+        public static int StepSelectable(int current,int dx,int dy,bool[] mask)
+        {
+            int next=-1;
+            if(dx==1) next=current+1;
+            if(dx==-1) next=current-1;
+            if(dy==1) next=current+2;
+            if(dy==-1) next=current-2;
+            return next>=0 && next<mask.Length && mask[next] ? next : current;
+        }
+    }
+    public class LongRunState
+    {
+        public int Coverage=1, BuyAt, ExitAsked, Minutes=60;
+        public string OutDir, Phase="play", MenuCheck="gameover,quit";
+        public long ProgressUtc, StepUtc;
+    }
+    public static class GameSessionLocks { }
+    public class GameSession
+    {
+        public int Credits, WaveIndex=6, Lives=3;
+        public GamePhase Phase=GamePhase.Hangar;
+        public static bool ShopLockedForPhase(GamePhase p) { return p==GamePhase.Failed; }
+    }
+    public static class GamepadInput { public static void SetEditorPump(bool a,float b,float c,float d,float e,bool f) { } }
+    public class ShipHealth { public DamageCauseLog Hits=new DamageCauseLog(); }
+    public class ShipController { public ShipHealth Health=new ShipHealth(); }
+    public class GameManager
+    {
+        public static GameManager Live=new GameManager();
+        public object Meta;
+        public bool TutorialActive, ShowDifficultyChooser;
+    }
+    public static class LegacyProgress { public static int Level(object m,int p) { return 0; } }
+    public static class DamageCauseText
+    {
+        public static string SourceLabel(DamageCause c,EnemyKind k,bool e,string m) { return c==DamageCause.AsteroidCollision ? "Asteroid" : k.ToString(); }
+    }
+    public static class LongRunDeathLog
+    {
+        public static string Dir;
+        public static void Append(string line) { File.AppendAllText(Path.Combine(Dir,"damage.log"),line+"\n"); }
+    }
+
+    public static class Probe
+    {
+        static string[] CoverageBuy=new string[96];
+        static int _coverageBuyAt, _coverageBuyCount;
+        static bool _awaitingBuy;
+        static string _pendingBuy="", _walkWant="", focus="Primary";
+        static int _pendingPrice, _pendingBefore, _buyBefore, _walkTries;
+        static string[] _menuSteps;
+        static int _menuStepAt,_menuStepCount,_menuSub;
+        static float _gameOverAt=-1,_menuPulseAt=-100;
+        static bool _quitLogged;
+        static HashSet<string> panels=new HashSet<string>();
+        static Dictionary<string,int> prices=new Dictionary<string,int>();
+        static Dictionary<string,int> confirms=new Dictionary<string,int>();
+        static HashSet<string> locked=new HashSet<string>(), missing=new HashSet<string>(), unreachable=new HashSet<string>(), reject=new HashSet<string>();
+        static int _lifeCauseMatch,_lifeCauseMiss,_lifeCauseUnknown;
+        static bool _awaitDummy;
+        static LongRunState state;
+        static GameSession session;
+        static GameManager game;
+
+        static string FocusName() { return focus; }
+        static bool PanelActive(string n) { return panels.Contains(n); }
+        static bool CoverageActive(LongRunState s) { return s!=null && s.Coverage!=0; }
+        static void Save(LongRunState s) { }
+        static double Elapsed(LongRunState s) { return 0; }
+        static double Since(long t) { return 2; }
+        static string PhaseName(GamePhase p) { return p.ToString(); }
+        static void SkipOwnedOrBlocked(LongRunState s,GameManager g,GameSession se) { }
+        static int LegacyPerkOf(string item) { return 0; }
+        static int SinkIdOf(string item) { return 0; }
+        static int WorldOf(GameSession s) { return 1; }
+        static string Json(string s) { return s??""; }
+        static void LogEvent(LongRunState s,string k,string n,int w,int wave,int c,int l,string e) { }
+        static void NotePurchase(LongRunState s,GameSession se,string item,int before) { }
+        static void NoteMenuStep(LongRunState s,string step,bool pass,string detail)
+        {
+            File.AppendAllText(Path.Combine(s.OutDir,"menu_test.txt"),(pass?"PASS ":"FAIL ")+step+" "+detail+"\n");
+        }
+        static bool FinishMenuCapture(LongRunState s,string file,out bool ok)
+        {
+            ok=true;
+            return true;
+        }
+        static string ConfirmFocusName() { return "ConfirmYes"; }
+        static string PauseFocusName() { return "PauseAbort"; }
+        static void ConfirmVisual(string n) { throw new Exception("unexpected confirm "+n); }
+        static bool TapMenu(int x,int y,bool confirm,bool cancel,bool start)
+        {
+            _menuPulseAt=UnityEngine.Time.realtimeSinceStartup;
+            if(confirm)
+            {
+                Need(focus!="HangarQuit","never confirm quit");
+                int c; confirms.TryGetValue(focus,out c); confirms[focus]=c+1;
+                string item=CoverageBuy[_coverageBuyAt];
+                if(!reject.Contains(item)) session.Credits-=prices[item];
+            }
+            return true;
+        }
+        static bool CanAttemptBuy(LongRunState s,GameManager g,GameSession se,string item,out int price,out string reason)
+        {
+            price=prices.ContainsKey(item)?prices[item]:0;
+            reason="";
+            if(locked.Contains(item)) { reason="prerequisite missing"; return false; }
+            return true;
+        }
+        static string BuyControlProblem(string n) { return missing.Contains(n)?"shop item not present":""; }
+        static bool[] ReadHangarMask()
+        {
+            bool[] mask=new bool[HangarPadNav.SlotCount];
+            for(int i=0;i<mask.Length;i++) mask[i]=true;
+            foreach(string n in unreachable) { }
+            mask[25]=false;
+            for(int i=7;i<mask.Length;i++) mask[i]=false;
+            return mask;
+        }
+        static void WalkTo(LongRunState s,GameSession se,string want)
+        {
+            if(!unreachable.Contains(want) && !noPath.Contains(want)) focus=want;
+        }
+        static HashSet<string> noPath=new HashSet<string>();
+        static void WalkSink(LongRunState s,GameSession se,int sink) { }
+        static ShipController ShipOf() { return new ShipController(); }
+        static bool DamageLogHasKiller(LongRunState s,string c,string k) { return true; }
+
+        static void Need(bool ok,string why) { if(!ok) throw new Exception(why); }
+        static string ReadLog(string n)
+        {
+            string p=Path.Combine(state.OutDir,n);
+            return File.Exists(p)?File.ReadAllText(p):"";
+        }
+        static int counter;
+        static void Setup(params string[] plan)
+        {
+            Array.Clear(CoverageBuy,0,CoverageBuy.Length);
+            for(int i=0;i<plan.Length;i++) CoverageBuy[i]=plan[i];
+            _coverageBuyCount=plan.Length; _coverageBuyAt=0;
+            state=new LongRunState();
+            state.OutDir=Path.Combine(Path.GetTempPath(),"agr-regression-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(state.OutDir);
+            temps.Add(state.OutDir);
+            LongRunDeathLog.Dir=state.OutDir;
+            UnityEditor.SessionState.SetString("LongRun.Out",state.OutDir);
+            session=new GameSession(); game=GameManager.Live; game.TutorialActive=false;
+            _buyRun=null; _buyNewVisit=true; _buyDeferred.Clear(); ClearBuyAttempt();
+            _awaitingBuy=false; _pendingBuy=""; focus="Primary";
+            prices.Clear(); confirms.Clear(); locked.Clear(); missing.Clear(); unreachable.Clear(); reject.Clear(); panels.Clear();
+            foreach(string item in plan) prices[item]=50;
+            _menuSteps=new string[]{"pause","gameover","quit"};
+            _menuStepAt=0; _menuStepCount=3;
+            _menuEndMode=0; _quitLogged=false; _quitActions=0; _quitPath=""; _quitStartedAt=-1; _quitProbe=0;
+            _deathRun=null; _capturedKills.Clear(); _killerConsumed=0;
+            UnityEditor.SessionState.SetString("LongRun.KillerState","");
+        }
+        static List<string> temps=new List<string>();
+        static void Shop()
+        {
+            int n=0;
+            while(DriveBuyPlan(state,game,session))
+            {
+                n++;
+                Need(n<300,"purchase loop did not stop");
+            }
+        }
+        static string Lethal(string cause,string kind)
+        {
+            return "damage t=1.000 frame=1 step=1 wave=6 applied=True cause="+cause+" kind="+kind
+                +" elite=False modifier= hull=1->0 shield=0->0 invulnerable=False";
+        }
+
+        // EXTRACTED
+
+        public static void Main()
+        {
+            try
+            {
+                Setup("OverchargeLance","Rail","Pierce","TwinGuns","NoseHardpoint","SpreadBolt");
+                prices["OverchargeLance"]=300;
+                session.Credits=169;
+                locked.Add("Rail");
+                missing.Add("Buy_Pierce");
+                unreachable.Add("Buy_TwinGuns");
+                reject.Add("SpreadBolt");
+                Shop();
+                string log=ReadLog("purchases.jsonl");
+                Need(log.Contains("\"item\":\"OverchargeLance\"") && log.Contains("skip reason=unaffordable"),"unaffordable skip");
+                Need(log.Contains("skip reason=locked"),"locked skip");
+                Need(log.Split(new string[]{"skip reason=unreachable"},StringSplitOptions.None).Length==4,"three unreachable skips");
+                Need(confirms["Buy_NoseHardpoint"]==1,"moved on to reachable purchase");
+                Need(confirms["Buy_SpreadBolt"]==2,"rejected confirms capped at two");
+                Need(!confirms.ContainsKey("Buy_OverchargeLance"),"unaffordable item confirmed");
+                Need(session.Credits==119,"real credits only");
+                Need(!DriveBuyPlan(state,game,session),"skipped items retried in same visit");
+
+                // Rehydrate deferred purchases, as after a domain reload.
+                _buyRun=null;
+                session.Credits=400;
+                prices["SpreadBolt"]=1000;
+                locked.Clear(); missing.Clear(); unreachable.Clear(); reject.Clear();
+                _buyNewVisit=true;
+                Shop();
+                Need(confirms.ContainsKey("Buy_OverchargeLance") && confirms["Buy_OverchargeLance"]==1,"later visit retry");
+                Need(confirms["Buy_Rail"]==1 && confirms["Buy_Pierce"]==1,"later visit retries locked and missing");
+
+                // BFS moves to the requested control without cycling.
+                bool[] mask=ReadHangarMask();
+                Need(FindHangarDirection("Primary","Buy_OverchargeLance",mask)==3-1 || FindHangarDirection("Primary","Buy_OverchargeLance",mask)>=0,"directed path");
+                mask[3]=false;
+                Need(FindHangarDirection("Primary","Buy_OverchargeLance",mask)==-1,"disabled target unreachable");
+                Need(FindHangarDirection("Primary","HangarQuit",mask)==-1,"quit absent from pad graph");
+
+                ResetLaunch();
+                Need(NextLaunchAction(true)=="confirm","first confirm");
+                Need(NextLaunchAction(true)=="confirm","second confirm");
+                Need(NextLaunchAction(true)=="cancel","fallback cancel");
+                Need(NextLaunchAction(true)=="start","fallback start");
+                Need(NextLaunchAction(true)=="away","fallback d-pad");
+                ResetLaunch();
+                _launchPostTutorialPending=true;
+                Need(NextLaunchAction(true)=="start","post-tutorial start");
+                ResetLaunch();
+                Need(NextLaunchAction(false)=="start","disabled primary uses start");
+                ResetLaunch();
+                int actions=0;
+                for(int i=0;i<30;i++)
+                {
+                    string a=NextLaunchAction(true);
+                    if(a=="fail") { actions=-1; break; }
+                    if(a=="away") { _launchStage=0; _launchConfirms=LaunchConfirmCap-1; }
+                }
+                Need(actions==-1,"launch fallback bounded");
+
+                Setup();
+                session.Phase=GamePhase.Failed; session.Lives=0;
+                Need(BeginTerminalMenu(state),"game over intercepted");
+                Need(state.Phase=="menuEnd","terminal menu phase");
+                Need(ReadLog("menu_test.txt").Contains("FAIL pause"),"earlier unfinished step");
+                UnityEngine.GameObject.All["HangarQuit"]=new UnityEngine.GameObject();
+                for(int i=0;i<60 && state.Phase!="stop";i++)
+                {
+                    UnityEngine.Time.realtimeSinceStartup+=0.5f;
+                    if(session.Phase==GamePhase.Failed && _menuStepAt==2) { focus="HangarQuit"; }
+                    TickTerminalMenu(state,game,session);
+                }
+                string menu=ReadLog("menu_test.txt");
+                Need(menu.Contains("PASS gameover") && menu.Contains("frames/menu_gameover.png"),"game over logged with screenshot: "+menu);
+                Need(menu.Contains("PASS quit ") && menu.Contains("path=") && menu.Contains("frames/menu_quit_focus.png"),"quit logged: "+menu);
+                Need(state.Phase=="stop","stop after quit");
+
+                Setup();
+                session.Phase=GamePhase.Failed;
+                BeginTerminalMenu(state);
+                for(int i=0;i<60 && state.Phase!="stop";i++)
+                {
+                    UnityEngine.Time.realtimeSinceStartup+=0.5f;
+                    TickTerminalMenu(state,game,session);
+                }
+                menu=ReadLog("menu_test.txt");
+                Need(menu.Contains("FAIL quit reason="),"unreachable quit logged");
+                Need(state.Phase=="stop","unreachable quit stops");
+                Need(!MenuResultLogged(new string[]{"PASS quit-no x-none"},"gameover"),"distinct menu entries");
+
+                Setup();
+                CaptureDamageTrace("damage t=1 frame=1 step=1 wave=6 applied=False cause=EnemyBolt kind=Scout elite=False modifier= hull=1->1 shield=0->0 invulnerable=True");
+                CaptureDamageTrace(Lethal("BossBolt","Brute"));
+                // Simulate domain reload after the lethal hit cleared the ship's log.
+                _deathRun=null;
+                string killer,cause,kind;
+                NoteLifeCause(state,out killer,out cause,out kind);
+                Need(cause=="BossBolt" && kind=="Brute","captured lethal hit after respawn");
+                NoteLifeCause(state,out killer,out cause,out kind);
+                Need(killer=="unknown","captured death not reused");
+
+                LongRunDeathLog.Append(Lethal("AsteroidCollision","Mid01"));
+                NoteLifeCause(state,out killer,out cause,out kind);
+                Need(cause=="AsteroidCollision" && killer=="Asteroid","damage.log fallback");
+                game.TutorialActive=true;
+                CaptureDamageTrace(Lethal("EnemyContact","Scout"));
+                Need(_capturedKills.Count==0,"tutorial death ignored");
+                game.TutorialActive=false;
+
+                Console.WriteLine("coverage-regressions-ok");
+            }
+            catch(Exception ex)
+            {
+                Console.Error.WriteLine(ex);
+                Environment.ExitCode=1;
+            }
+            finally
+            {
+                foreach(string p in temps) { try { Directory.Delete(p,true); } catch(IOException) {} }
+            }
+        }
+    }
+}
+"""
+    program = program.replace("        // EXTRACTED", body)
+    dotnet = find_dotnet()
+    assert dotnet, "coverage-regressions test needs dotnet"
+    with tempfile.TemporaryDirectory(prefix="agr-coverage-regressions-") as tmp:
+        work = Path(tmp)
+        (work / "Program.cs").write_text(program, encoding="utf-8")
+        (work / "regression.csproj").write_text(
+            "\n".join((
+                '<Project Sdk="Microsoft.NET.Sdk">',
+                "  <PropertyGroup>",
+                "    <OutputType>Exe</OutputType>",
+                "    <TargetFramework>net8.0</TargetFramework>",
+                "    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>",
+                "    <Nullable>disable</Nullable>",
+                "    <ImplicitUsings>disable</ImplicitUsings>",
+                "    <NoWarn>CS0162;CS0219;CS0414;CS0649;CS0169</NoWarn>",
+                "  </PropertyGroup>",
+                "  <ItemGroup>",
+                '    <Compile Include="Program.cs" />',
+
+                "  </ItemGroup>",
+                "</Project>",
+            )),
+            encoding="utf-8",
+        )
+        env = dict(os.environ)
+        env["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
+        env["DOTNET_NOLOGO"] = "1"
+        run = subprocess.run(
+            [dotnet, "run", "--project", str(work / "regression.csproj"), "-v", "q"],
+            cwd=work, capture_output=True, text=True, check=False, env=env,
+        )
+        assert run.returncode == 0, run.stdout + "\n" + run.stderr
+        assert "coverage-regressions-ok" in run.stdout
 
 
 
