@@ -589,6 +589,11 @@ namespace AsteroidsGoneRogue.EditorTools
                 return;
             }
 
+            if (CoverageActive(state))
+            {
+                SyncCoverageFirstStart(state, game.ShowDifficultyChooser);
+            }
+
             if (state.Phase == "waitResume")
             {
                 Resume(state, game, session);

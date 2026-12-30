@@ -111,6 +111,7 @@ namespace AsteroidsGoneRogue.EditorTools
             _menuStepCount = 0;
             _menuStepAt = 0;
             _menuSub = 0;
+            ResetFirstStart();
             _walkTries = 0;
             _walkWant = string.Empty;
             _coverageReady = false;
@@ -383,6 +384,7 @@ namespace AsteroidsGoneRogue.EditorTools
                 return false;
             }
 
+            SyncCoverageFirstStart(state, game.ShowDifficultyChooser);
             if (Time.realtimeSinceStartup - _menuPulseAt < 0.35f)
             {
                 return true;
@@ -541,11 +543,12 @@ namespace AsteroidsGoneRogue.EditorTools
             {
                 if (focus != "FirstLang")
                 {
-                    WalkTo(state, session, "FirstLang");
+                    ActFirstStart(state, game, session, focus, "FirstLang", wantDiff);
                     return true;
                 }
 
                 TapMenu(0, 0, true, false, false);
+                ClearFirstStartStall();
                 _firstLangToggles += 1;
                 NoteMenuStep(state, "first-run-lang-" + _firstLangToggles.ToString(CultureInfo.InvariantCulture), true, "toggled EN/SV");
                 ShotMenu(state, "menu_first_lang_" + _firstLangToggles.ToString(CultureInfo.InvariantCulture) + ".png");
@@ -556,11 +559,12 @@ namespace AsteroidsGoneRogue.EditorTools
             {
                 if (focus != "FirstSettings")
                 {
-                    WalkTo(state, session, "FirstSettings");
+                    ActFirstStart(state, game, session, focus, "FirstSettings", wantDiff);
                     return true;
                 }
 
                 TapMenu(0, 0, true, false, false);
+                ClearFirstStartStall();
                 _menuSub = 1;
                 return true;
             }
@@ -579,28 +583,243 @@ namespace AsteroidsGoneRogue.EditorTools
                 return true;
             }
 
-            if (focus != wantDiff && focus != "FirstGo" && focus != "FirstSkip")
+            return ActFirstStart(state, game, session, focus, FirstStartTarget(wantDiff, _firstDiffPicked, skip), wantDiff);
+        }
+
+        // FIRST-START-HELPERS-BEGIN
+        const int FirstStallTicks = 4;
+        static readonly string[] FirstNames = { "FirstEasy", "FirstNormal", "FirstHard", "FirstGo", "FirstSkip", "FirstLang", "FirstSettings" };
+        // Right, left, up, down.
+        static readonly int[] FirstNavX = { 1, -1, 0, 0 };
+        static readonly int[] FirstNavY = { 0, 0, 1, -1 };
+        static bool _firstDiffPicked;
+        static string _firstLastFocus = string.Empty;
+        static string _firstLastTarget = string.Empty;
+        static int _firstSameTicks;
+        static int _firstLastDir = -1;
+        static string _firstRunOut = string.Empty;
+
+        static string FirstStartTarget(string wantDiff, bool picked, bool skip)
+        {
+            if (!picked)
             {
-                WalkTo(state, session, wantDiff);
+                return wantDiff;
+            }
+
+            return skip ? "FirstSkip" : "FirstGo";
+        }
+
+        static void ClearFirstStartStall()
+        {
+            _firstLastFocus = string.Empty;
+            _firstLastTarget = string.Empty;
+            _firstSameTicks = 0;
+            _firstLastDir = -1;
+        }
+
+        static void ResetFirstStart()
+        {
+            _firstDiffPicked = false;
+            ClearFirstStartStall();
+        }
+
+        static void SyncCoverageFirstStart(LongRunState state, bool open)
+        {
+            if (!open || state.OutDir != _firstRunOut)
+            {
+                ResetFirstStart();
+                _firstRunOut = state.OutDir;
+            }
+        }
+
+        static int FirstSlot(string name)
+        {
+            switch (name)
+            {
+                case "FirstEasy": return HangarPadNav.FirstEasySlot;
+                case "FirstNormal": return HangarPadNav.FirstNormalSlot;
+                case "FirstHard": return HangarPadNav.FirstHardSlot;
+                case "FirstGo": return HangarPadNav.FirstGoSlot;
+                case "FirstSkip": return HangarPadNav.FirstSkipSlot;
+                case "FirstLang": return HangarPadNav.FirstLangSlot;
+                case "FirstSettings": return HangarPadNav.FirstSettingsSlot;
+                default: return -1;
+            }
+        }
+
+        static string FirstName(int slot)
+        {
+            for (int i = 0; i < FirstNames.Length; i++)
+            {
+                if (FirstSlot(FirstNames[i]) == slot)
+                {
+                    return FirstNames[i];
+                }
+            }
+
+            return string.Empty;
+        }
+
+        static bool[] FirstStartMask(bool skipAvailable)
+        {
+            bool[] mask = new bool[HangarPadNav.SlotCount];
+            for (int i = 0; i < FirstNames.Length; i++)
+            {
+                mask[FirstSlot(FirstNames[i])] = true;
+            }
+
+            mask[HangarPadNav.FirstSkipSlot] = skipAvailable;
+            return mask;
+        }
+
+        // Moving focus onto a difficulty button selects that difficulty.
+        static bool FirstSafeSlot(string name, string wantDiff, bool preserve)
+        {
+            if (!preserve)
+            {
                 return true;
             }
 
-            if (focus == wantDiff)
+            if (name == "FirstEasy" || name == "FirstNormal" || name == "FirstHard")
             {
-                TapMenu(0, 0, true, false, false);
-                return true;
+                return name == wantDiff;
             }
 
-            string go = skip ? "FirstSkip" : "FirstGo";
-            if (focus != go)
-            {
-                WalkTo(state, session, go);
-                return true;
-            }
-
-            TapMenu(0, 0, true, false, false);
             return true;
         }
+
+        static int FirstStartDirection(string focus, string target, string wantDiff, bool preserve, bool skipAvailable)
+        {
+            int start = FirstSlot(focus);
+            int goal = FirstSlot(target);
+            if (start < 0)
+            {
+                // Any d-pad direction returns off-card focus to the card.
+                return 0;
+            }
+
+            if (goal < 0 || start == goal)
+            {
+                return -1;
+            }
+
+            bool[] mask = FirstStartMask(skipAvailable);
+            int[] queue = new int[HangarPadNav.SlotCount];
+            int[] first = new int[HangarPadNav.SlotCount];
+            bool[] seen = new bool[HangarPadNav.SlotCount];
+            int headIndex = 0;
+            int tailIndex = 0;
+            queue[tailIndex++] = start;
+            seen[start] = true;
+            while (headIndex < tailIndex)
+            {
+                int current = queue[headIndex++];
+                for (int dir = 0; dir < 4; dir++)
+                {
+                    int next = HangarPadNav.StepOverlay(current, FirstNavX[dir], FirstNavY[dir], mask);
+                    if (next < 0 || next >= mask.Length || seen[next] || !mask[next])
+                    {
+                        continue;
+                    }
+
+                    if (!FirstSafeSlot(FirstName(next), wantDiff, preserve))
+                    {
+                        continue;
+                    }
+
+                    seen[next] = true;
+                    first[next] = current == start ? dir : first[current];
+                    if (next == goal)
+                    {
+                        return first[next];
+                    }
+
+                    queue[tailIndex++] = next;
+                }
+            }
+
+            return -1;
+        }
+
+        static int FirstStartRecoveryDirection(string focus, string wantDiff, bool preserve, bool skipAvailable, int previous)
+        {
+            int slot = FirstSlot(focus);
+            bool[] mask = FirstStartMask(skipAvailable);
+            for (int offset = 1; offset <= 4; offset++)
+            {
+                int dir = (previous + 4 + offset) % 4;
+                if (slot < 0)
+                {
+                    return dir;
+                }
+
+                int next = HangarPadNav.StepOverlay(slot, FirstNavX[dir], FirstNavY[dir], mask);
+                if (next != slot && FirstSafeSlot(FirstName(next), wantDiff, preserve))
+                {
+                    return dir;
+                }
+            }
+
+            return (previous + 5) % 4;
+        }
+
+        // True only when the requested final Go/Skip button received Confirm.
+        static bool ActFirstStart(LongRunState state, GameManager game, GameSession session, string focus, string target, string wantDiff)
+        {
+            if (_firstLastFocus == focus && _firstLastTarget == target)
+            {
+                _firstSameTicks += 1;
+            }
+            else
+            {
+                _firstSameTicks = 0;
+            }
+
+            _firstLastFocus = focus;
+            _firstLastTarget = target;
+            bool preserve = _firstDiffPicked;
+            int dir;
+            if (_firstSameTicks >= FirstStallTicks)
+            {
+                dir = FirstStartRecoveryDirection(focus, wantDiff, preserve, game.TutorialPending, _firstLastDir);
+                bool moved = TapMenu(FirstNavX[dir], FirstNavY[dir], false, false, false);
+                string detail = "first-start stall focus=" + focus + " target=" + target
+                    + " ticks=" + _firstSameTicks.ToString(CultureInfo.InvariantCulture)
+                    + " nav=" + FirstNavX[dir].ToString(CultureInfo.InvariantCulture)
+                    + "," + FirstNavY[dir].ToString(CultureInfo.InvariantCulture);
+                Debug.Log("LongRun " + detail);
+                NoteHangar(state, session, "coverage-first-stall", focus, HangarControl(focus), target, moved);
+                _firstLastDir = dir;
+                // Give the alternate direction time to move the focus.
+                _firstSameTicks = 0;
+                return false;
+            }
+
+            if (focus == target)
+            {
+                bool hit = TapMenu(0, 0, true, false, false);
+                NoteHangar(state, session, "coverage-first-confirm", focus, HangarControl(focus), target, hit);
+                if (!_firstDiffPicked && target == wantDiff)
+                {
+                    _firstDiffPicked = true;
+                    ClearFirstStartStall();
+                }
+
+                return target == "FirstGo" || target == "FirstSkip";
+            }
+
+            dir = FirstStartDirection(focus, target, wantDiff, preserve, game.TutorialPending);
+            if (dir < 0)
+            {
+                dir = FirstStartRecoveryDirection(focus, wantDiff, preserve, game.TutorialPending, _firstLastDir);
+            }
+
+            bool navHit = TapMenu(FirstNavX[dir], FirstNavY[dir], false, false, false);
+            _firstLastDir = dir;
+            NoteHangar(state, session, "coverage-walk", focus, HangarControl(focus), target, navHit);
+            return false;
+        }
+        // FIRST-START-HELPERS-END
 
         static bool DriveHangarDifficulty(LongRunState state, GameManager game, GameSession session)
         {
@@ -1428,29 +1647,25 @@ namespace AsteroidsGoneRogue.EditorTools
                     if (step == "skip-tutorial")
                     {
                         string focus = FocusName();
+                        string wantDiff = "FirstNormal";
                         if (state.DiffSet != 0)
                         {
-                            string wantDiff = state.DiffWant == 0 ? "FirstEasy" : (state.DiffWant == 2 ? "FirstHard" : "FirstNormal");
-                            if (focus != wantDiff)
-                            {
-                                WalkTo(state, session, wantDiff);
-                                return true;
-                            }
-
-                            TapMenu(0, 0, true, false, false);
-                            return true;
+                            wantDiff = state.DiffWant == 0 ? "FirstEasy" : (state.DiffWant == 2 ? "FirstHard" : "FirstNormal");
                         }
-
-                        if (focus != "FirstSkip")
+                        else
                         {
-                            WalkTo(state, session, "FirstSkip");
-                            return true;
+                            // Without a requested difficulty, keep the modal's default (Normal).
+                            _firstDiffPicked = true;
                         }
 
-                        TapMenu(0, 0, true, false, false);
-                        NoteMenuStep(state, "skip-tutorial", true, "FirstSkip");
-                        ShotMenu(state, "menu_skip_tutorial.png");
-                        _menuStepAt += 1;
+                        string target = FirstStartTarget(wantDiff, _firstDiffPicked, true);
+                        if (ActFirstStart(state, game, session, focus, target, wantDiff))
+                        {
+                            NoteMenuStep(state, "skip-tutorial", true, "FirstSkip");
+                            ShotMenu(state, "menu_skip_tutorial.png");
+                            _menuStepAt += 1;
+                        }
+
                         return true;
                     }
 

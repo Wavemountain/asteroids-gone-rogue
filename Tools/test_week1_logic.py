@@ -10191,6 +10191,7 @@ def main() -> int:
     test_longrun_bosses_survive_resume()
     test_longrun_arena_lift()
     test_longrun_coverage()
+    test_longrun_first_start()
     test_arena_polish_2()
     test_standalone_win64_build_entry()
     test_kinematic_velocity_writes_are_guarded()
@@ -23180,6 +23181,331 @@ def test_longrun_coverage() -> None:
     assert "Five coverage runs" in doc
     assert "-targetWave 25" in doc
     assert "-menuCheck skip-tutorial,gameover,quit" in doc
+
+
+
+def test_longrun_first_start() -> None:
+    """Run the actual first-start harness against the game's read-only pad graph."""
+    import os
+    import shutil
+    import subprocess
+    import sys
+    import tempfile
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    tools = str(root / "Tools")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from roslyn_core_check import find_dotnet
+
+    coverage = (root / "Assets/Editor/LongRun/LongRunCoverage.cs").read_text(encoding="utf-8")
+    runner = (root / "Assets/Editor/LongRun/LongRun.cs").read_text(encoding="utf-8")
+    drive = coverage[coverage.index("        static bool DriveFirstStart("):coverage.index("        static bool DriveHangarDifficulty(")]
+    menu = coverage[coverage.index("        static bool DriveMenuCheck("):coverage.index("        static bool DriveSettingsSweep(")]
+    helper = coverage[coverage.index("        static bool HasMenuStep("):coverage.index("        static void NoteMenuStep(")]
+    assert "_firstDiffPicked" in drive
+    assert "SyncCoverageFirstStart(state, game.ShowDifficultyChooser)" in runner
+    reset = coverage[coverage.index("        static void ApplyCoverageArgs("):]
+    reset = reset[:reset.index('TryArg("-ship"')]
+    assert "ResetFirstStart()" in reset
+
+    program = r"""
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using UnityEngine;
+
+namespace UnityEngine
+{
+    public static class Debug
+    {
+        public static List<string> Logs = new List<string>();
+        public static void Log(object value) { Logs.Add(value.ToString()); }
+    }
+}
+
+namespace AsteroidsGoneRogue
+{
+    public enum ShopGroup { Hull, Weapons, Defense, Doctrine }
+    public class ShopItem { public ShopGroup Group; }
+    public static class ShopCatalog
+    {
+        public static ShopItem[] Items = new ShopItem[3] { new ShopItem(), new ShopItem(), new ShopItem() };
+    }
+
+    public class LongRunState
+    {
+        public int DiffSet;
+        public int DiffWant = 1;
+        public string OutDir = "run";
+    }
+    public class GameSession { }
+    public class GameManager
+    {
+        public bool ShowDifficultyChooser = true;
+        public bool TutorialPending = true;
+        public bool TutorialActive;
+    }
+
+    public static class FirstStartProbe
+    {
+        static string[] _menuSteps = new string[4];
+        static int _menuStepCount;
+        static int _menuStepAt;
+        static int _menuSub;
+        static int _firstLangToggles;
+        static string focus;
+        static string picked;
+        static bool settings;
+        static bool freeze;
+        static int stallNotes;
+        static int difficultyConfirms;
+        static LongRunState state;
+        static GameManager game;
+        static GameSession session = new GameSession();
+        static List<string> trace = new List<string>();
+
+        static string FocusName() { return focus; }
+        static bool PanelActive(string name) { return settings; }
+        static void NoteMenuStep(LongRunState s, string step, bool pass, string detail) { }
+        static void ShotMenu(LongRunState s, string name) { }
+        static string HangarControl(string name) { return "other"; }
+        static bool DriveSettingsSweep(LongRunState s, GameSession g) { return true; }
+        static bool DriveQuitCheck(LongRunState s, GameSession g) { return true; }
+        static bool DriveGameOverCheck(LongRunState s, GameManager m, GameSession g) { return true; }
+        static void NoteHangar(LongRunState s, GameSession g, string action, string f, string c, string target, bool hit)
+        {
+            if (action == "coverage-first-stall") stallNotes++;
+        }
+
+        static void Need(bool ok, string why)
+        {
+            if (!ok) throw new Exception(why + " | " + string.Join(" ", trace));
+        }
+
+        static bool Diff(string name)
+        {
+            return name == "FirstEasy" || name == "FirstNormal" || name == "FirstHard";
+        }
+
+        static bool TapMenu(int x, int y, bool confirm, bool cancel, bool start)
+        {
+            Need(!start, "unexpected start");
+            if (cancel)
+            {
+                Need(settings, "cancel outside settings");
+                settings = false;
+                trace.Add("close-settings");
+                return true;
+            }
+
+            if (confirm)
+            {
+                trace.Add(focus + ":confirm");
+                if (Diff(focus))
+                {
+                    picked = focus;
+                    difficultyConfirms++;
+                }
+                else if (focus == "FirstGo" || focus == "FirstSkip")
+                {
+                    if (!freeze) game.ShowDifficultyChooser = false;
+                }
+                else if (focus == "FirstSettings") settings = true;
+                else Need(focus == "FirstLang", "confirmed unknown button");
+                return true;
+            }
+
+            Need(x != 0 || y != 0, "empty navigation");
+            trace.Add(focus + ":" + x + "," + y);
+            if (freeze) return false;
+            int next = HangarPadNav.StepOverlay(FirstSlot(focus), x, y, FirstStartMask(game.TutorialPending));
+            focus = FirstName(next);
+            if (Diff(focus)) picked = focus;
+            return true;
+        }
+
+        static void Setup(int want, string mode, string initial, bool pending)
+        {
+            ResetFirstStart();
+            state = new LongRunState();
+            state.DiffSet = want < 0 ? 0 : 1;
+            state.DiffWant = want < 0 ? 1 : want;
+            game = new GameManager();
+            game.TutorialPending = pending;
+            focus = initial;
+            picked = "FirstNormal";
+            settings = false;
+            freeze = false;
+            stallNotes = 0;
+            difficultyConfirms = 0;
+            _menuStepAt = 0;
+            _menuSub = 0;
+            _firstLangToggles = 0;
+            _menuStepCount = mode.Length == 0 ? 0 : 1;
+            _menuSteps[0] = mode;
+            trace.Clear();
+            Debug.Logs.Clear();
+        }
+
+        static void Tick(string mode)
+        {
+            SyncCoverageFirstStart(state, game.ShowDifficultyChooser);
+            if (mode == "skip-tutorial") Need(DriveMenuCheck(state, game, session), "skip check");
+            else DriveFirstStart(state, game, session);
+        }
+
+        static void Play(int want, string mode, string initial, bool pending)
+        {
+            Setup(want, mode, initial, pending);
+            string wanted = want == 0 ? "FirstEasy" : (want == 2 ? "FirstHard" : "FirstNormal");
+            bool skip = mode == "skip-tutorial";
+            string end = skip ? "FirstSkip" : "FirstGo";
+            bool selected = want < 0 && skip;
+            if (selected) _firstDiffPicked = true;
+            bool sawWanted = false;
+            bool sawEnd = false;
+            for (int tick = 0; tick < 40 && game.ShowDifficultyChooser; tick++)
+            {
+                bool selecting = !(mode == "first-run" && (_firstLangToggles < 2 || _menuSub < 2));
+                if (selecting)
+                {
+                    bool pickedNow = selected || difficultyConfirms > 0;
+                    string target = FirstStartTarget(wanted, _firstDiffPicked, skip);
+                    if (!pickedNow)
+                    {
+                        Need(!sawEnd && target == wanted, "target before pick: " + target);
+                        sawWanted = true;
+                    }
+                    else
+                    {
+                        Need(target == end, "target after pick: " + target);
+                        sawEnd = true;
+                    }
+                }
+                Tick(mode);
+                if (difficultyConfirms > 0)
+                {
+                    Need(!Diff(focus) || focus == wanted, "moved onto another difficulty after picking");
+                }
+            }
+
+            Need(game.ShowDifficultyChooser == false, "never closed: want=" + want + " mode=" + mode + " initial=" + initial);
+            Need(sawEnd, "end target not reached");
+            Need(sawWanted || (want < 0 && skip), "difficulty target not reached");
+            Need(difficultyConfirms == ((want < 0 && skip) ? 0 : 1), "difficulty confirm count");
+            Need(picked == wanted, "wrong difficulty " + picked + " wanted " + wanted);
+            Need(trace[trace.Count - 1] == end + ":confirm", "wrong final button");
+            Need(stallNotes == 0, "unexpected stall");
+            if (skip)
+            {
+                Need(_menuStepAt == 1, "skip step not recorded");
+            }
+
+            SyncCoverageFirstStart(state, game.ShowDifficultyChooser);
+            Need(!_firstDiffPicked, "state not reset when modal closed");
+        }
+
+        // EXTRACTED
+
+        public static void Main()
+        {
+            try
+            {
+                string[] difficulties = { "FirstEasy", "FirstNormal", "FirstHard" };
+                foreach (string d in difficulties)
+                {
+                    foreach (bool skip in new bool[] { false, true })
+                    {
+                        Need(FirstStartTarget(d, false, skip) == d, "initial target");
+                        Need(FirstStartTarget(d, true, skip) == (skip ? "FirstSkip" : "FirstGo"), "later target");
+                    }
+                }
+
+                string[] starts = (string[])FirstNames.Clone();
+                for (int want = -1; want <= 2; want++)
+                {
+                    foreach (string initial in starts)
+                    {
+                        Play(want, "", initial, true);
+                        Play(want, "skip-tutorial", initial, true);
+                        Play(want, "first-run", initial, true);
+                        Play(want, "", initial, false);
+                    }
+                }
+
+                // Dropped navigation pulses: recover with another direction and keep the target.
+                Setup(0, "", "FirstNormal", true);
+                freeze = true;
+                Tick("");
+                string firstMove = trace[0];
+                for (int i = 0; i < FirstStallTicks; i++) Tick("");
+                Need(stallNotes == 1, "navigation stall not logged");
+                Need(trace[trace.Count - 1] != firstMove, "stall repeated the same direction");
+                Need(!trace[trace.Count - 1].EndsWith(":confirm"), "stall confirmed");
+                Need(Debug.Logs.Count == 1 && Debug.Logs[0].Contains("first-start stall"), "stall log missing");
+                freeze = false;
+
+                // Final confirmation that does not close the modal.
+                Setup(1, "", "FirstNormal", true);
+                for (int i = 0; i < 20 && focus != "FirstGo"; i++) Tick("");
+                Need(focus == "FirstGo" && _firstDiffPicked, "did not reach FirstGo");
+                freeze = true;
+                trace.Clear();
+                for (int i = 0; i <= FirstStallTicks; i++) Tick("");
+                Need(stallNotes == 1, "final stall not logged");
+                Need(!trace[trace.Count - 1].EndsWith(":confirm"), "final stall repeated confirm");
+
+                state.OutDir = "another-run";
+                SyncCoverageFirstStart(state, true);
+                Need(!_firstDiffPicked, "state not reset for another run");
+                Console.WriteLine("first-start-ok");
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex);
+                Environment.Exit(1);
+            }
+        }
+    }
+}
+"""
+    program = program.replace("        // EXTRACTED", drive + menu + helper)
+    dotnet = find_dotnet()
+    assert dotnet, "first-start test needs dotnet"
+    with tempfile.TemporaryDirectory(prefix="agr-first-start-") as tmp:
+        work = Path(tmp)
+        (work / "Program.cs").write_text(program, encoding="utf-8")
+        (work / "first.csproj").write_text(
+            "\n".join((
+                '<Project Sdk="Microsoft.NET.Sdk">',
+                "  <PropertyGroup>",
+                "    <OutputType>Exe</OutputType>",
+                "    <TargetFramework>net8.0</TargetFramework>",
+                "    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>",
+                "    <Nullable>disable</Nullable>",
+                "    <ImplicitUsings>disable</ImplicitUsings>",
+                "    <NoWarn>CS0162;CS0219;CS0414;CS0649</NoWarn>",
+                "  </PropertyGroup>",
+                "  <ItemGroup>",
+                '    <Compile Include="Program.cs" />',
+                f'    <Compile Include="{root / "Assets/Scripts/Core/HangarPadNav.cs"}" />',
+                "  </ItemGroup>",
+                "</Project>",
+            )),
+            encoding="utf-8",
+        )
+        env = dict(os.environ)
+        env["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
+        env["DOTNET_NOLOGO"] = "1"
+        run = subprocess.run(
+            [dotnet, "run", "--project", str(work / "first.csproj"), "-v", "q"],
+            cwd=work, capture_output=True, text=True, check=False, env=env,
+        )
+        assert run.returncode == 0, run.stdout + "\n" + run.stderr
+        assert "first-start-ok" in run.stdout
+
 
 
 if __name__ == "__main__":
