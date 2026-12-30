@@ -14,6 +14,8 @@ namespace AsteroidsGoneRogue
         private MeshRenderer[] _renderers;
         private MaterialPropertyBlock _block;
         private Transform _warn;
+        private bool _chained;
+        private bool _ticksReady;
 
         public bool Live
         {
@@ -26,6 +28,7 @@ namespace AsteroidsGoneRogue
             _renderers = GetComponentsInChildren<MeshRenderer>();
             _block = new MaterialPropertyBlock();
             Paint(false);
+            EnsureTicks();
         }
 
         public void ApplyDamage(int amount)
@@ -58,6 +61,7 @@ namespace AsteroidsGoneRogue
             }
 
             _armed = true;
+            _chained = delay > 0.001f;
             _detonateAt = Time.time + (delay < 0f ? 0f : delay);
         }
 
@@ -70,7 +74,14 @@ namespace AsteroidsGoneRogue
 
             if (_warn != null)
             {
-                float pulse = 0.92f + (0.08f * Mathf.Sin(Time.time * 4.2f));
+                float pulse = TelegraphLook.FuelPulseScale(Time.time, _armed && _chained, SettingsState.ReduceEffectsEnabled);
+                if (!_armed || !_chained)
+                {
+                    pulse = SettingsState.ReduceEffectsEnabled
+                        ? 1f
+                        : 0.92f + (0.08f * Mathf.Sin(Time.time * 4.2f));
+                }
+
                 _warn.localScale = new Vector3(
                     ArenaFuelCellRules.ExplosionRadius * 2f * pulse,
                     ArenaFuelCellRules.ExplosionRadius * 2f * pulse,
@@ -101,6 +112,43 @@ namespace AsteroidsGoneRogue
             VfxKit.Explode(origin, VfxBudget.Large, SettingsState.ReduceEffectsEnabled);
             PostStack.BeginWaveBloom();
             Destroy(gameObject);
+        }
+
+        private void EnsureTicks()
+        {
+            if (_ticksReady || _warn == null)
+            {
+                return;
+            }
+
+            _ticksReady = true;
+            Renderer warnRenderer = _warn.GetComponent<Renderer>();
+            Material tickMat = warnRenderer != null ? warnRenderer.sharedMaterial : null;
+            int tick = 0;
+            while (tick < TelegraphLook.FuelTickCount)
+            {
+                float angle = tick * 90f;
+                GameObject mark = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                mark.name = "TelegraphFuelTick";
+                mark.transform.SetParent(transform, false);
+                Quaternion yaw = Quaternion.Euler(0f, angle, 0f);
+                mark.transform.localRotation = yaw;
+                mark.transform.localPosition = yaw * new Vector3(0f, 0.04f, ArenaFuelCellRules.ExplosionRadius + 0.35f);
+                mark.transform.localScale = new Vector3(0.18f, 0.03f, 0.55f);
+                Collider collider = mark.GetComponent<Collider>();
+                if (collider != null)
+                {
+                    Destroy(collider);
+                }
+
+                Renderer renderer = mark.GetComponent<Renderer>();
+                if (renderer != null && tickMat != null)
+                {
+                    renderer.sharedMaterial = tickMat;
+                }
+
+                tick++;
+            }
         }
 
         private void Paint(bool hit)

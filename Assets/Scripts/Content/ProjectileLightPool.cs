@@ -92,7 +92,15 @@ namespace AsteroidsGoneRogue
             lamp.enabled = true;
             lamp.type = LightType.Point;
             lamp.shadows = LightShadows.None;
-            lamp.intensity = ProjectileLightBudget.IntensityFor(kind, reduce);
+            if (ProjectileLightBudget.IsExplosionLight(kind))
+            {
+                lamp.intensity = ProjectileLightBudget.ExplosionIntensity(kind, reduce, SettingsState.FlashLevelValue);
+            }
+            else
+            {
+                lamp.intensity = ProjectileLightBudget.IntensityFor(kind, reduce);
+            }
+
             lamp.range = ProjectileLightBudget.RangeFor(kind);
             float red;
             float green;
@@ -136,8 +144,20 @@ namespace AsteroidsGoneRogue
                         lamp.transform.position = _follow[index].position;
                     }
 
-                    lamp.intensity = ProjectileLightBudget.IntensityFor(_slots[index].Kind, reduce);
-                    lamp.enabled = true;
+                    int kind = _slots[index].Kind;
+                    if (ProjectileLightBudget.IsExplosionLight(kind))
+                    {
+                        float seconds = ProjectileLightBudget.SecondsFor(kind);
+                        float age = seconds - (_slots[index].Until - now);
+                        float start = ProjectileLightBudget.ExplosionIntensity(kind, reduce, SettingsState.FlashLevelValue);
+                        lamp.intensity = ProjectileLightBudget.DecayIntensity(start, age, seconds);
+                    }
+                    else
+                    {
+                        lamp.intensity = ProjectileLightBudget.IntensityFor(kind, reduce);
+                    }
+
+                    lamp.enabled = lamp.intensity > 0.001f;
                 }
 
                 index++;

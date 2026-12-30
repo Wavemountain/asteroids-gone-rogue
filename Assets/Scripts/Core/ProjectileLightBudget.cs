@@ -20,6 +20,7 @@ namespace AsteroidsGoneRogue
         public const int KindPierce = 1;
         public const int KindKill = 2;
         public const int KindRail = 3;
+        public const int KindExplodeMid = 4;
 
         public const float RailIntensity = 2.0f;
         public const float RailRange = 4f;
@@ -27,6 +28,11 @@ namespace AsteroidsGoneRogue
         public const float KillIntensity = 2.5f;
         public const float KillRange = 6f;
         public const float KillSeconds = 0.18f;
+        public const float ExplodeMidIntensity = 1.4f;
+        public const float ExplodeMidRange = 4f;
+        public const float ExplodeMidSeconds = 0.12f;
+        public const int ExplosionLightCap = 2;
+        public const float ExplosionLightHeight = 0.8f;
         public const float PierceIntensity = 1.2f;
         public const float PierceRange = 3f;
         public const float PierceSeconds = 2.4f;
@@ -67,6 +73,10 @@ namespace AsteroidsGoneRogue
             {
                 value = PierceIntensity;
             }
+            else if (kind == KindExplodeMid)
+            {
+                value = ExplodeMidIntensity;
+            }
 
             if (reduce)
             {
@@ -74,6 +84,81 @@ namespace AsteroidsGoneRogue
             }
 
             return value;
+        }
+
+        public static bool IsExplosionLight(int kind)
+        {
+            return kind == KindKill || kind == KindExplodeMid;
+        }
+
+        public static bool AllowsExplosionLight(bool reduce, int flashLevel)
+        {
+            if (reduce)
+            {
+                return false;
+            }
+
+            return FeelScale.FlashScale(flashLevel) > 0f;
+        }
+
+        public static float ExplosionIntensity(int kind, bool reduce, int flashLevel)
+        {
+            if (!AllowsExplosionLight(reduce, flashLevel))
+            {
+                return 0f;
+            }
+
+            return IntensityFor(kind, false) * FeelScale.FlashScale(flashLevel);
+        }
+
+        public static float DecayIntensity(float start, float age, float seconds)
+        {
+            if (start <= 0f || seconds <= 0.0001f)
+            {
+                return 0f;
+            }
+
+            float u = age / seconds;
+            if (u < 0f)
+            {
+                u = 0f;
+            }
+
+            if (u >= 1f)
+            {
+                return 0f;
+            }
+
+            float remain = 1f - u;
+            return start * remain * remain;
+        }
+
+        public static int LiveExplosionLights(ProjectileLightSlot[] slots, int cap, float now)
+        {
+            if (slots == null || cap <= 0)
+            {
+                return 0;
+            }
+
+            int limit = cap;
+            if (limit > slots.Length)
+            {
+                limit = slots.Length;
+            }
+
+            int live = 0;
+            int index = 0;
+            while (index < limit)
+            {
+                if (IsExplosionLight(slots[index].Kind) && slots[index].Until > now)
+                {
+                    live++;
+                }
+
+                index++;
+            }
+
+            return live;
         }
 
         public static float RangeFor(int kind)
@@ -91,6 +176,11 @@ namespace AsteroidsGoneRogue
             if (kind == KindPierce)
             {
                 return PierceRange;
+            }
+
+            if (kind == KindExplodeMid)
+            {
+                return ExplodeMidRange;
             }
 
             return 0f;
@@ -113,6 +203,11 @@ namespace AsteroidsGoneRogue
                 return PierceSeconds;
             }
 
+            if (kind == KindExplodeMid)
+            {
+                return ExplodeMidSeconds;
+            }
+
             return 0f;
         }
 
@@ -123,7 +218,7 @@ namespace AsteroidsGoneRogue
                 return 3;
             }
 
-            if (kind == KindKill)
+            if (kind == KindKill || kind == KindExplodeMid)
             {
                 return 2;
             }
@@ -146,6 +241,27 @@ namespace AsteroidsGoneRogue
             if (slots == null || kind == KindNone || cap <= 0)
             {
                 return -1;
+            }
+
+            if (IsExplosionLight(kind) && LiveExplosionLights(slots, cap, now) >= ExplosionLightCap)
+            {
+                if (kind != KindKill)
+                {
+                    return -1;
+                }
+
+                int replace = OldestKind(slots, cap, KindExplodeMid, now);
+                if (replace < 0)
+                {
+                    return -1;
+                }
+
+                ProjectileLightSlot swap = slots[replace];
+                swap.Kind = kind;
+                swap.Until = now + seconds;
+                swap.ColorId = colorId;
+                slots[replace] = swap;
+                return replace;
             }
 
             if (seconds < 0f)
@@ -267,6 +383,38 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
+            float midIntensity = ExplodeMidIntensity;
+            float midRange = ExplodeMidRange;
+            float midSeconds = ExplodeMidSeconds;
+            if (midIntensity < 1.399f || midIntensity > 1.401f || midRange < 3.999f || midRange > 4.001f || midSeconds < 0.119f || midSeconds > 0.121f)
+            {
+                return false;
+            }
+
+            float killIntensity = KillIntensity;
+            float killRange = KillRange;
+            float killSeconds = KillSeconds;
+            int lightCap = ExplosionLightCap;
+            if (killIntensity < 2.499f || killIntensity > 2.501f || killRange < 5.999f || killRange > 6.001f || killSeconds < 0.179f || killSeconds > 0.181f || lightCap != 2)
+            {
+                return false;
+            }
+
+            if (AllowsExplosionLight(true, FeelScale.FlashFull) || AllowsExplosionLight(false, FeelScale.FlashOff))
+            {
+                return false;
+            }
+
+            if (ExplosionIntensity(KindExplodeMid, false, FeelScale.FlashHalf) != ExplodeMidIntensity * 0.5f)
+            {
+                return false;
+            }
+
+            if (DecayIntensity(2f, 0f, 0.12f) != 2f || DecayIntensity(2f, 0.12f, 0.12f) != 0f)
+            {
+                return false;
+            }
+
             if (Priority(KindRail) <= Priority(KindKill) || Priority(KindKill) <= Priority(KindPierce))
             {
                 return false;
@@ -330,7 +478,50 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
+            ProjectileLightSlot[] booms = new ProjectileLightSlot[PoolSize];
+            int boomA = TryAcquire(booms, 4, KindExplodeMid, 2f, ExplodeMidSeconds, EmissionTargets.Danger);
+            int boomB = TryAcquire(booms, 4, KindKill, 2f, KillSeconds, EmissionTargets.Danger);
+            int boomC = TryAcquire(booms, 4, KindExplodeMid, 2.01f, ExplodeMidSeconds, EmissionTargets.Danger);
+            if (boomA < 0 || boomB < 0 || boomC >= 0 || LiveExplosionLights(booms, 4, 2.01f) != 2)
+            {
+                return false;
+            }
+
+            int boomL = TryAcquire(booms, 4, KindKill, 2.02f, KillSeconds, EmissionTargets.Danger);
+            if (boomL < 0 || LiveExplosionLights(booms, 4, 2.02f) != 2)
+            {
+                return false;
+            }
+
             return true;
+        }
+
+        private static int OldestKind(ProjectileLightSlot[] slots, int cap, int kind, float now)
+        {
+            int limit = cap;
+            if (limit > slots.Length)
+            {
+                limit = slots.Length;
+            }
+
+            int chosen = -1;
+            float until = 0f;
+            int index = 0;
+            while (index < limit)
+            {
+                if (slots[index].Kind == kind && slots[index].Until > now)
+                {
+                    if (chosen < 0 || slots[index].Until < until)
+                    {
+                        chosen = index;
+                        until = slots[index].Until;
+                    }
+                }
+
+                index++;
+            }
+
+            return chosen;
         }
 
         private static bool Bad(bool failed)

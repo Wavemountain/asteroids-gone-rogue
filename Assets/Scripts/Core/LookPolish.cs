@@ -418,7 +418,7 @@ namespace AsteroidsGoneRogue
 
         public static int ExplosionChunks(int tier, bool reduce)
         {
-            int count = 0;
+            int count = 3;
             int clamped = ClampTier(tier);
             if (clamped == TierMid)
             {
@@ -470,7 +470,7 @@ namespace AsteroidsGoneRogue
                 return 0.60f;
             }
 
-            return 0f;
+            return 0.35f;
         }
 
         public static float ExplosionSmokeLife(int tier)
@@ -814,9 +814,25 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
+            int smallChunks = ExplosionChunks(TierSmall, false);
             int midChunks = ExplosionChunks(TierMid, false);
             int largeChunks = ExplosionChunks(TierLarge, false);
-            if (midChunks != 16 || largeChunks != 32 || largeChunks < midChunks)
+            if (smallChunks != 3 || midChunks != 16 || largeChunks != 32 || largeChunks < midChunks)
+            {
+                return false;
+            }
+
+            if (ExplosionChunks(TierSmall, true) != 1 || ExplosionChunks(TierMid, true) != 8 || ExplosionChunks(TierLarge, true) != 16)
+            {
+                return false;
+            }
+
+            if (ExplosionChunkLife(TierSmall) < 0.349f || ExplosionChunkLife(TierSmall) > 0.351f)
+            {
+                return false;
+            }
+
+            if (ExplosionSparks(TierSmall, true) != 2 || ExplosionSmokes(TierMid, true) != 0)
             {
                 return false;
             }
