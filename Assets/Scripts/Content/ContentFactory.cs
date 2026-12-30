@@ -3365,7 +3365,17 @@ namespace AsteroidsGoneRogue
 
         public void TickWorldGuardianLook(Transform root, int phase)
         {
-            if (root == null || phase < 2)
+            if (root == null)
+            {
+                return;
+            }
+
+            if (phase >= 1)
+            {
+                LockGuardianLateHull(root, phase);
+            }
+
+            if (phase < 2)
             {
                 return;
             }
@@ -3402,6 +3412,81 @@ namespace AsteroidsGoneRogue
                     {
                         material.SetColor("_EmissionColor", emit);
                     }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Phases 2-3 keep the dressed graphite hull. A leftover property-block
+        /// _Color from the phase stagger flash, or a later emission block, must
+        /// not replace that albedo. Flash itself is left alone while it plays.
+        /// Hull emission stays the dressed ×0.35 material value.
+        /// </summary>
+        private void LockGuardianLateHull(Transform root, int phase)
+        {
+            if (root == null || phase < 1)
+            {
+                return;
+            }
+
+            if (MeshHitFlash.IsFlashing(root))
+            {
+                return;
+            }
+
+            float hullR;
+            float hullG;
+            float hullB;
+            float hullMetallic;
+            float hullSmooth;
+            WorldArenaPalette.GuardianHullPaint(phase, out hullR, out hullG, out hullB, out hullMetallic, out hullSmooth);
+            Color graphite = new Color(hullR, hullG, hullB, 1f);
+
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (renderer == null || renderer.gameObject.name == "ContactBlob")
+                {
+                    continue;
+                }
+
+                Material[] slots = renderer.sharedMaterials;
+                if (slots == null)
+                {
+                    continue;
+                }
+
+                string part = renderer.gameObject.name;
+                bool hull = false;
+                for (int slot = 0; slot < slots.Length; slot++)
+                {
+                    Material material = slots[slot];
+                    if (material == null)
+                    {
+                        continue;
+                    }
+
+                    string slotName = material.name;
+                    if (GuardianCoreSlot(part, slotName) || GuardianTrimSlot(part, slotName))
+                    {
+                        continue;
+                    }
+
+                    hull = true;
+                    if (material.HasProperty("_Color"))
+                    {
+                        material.SetColor("_Color", graphite);
+                    }
+                    else
+                    {
+                        material.color = graphite;
+                    }
+                }
+
+                if (hull)
+                {
+                    renderer.SetPropertyBlock(null);
                 }
             }
         }
