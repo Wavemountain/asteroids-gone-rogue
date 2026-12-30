@@ -10187,6 +10187,7 @@ def main() -> int:
     test_longrun_coverage_regressions()
     test_arena_polish_2()
     test_style_colour_rules()
+    test_guardian_late_hull_final_graphite()
     test_standalone_win64_build_entry()
     test_kinematic_velocity_writes_are_guarded()
     test_pr_b_hit_feel()
@@ -22389,6 +22390,102 @@ def test_first_run_language_settings() -> None:
     blocked = _first_run_settings_flow({**state, "settings": True, "modal_visible": False}, "escape_chooser")
     assert blocked["settings"] is False and blocked["chooser"] and not blocked["difficulty_chosen"]
 
+
+
+def test_guardian_late_hull_final_graphite() -> None:
+    """Final applied phase 2/3 hull colour is graphite for every boss."""
+    import os
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    factory = (root / "Assets/Scripts/Content/ContentFactory.cs").read_text(encoding="utf-8")
+    flash = (root / "Assets/Scripts/Combat/MeshHitFlash.cs").read_text(encoding="utf-8")
+    seeker = (root / "Assets/Scripts/Combat/EnemySeeker.cs").read_text(encoding="utf-8")
+    palette = (root / "Assets/Scripts/Core/WorldArenaPalette.cs").read_text(encoding="utf-8")
+
+    assert "LockGuardianLateHull" in factory
+    assert "MeshHitFlash.IsFlashing(root)" in factory
+    assert "renderer.SetPropertyBlock(null)" in factory
+    assert 'material.SetColor("_Color", graphite)' in factory
+    assert "public static bool IsFlashing(Transform target)" in flash
+    assert "AdoptWorldGuardian" in seeker
+    assert "TickWorldGuardianLook(transform, _phase)" in seeker
+    assert "GuardianHullEmitScale = 0.35f" in palette
+
+    dotnet = shutil.which("dotnet") or ("/tmp/dotnet/dotnet" if Path("/tmp/dotnet/dotnet").exists() else None)
+    assert dotnet, "guardian hull test needs dotnet"
+    work = Path(os.environ.get("TMPDIR", "/tmp")) / "agr-guardian-hull"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    shutil.copyfile(root / "Assets/Scripts/Core/WorldArenaPalette.cs", work / "WorldArenaPalette.cs")
+    (work / "Program.cs").write_text(
+        """
+using System;
+class Program
+{
+    static void ExpectGraphite(int phase, string label)
+    {
+        float r, g, b, metallic, smoothness;
+        AsteroidsGoneRogue.WorldArenaPalette.GuardianHullPaint(phase, out r, out g, out b, out metallic, out smoothness);
+        if (Math.Abs(r - (30f / 255f)) > 0.002f || Math.Abs(g - (33f / 255f)) > 0.002f || Math.Abs(b - (38f / 255f)) > 0.002f)
+        {
+            throw new Exception(label);
+        }
+    }
+
+    static void Main()
+    {
+        for (int world = 1; world <= 3; world++)
+        {
+            ExpectGraphite(1, "world " + world + " phase 2 hull");
+            ExpectGraphite(2, "world " + world + " phase 3 hull");
+        }
+
+        float r, g, b, metallic, smoothness;
+        AsteroidsGoneRogue.WorldArenaPalette.GuardianHullPaint(0, out r, out g, out b, out metallic, out smoothness);
+        if (Math.Abs(r - (37f / 255f)) > 0.002f || Math.Abs(g - (42f / 255f)) > 0.002f || Math.Abs(b - (50f / 255f)) > 0.002f)
+        {
+            throw new Exception("phase 1 changed");
+        }
+
+        Console.WriteLine("guardian-late-hull-ok");
+    }
+}
+""",
+        encoding="utf-8",
+    )
+    (work / "hull.csproj").write_text(
+        "\n".join(
+            (
+                '<Project Sdk="Microsoft.NET.Sdk">',
+                "  <PropertyGroup>",
+                "    <OutputType>Exe</OutputType>",
+                "    <TargetFramework>net8.0</TargetFramework>",
+                "    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>",
+                "    <Nullable>disable</Nullable>",
+                "    <ImplicitUsings>disable</ImplicitUsings>",
+                "  </PropertyGroup>",
+                "  <ItemGroup>",
+                '    <Compile Include="WorldArenaPalette.cs" />',
+                '    <Compile Include="Program.cs" />',
+                "  </ItemGroup>",
+                "</Project>",
+                "",
+            )
+        ),
+        encoding="utf-8",
+    )
+    built = subprocess.run(
+        [dotnet, "run", "--project", str(work / "hull.csproj")],
+        cwd=work,
+        capture_output=True,
+        text=True,
+    )
+    assert built.returncode == 0, built.stdout + built.stderr
+    assert "guardian-late-hull-ok" in built.stdout
 
 def test_style_colour_rules() -> None:
     """PR D: boss graphite, lemon vents, cold props, carmine Danger."""

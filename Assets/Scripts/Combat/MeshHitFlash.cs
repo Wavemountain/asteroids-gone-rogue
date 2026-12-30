@@ -86,6 +86,17 @@ namespace AsteroidsGoneRogue
         /// Call after materials or active phase parts change. Clears a leftover
         /// flash tint so the dressed look is what gets captured next.
         /// </summary>
+        public static bool IsFlashing(Transform target)
+        {
+            if (target == null)
+            {
+                return false;
+            }
+
+            MeshHitFlash flash = target.GetComponent<MeshHitFlash>();
+            return flash != null && flash._until > Time.time;
+        }
+
         public static void SyncLook(Transform target)
         {
             if (target == null)
