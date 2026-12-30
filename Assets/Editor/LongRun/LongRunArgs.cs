@@ -727,5 +727,78 @@ namespace AsteroidsGoneRogue.EditorTools
 
             return text.Trim().ToLowerInvariant();
         }
-    }
+    
+        public const int UnlockDartBit = 1 << 8;
+        public const int UnlockAnvilBit = 1 << 9;
+
+        /// <summary>
+        /// -unlockShips dart,anvil or all. Returns the UnlockMask bits to set.
+        /// </summary>
+        public static bool ParseUnlockShips(string text, out int bits, out string error)
+        {
+            bits = 0;
+            error = string.Empty;
+            if (string.IsNullOrEmpty(text))
+            {
+                error = "-unlockShips needs dart, anvil, or all";
+                return false;
+            }
+
+            string[] parts = text.Split(',');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string part = parts[i].Trim().ToLowerInvariant();
+                if (part.Length == 0)
+                {
+                    error = "-unlockShips has an empty ship name";
+                    return false;
+                }
+
+                if (part == "all")
+                {
+                    bits |= UnlockDartBit | UnlockAnvilBit;
+                    continue;
+                }
+
+                if (part == "dart")
+                {
+                    bits |= UnlockDartBit;
+                    continue;
+                }
+
+                if (part == "anvil")
+                {
+                    bits |= UnlockAnvilBit;
+                    continue;
+                }
+
+                error = "-unlockShips accepts dart, anvil, or all";
+                return false;
+            }
+
+            if (bits == 0)
+            {
+                error = "-unlockShips needs dart, anvil, or all";
+                return false;
+            }
+
+            return true;
+        }
+
+        public static bool UnlockProfileAllowed(bool isolated, string envProfile, string profileDir)
+        {
+            if (!isolated)
+            {
+                return false;
+            }
+
+            if (string.IsNullOrEmpty(envProfile) || string.IsNullOrEmpty(profileDir))
+            {
+                return false;
+            }
+
+            return string.Equals(envProfile, profileDir, StringComparison.Ordinal);
+        }
+
+}
 }

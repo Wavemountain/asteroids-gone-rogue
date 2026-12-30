@@ -272,6 +272,21 @@ namespace AsteroidsGoneRogue.EditorTools
                 state.ProfileReset = 1;
             }
 
+            string unlockText;
+            if (TryArg("-unlockShips", out unlockText))
+            {
+                int bits;
+                string unlockError;
+                if (!LongRunArgs.ParseUnlockShips(unlockText, out bits, out unlockError))
+                {
+                    error = unlockError;
+                    return;
+                }
+
+                state.UnlockShipBits = bits;
+                state.Coverage = 1;
+            }
+
             string menuText;
             if (TryArg("-menuCheck", out menuText))
             {

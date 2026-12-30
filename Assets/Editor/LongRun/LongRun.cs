@@ -158,6 +158,18 @@ namespace AsteroidsGoneRogue.EditorTools
                 return;
             }
 
+            if (state.UnlockShipBits != 0)
+            {
+                string unlockError;
+                if (!ApplyProfileShipUnlock(state, out unlockError))
+                {
+                    Debug.LogError("LongRun FAIL: " + unlockError);
+                    SafeRelease(state);
+                    FinishProcess(1);
+                    return;
+                }
+            }
+
             LongRunBossLog.Reset();
             LongRunArenaLog.Reset();
             _probeFailed = false;
@@ -3213,6 +3225,56 @@ namespace AsteroidsGoneRogue.EditorTools
                 + " sceneLoaded=" + sceneLoaded.ToString();
         }
 
+
+        static bool ApplyProfileShipUnlock(LongRunState state, out string error)
+        {
+            error = string.Empty;
+            string env = Environment.GetEnvironmentVariable(LongRunSaveGuard.EnvProfile);
+            bool isolated = LongRunSaveGuard.ProfileIsIsolated(state.Live, state.Profile);
+            if (!LongRunArgs.UnlockProfileAllowed(isolated, env, state.Profile))
+            {
+                error = "-unlockShips refused: profile isolation is not active";
+                Debug.LogError("LongRun " + error);
+                return false;
+            }
+
+            string dir = Path.GetFullPath(state.Profile);
+            string live = Path.GetFullPath(state.Live);
+            if (!LongRunSaveGuard.ProfileIsIsolated(live, dir))
+            {
+                error = "-unlockShips refused: profile isolation is not active";
+                return false;
+            }
+
+            string metaPath = Path.Combine(dir, "meta_save.json");
+            MetaData data;
+            if (File.Exists(metaPath))
+            {
+                string json = File.ReadAllText(metaPath);
+                if (!MetaCodec.TryParse(json, out data) || data == null)
+                {
+                    error = "-unlockShips refused: profile meta_save.json could not be read";
+                    return false;
+                }
+            }
+            else
+            {
+                data = MetaData.Fresh();
+            }
+
+            data.UnlockMask |= state.UnlockShipBits;
+            string written = MetaCodec.ToJson(data);
+            File.WriteAllText(metaPath, written);
+            string bak = Path.Combine(dir, "meta_save.json.bak");
+            if (File.Exists(bak))
+            {
+                File.WriteAllText(bak, written);
+            }
+
+            Debug.Log("LongRun unlockShips profile=" + dir + " UnlockMask=" + data.UnlockMask.ToString(CultureInfo.InvariantCulture));
+            return true;
+        }
+
         static void Prepare(LongRunState state)
         {
             Directory.CreateDirectory(state.OutDir);
@@ -5307,6 +5369,7 @@ namespace AsteroidsGoneRogue.EditorTools
         public string BoonPrefs = string.Empty;
         public string ProfileName = string.Empty;
         public int ProfileReset;
+        public int UnlockShipBits;
         public string MenuCheck = string.Empty;
         public int BuyAt;
     }

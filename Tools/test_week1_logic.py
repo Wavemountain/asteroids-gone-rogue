@@ -10182,6 +10182,7 @@ def main() -> int:
     test_longrun_bosses_survive_resume()
     test_longrun_arena_lift()
     test_longrun_coverage()
+    test_longrun_unlock_ships()
     test_longrun_first_start()
     test_longrun_coverage_regressions()
     test_arena_polish_2()
@@ -23612,6 +23613,85 @@ def _coverage_life_loss_line(killer: str, cause: str, kind: str) -> str:
     return f"killer={killer} cause={cause} kind={kind}"
 
 
+
+def test_longrun_unlock_ships() -> None:
+    """-unlockShips writes only the isolated profile meta save and fails closed."""
+    import os
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    editor = root / "Assets/Editor/LongRun"
+    args = (editor / "LongRunArgs.cs").read_text(encoding="utf-8")
+    coverage = (editor / "LongRunCoverage.cs").read_text(encoding="utf-8")
+    runner = (editor / "LongRun.cs").read_text(encoding="utf-8")
+    doc = (editor / "COVERAGE_ARGS.md").read_text(encoding="utf-8")
+    assert "ParseUnlockShips" in args
+    assert 'TryArg("-unlockShips"' in coverage
+    assert "ApplyProfileShipUnlock" in runner
+    assert "meta_save.json" in runner
+    assert "-unlockShips refused" in runner
+    assert "-unlockShips" in doc
+    assert "PlayerPrefs" not in runner.split("ApplyProfileShipUnlock", 1)[1].split("static void Prepare", 1)[0]
+
+    dotnet = shutil.which("dotnet") or ("/tmp/dotnet/dotnet" if Path("/tmp/dotnet/dotnet").exists() else None)
+    assert dotnet, "unlock ships test needs dotnet"
+    work = Path(os.environ.get("TMPDIR", "/tmp")) / "agr-unlock-ships"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    shutil.copyfile(editor / "LongRunArgs.cs", work / "LongRunArgs.cs")
+    (work / "Program.cs").write_text(
+        """
+using System;
+class Program
+{
+    static void Main()
+    {
+        int bits;
+        string error;
+        if (!AsteroidsGoneRogue.EditorTools.LongRunArgs.ParseUnlockShips("dart,anvil", out bits, out error) || bits != ((1 << 8) | (1 << 9))) throw new Exception("dart,anvil");
+        if (!AsteroidsGoneRogue.EditorTools.LongRunArgs.ParseUnlockShips("all", out bits, out error) || bits != ((1 << 8) | (1 << 9))) throw new Exception("all");
+        if (!AsteroidsGoneRogue.EditorTools.LongRunArgs.ParseUnlockShips("dart", out bits, out error) || bits != (1 << 8)) throw new Exception("dart");
+        if (!AsteroidsGoneRogue.EditorTools.LongRunArgs.ParseUnlockShips("anvil", out bits, out error) || bits != (1 << 9)) throw new Exception("anvil");
+        if (AsteroidsGoneRogue.EditorTools.LongRunArgs.ParseUnlockShips("arrow", out bits, out error)) throw new Exception("arrow");
+        if (AsteroidsGoneRogue.EditorTools.LongRunArgs.ParseUnlockShips("", out bits, out error)) throw new Exception("empty");
+        if (!AsteroidsGoneRogue.EditorTools.LongRunArgs.UnlockProfileAllowed(true, "/tmp/profile", "/tmp/profile")) throw new Exception("isolated");
+        if (AsteroidsGoneRogue.EditorTools.LongRunArgs.UnlockProfileAllowed(false, "/tmp/profile", "/tmp/profile")) throw new Exception("not isolated");
+        if (AsteroidsGoneRogue.EditorTools.LongRunArgs.UnlockProfileAllowed(true, "", "/tmp/profile")) throw new Exception("env missing");
+        if (AsteroidsGoneRogue.EditorTools.LongRunArgs.UnlockProfileAllowed(true, "/tmp/live", "/tmp/profile")) throw new Exception("env mismatch");
+        Console.WriteLine("unlock-ships-ok");
+    }
+}
+""",
+        encoding="utf-8",
+    )
+    (work / "unlock.csproj").write_text(
+        "\n".join(
+            (
+                '<Project Sdk="Microsoft.NET.Sdk">',
+                "  <PropertyGroup>",
+                "    <OutputType>Exe</OutputType>",
+                "    <TargetFramework>net8.0</TargetFramework>",
+                "    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>",
+                "    <Nullable>disable</Nullable>",
+                "    <ImplicitUsings>disable</ImplicitUsings>",
+                "  </PropertyGroup>",
+                "  <ItemGroup>",
+                '    <Compile Include="LongRunArgs.cs" />',
+                '    <Compile Include="Program.cs" />',
+                "  </ItemGroup>",
+                "</Project>",
+                "",
+            )
+        ),
+        encoding="utf-8",
+    )
+    built = subprocess.run([dotnet, "run", "--project", str(work / "unlock.csproj")], cwd=work, capture_output=True, text=True)
+    assert built.returncode == 0, built.stdout + built.stderr
+    assert "unlock-ships-ok" in built.stdout
+
 def test_longrun_coverage() -> None:
     """Coverage args, buy-plan parser, profile isolation, and life-loss cause fields."""
     from pathlib import Path
@@ -23636,8 +23716,9 @@ def test_longrun_coverage() -> None:
         "-longRunProfile",
         "-longRunProfileReset",
         "-menuCheck",
+        "-unlockShips",
     ):
-        assert flag in runner, flag
+        assert flag in runner or flag in coverage, flag
         assert flag in args, flag
         assert flag in doc, flag
 

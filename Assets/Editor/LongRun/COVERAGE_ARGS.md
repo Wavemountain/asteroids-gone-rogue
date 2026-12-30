@@ -28,6 +28,7 @@ Unity.exe -batchmode -projectPath . -executeMethod AsteroidsGoneRogue.EditorTool
 | `-longRunProfile` | `[A-Za-z0-9_-]{1,40}` | per-run empty `profile/` dir |
 | `-longRunProfileReset` | flag | off; requires `-longRunProfile` |
 | `-menuCheck` | `first-run,skip-tutorial,menus,pause,gameover,quit` | unset |
+| `-unlockShips` | `dart`, `anvil`, `dart,anvil`, or `all` | unset |
 
 Buy tokens: catalog ids (`Pierce`, `SpreadBolt`, …), `id:mk2`, `doctrine:lance|barrage|hunter`, `HullRepair`, `ShieldRefill`, `ExtraLife`, `Bank`, `Bay:Amber|Steel|Cyan|AmberTrail|StartShield|PickupReach`, `Legacy:credits|discount|shield|hull[:1-3]`.
 
@@ -60,3 +61,9 @@ Unity.exe -batchmode -projectPath . -executeMethod AsteroidsGoneRogue.EditorTool
 ```
 
 Runs 2 and 3 reuse profile `cov1` so Dart, Anvil, Bay, and Legacy carry over. Real income may leave later buys logged as failed for lack of credits.
+
+## Test-profile ship unlock
+
+`-unlockShips dart,anvil` (also `all`, `dart`, or `anvil`) sets the Dart and/or Anvil bits in the isolated profile `meta_save.json` `UnlockMask` after the live save backup and after `AGR_LONGRUN_PROFILE` points at that profile. It does not grant credits and does not change gameplay rules. Runs 2 and 3 can then start Dart or Anvil directly.
+
+The flag fails closed: if profile isolation is not active, or `AGR_LONGRUN_PROFILE` is not the isolated profile directory, the run refuses, logs `-unlockShips refused`, and exits. It writes only inside the isolated profile directory. Live `run_save.json`, live `meta_save.json`, and PlayerPrefs are not written. The existing live backup and hash check stay in place.
