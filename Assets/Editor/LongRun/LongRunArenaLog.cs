@@ -13,7 +13,7 @@ namespace AsteroidsGoneRogue.EditorTools
     /// and the World 3 pillar. Writes events.jsonl and named frames. Does not
     /// move bodies, change health, or spawn anything.
     /// </summary>
-    public static class LongRunArenaLog
+    public static partial class LongRunArenaLog
     {
         public const string KindArt = "arena_art";
         public const string KindShot = "arena_shot";
@@ -81,6 +81,7 @@ namespace AsteroidsGoneRogue.EditorTools
         static int _fuelAsteroidDestroyed;
         static int _fuelBossHits;
         static int _fuelPlayerHits;
+        static int _fuelPlayerDeaths;
         static int _fuelPlayerOver;
         static int _w1EnemyKills;
         static int _ventsLive;
@@ -90,6 +91,7 @@ namespace AsteroidsGoneRogue.EditorTools
         static int _ventEnemyKills;
         static int _ventBossHits;
         static int _ventPlayerHits;
+        static int _ventPlayerDeaths;
         static int _ventPlayerOver;
         static int _ventMaxActive;
         static int _w2EnemyKills;
@@ -160,6 +162,7 @@ namespace AsteroidsGoneRogue.EditorTools
             _fuelAsteroidDestroyed = 0;
             _fuelBossHits = 0;
             _fuelPlayerHits = 0;
+            _fuelPlayerDeaths = 0;
             _fuelPlayerOver = 0;
             _w1EnemyKills = 0;
             _ventsLive = 0;
@@ -169,6 +172,8 @@ namespace AsteroidsGoneRogue.EditorTools
             _ventEnemyKills = 0;
             _ventBossHits = 0;
             _ventPlayerHits = 0;
+            _ventPlayerDeaths = 0;
+            ResetDetonationLog();
             _ventPlayerOver = 0;
             _ventMaxActive = 0;
             _w2EnemyKills = 0;
@@ -215,6 +220,7 @@ namespace AsteroidsGoneRogue.EditorTools
         {
             ArenaHitProbe.Hit = OnArenaHit;
             _probeArmed = true;
+            InstallDetonationLoop();
         }
 
         public static void Disarm()
@@ -225,6 +231,7 @@ namespace AsteroidsGoneRogue.EditorTools
             }
 
             _probeArmed = false;
+            RemoveDetonationLoop();
         }
 
         public static void AbsorbEventsOnce(string path)
@@ -359,6 +366,7 @@ namespace AsteroidsGoneRogue.EditorTools
             builder.Append(_fuelSpawned.ToString(CultureInfo.InvariantCulture));
             builder.Append("\n- Detonations: ");
             builder.Append(_fuelDetonations.ToString(CultureInfo.InvariantCulture));
+            AppendDetonationSummary(builder);
             builder.Append("\n- Enemy hits: ");
             builder.Append(_fuelEnemyHits.ToString(CultureInfo.InvariantCulture));
             builder.Append("\n- Enemies killed by cells: ");
@@ -371,6 +379,10 @@ namespace AsteroidsGoneRogue.EditorTools
             builder.Append(_fuelBossHits.ToString(CultureInfo.InvariantCulture));
             builder.Append("\n- Player hits: ");
             builder.Append(_fuelPlayerHits.ToString(CultureInfo.InvariantCulture));
+            builder.Append("\n- Player deaths: ");
+            builder.Append(_fuelPlayerDeaths.ToString(CultureInfo.InvariantCulture));
+            builder.Append("\n- damage.log W1 fuel cells: ");
+            builder.Append(DamageLogComparison(true));
             builder.Append("\n- W1 enemy kills: ");
             builder.Append(_w1EnemyKills.ToString(CultureInfo.InvariantCulture));
             builder.Append("\n- Share of W1 enemy kills caused by cells: ");
@@ -399,6 +411,10 @@ namespace AsteroidsGoneRogue.EditorTools
             builder.Append(_ventBossHits.ToString(CultureInfo.InvariantCulture));
             builder.Append("\n- Player hits: ");
             builder.Append(_ventPlayerHits.ToString(CultureInfo.InvariantCulture));
+            builder.Append("\n- Player deaths: ");
+            builder.Append(_ventPlayerDeaths.ToString(CultureInfo.InvariantCulture));
+            builder.Append("\n- damage.log W2 plasma vents: ");
+            builder.Append(DamageLogComparison(false));
             builder.Append("\n- W2 enemy kills: ");
             builder.Append(_w2EnemyKills.ToString(CultureInfo.InvariantCulture));
             builder.Append("\n- Share of W2 enemy kills caused by vents: ");
@@ -781,6 +797,7 @@ namespace AsteroidsGoneRogue.EditorTools
             }
 
             string kind = cell ? KindFuelHit : KindVentHit;
+            ObserveDetonationHit(sample);
             string name = sample.Target ?? string.Empty;
             if (sample.Target == ArenaHitProbe.TargetEnemy)
             {
@@ -836,6 +853,10 @@ namespace AsteroidsGoneRogue.EditorTools
                 if (cell)
                 {
                     _fuelPlayerHits += 1;
+                    if (sample.Killed)
+                    {
+                        _fuelPlayerDeaths += 1;
+                    }
                     if (sample.Damage > 1)
                     {
                         _fuelPlayerOver += 1;
@@ -844,6 +865,10 @@ namespace AsteroidsGoneRogue.EditorTools
                 else
                 {
                     _ventPlayerHits += 1;
+                    if (sample.Killed)
+                    {
+                        _ventPlayerDeaths += 1;
+                    }
                     if (sample.Damage > 1)
                     {
                         _ventPlayerOver += 1;
@@ -851,14 +876,24 @@ namespace AsteroidsGoneRogue.EditorTools
                 }
             }
 
+            float eventTime = _lastElapsed;
+            int eventWorld = _lastWorld;
+            int eventWave = _lastWave;
+            int eventCredits = _lastCredits;
+            int eventLives = _lastLives;
+            if (sample.Target == ArenaHitProbe.TargetPlayer)
+            {
+                CurrentContext(out eventTime, out eventWorld, out eventWave, out eventCredits, out eventLives);
+            }
+
             WriteEvent(
-                _lastElapsed,
+                eventTime,
                 kind,
                 name,
-                _lastWorld,
-                _lastWave,
-                _lastCredits,
-                _lastLives,
+                eventWorld,
+                eventWave,
+                eventCredits,
+                eventLives,
                 ",\"amount\":" + sample.Damage.ToString(CultureInfo.InvariantCulture)
                 + ",\"source\":\"" + (sample.Source ?? string.Empty) + "\""
                 + ",\"target\":\"" + name + "\""
@@ -1059,10 +1094,15 @@ namespace AsteroidsGoneRogue.EditorTools
                 return;
             }
 
+
             int amount = DamageAmount(line);
             if (fuel)
             {
                 _fuelPlayerHits += 1;
+                if (PlayerDied(line))
+                {
+                    _fuelPlayerDeaths += 1;
+                }
                 if (amount > 1)
                 {
                     _fuelPlayerOver += 1;
@@ -1076,11 +1116,15 @@ namespace AsteroidsGoneRogue.EditorTools
                     wave,
                     credits,
                     lives,
-                    ",\"amount\":" + amount.ToString(CultureInfo.InvariantCulture));
+                    ",\"amount\":" + amount.ToString(CultureInfo.InvariantCulture) + ",\"source\":\"" + (fuel ? "cell" : "vent") + "\",\"target\":\"player\",\"killed\":" + (PlayerDied(line) ? "true" : "false"));
             }
             else
             {
                 _ventPlayerHits += 1;
+                if (PlayerDied(line))
+                {
+                    _ventPlayerDeaths += 1;
+                }
                 if (amount > 1)
                 {
                     _ventPlayerOver += 1;
@@ -1094,7 +1138,7 @@ namespace AsteroidsGoneRogue.EditorTools
                     wave,
                     credits,
                     lives,
-                    ",\"amount\":" + amount.ToString(CultureInfo.InvariantCulture));
+                    ",\"amount\":" + amount.ToString(CultureInfo.InvariantCulture) + ",\"source\":\"" + (fuel ? "cell" : "vent") + "\",\"target\":\"player\",\"killed\":" + (PlayerDied(line) ? "true" : "false"));
             }
         }
 
@@ -1502,6 +1546,7 @@ namespace AsteroidsGoneRogue.EditorTools
         }
 
         static void AbsorbLine(string line)
+
         {
             if (line == null || line.Length == 0)
             {
@@ -1532,6 +1577,10 @@ namespace AsteroidsGoneRogue.EditorTools
                 _fuelAsteroidHits += ReadInt(line, "asteroidHits");
                 int destroyed = ReadInt(line, "asteroidDestroyed");
                 _fuelAsteroidDestroyed += destroyed > 0 ? destroyed : ReadInt(line, "asteroidHits");
+            }
+            else if (line.IndexOf("\"kind\":\"" + KindFuelProximity + "\"", StringComparison.Ordinal) >= 0)
+            {
+                AbsorbDetonation(line);
             }
             else if (line.IndexOf("\"kind\":\"" + KindFuelHit + "\"", StringComparison.Ordinal) >= 0)
             {
@@ -1913,6 +1962,10 @@ namespace AsteroidsGoneRogue.EditorTools
             bool killed = line.IndexOf("\"kill\":true", StringComparison.Ordinal) >= 0
                 || line.IndexOf("\"killed\":true", StringComparison.Ordinal) >= 0;
             int amount = ReadInt(line, "amount");
+            if ((name == "player") && killed)
+            {
+                _fuelPlayerDeaths += 1;
+            }
             if (name == "player" || name.Length == 0)
             {
                 _fuelPlayerHits += 1;
@@ -1964,6 +2017,10 @@ namespace AsteroidsGoneRogue.EditorTools
             bool killed = line.IndexOf("\"kill\":true", StringComparison.Ordinal) >= 0
                 || line.IndexOf("\"killed\":true", StringComparison.Ordinal) >= 0;
             int amount = ReadInt(line, "amount");
+            if ((name == "player") && killed)
+            {
+                _ventPlayerDeaths += 1;
+            }
             if (name == "player")
             {
                 _ventPlayerHits += 1;

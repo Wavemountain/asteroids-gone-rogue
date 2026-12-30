@@ -340,6 +340,7 @@ namespace AsteroidsGoneRogue
 
 #if UNITY_EDITOR
             LongRunTrace.Damage(true, cause, enemyKind, elite, modifier, hullBefore, shieldBefore, _hull, _shield, false);
+            ArenaHitProbe.PlayerDamage(cause, this, hullBefore, shieldBefore, _hull, _shield);
 #endif
             int hullLost = hullBefore - _hull;
             if (hullLost < 0)

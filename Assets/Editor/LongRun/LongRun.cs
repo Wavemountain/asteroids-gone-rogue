@@ -3868,6 +3868,7 @@ namespace AsteroidsGoneRogue.EditorTools
             }
 
             LongRunArenaLog.Bind(state.OutDir);
+            LongRunArenaLog.SetClock(() => (float)Elapsed(state));
             bool combat = session.Phase == GamePhase.Playing;
             int count = LongRunArenaLog.Poll(
                 ArenaNotes,

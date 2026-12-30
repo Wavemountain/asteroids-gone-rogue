@@ -65,17 +65,38 @@ namespace AsteroidsGoneRogue
             Note(source, TargetAsteroid, hitsBefore, hitsAfter, gone, targetId);
         }
 
-        public static void AfterPlayer(string source, ShipHealth health, int hpBefore, int targetId)
+        // Recorded by ShipHealth immediately after damage is applied, before
+        // death handling respawns the player and restores hull and shield.
+        public static void PlayerDamage(DamageCause cause, ShipHealth health, int hullBefore, int shieldBefore, int hullAfter, int shieldAfter)
         {
             if (Hit == null)
             {
                 return;
             }
 
-            bool gone = health == null;
-            int hpAfter = gone ? 0 : health.Hull + health.Shield;
-            bool dead = gone || health.Hull <= 0;
-            Note(source, TargetPlayer, hpBefore, hpAfter, dead, targetId);
+            string source;
+            if (cause == DamageCause.FuelCell)
+            {
+                source = SourceCell;
+            }
+            else if (cause == DamageCause.PlasmaVent)
+            {
+                source = SourceVent;
+            }
+            else
+            {
+                return;
+            }
+
+            int hullLost = hullBefore - (hullAfter < 0 ? 0 : hullAfter);
+            int shieldLost = shieldBefore - shieldAfter;
+            Sample sample;
+            sample.Source = source;
+            sample.Target = TargetPlayer;
+            sample.Damage = (hullLost > 0 ? hullLost : 0) + (shieldLost > 0 ? shieldLost : 0);
+            sample.Killed = hullBefore > 0 && hullAfter <= 0;
+            sample.TargetId = BodyId(health);
+            Hit(sample);
         }
 
         static void Note(string source, string target, int before, int after, bool gone, int targetId)

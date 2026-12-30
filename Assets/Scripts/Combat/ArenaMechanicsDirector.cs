@@ -612,11 +612,8 @@ namespace AsteroidsGoneRogue
                         int damage = ArenaFuelCellRules.PlayerBlastDamage(Planar(origin, ship.transform.position));
                         if (damage > 0)
                         {
-                            int hpBefore = ship.Hull + ship.Shield;
-                            int targetId = ArenaHitProbe.BodyId(ship);
                             CombatJuice.NoteHitDirection(origin - ship.transform.position);
                             ship.ApplyDamage(damage, DamageCause.FuelCell);
-                            ArenaHitProbe.AfterPlayer(ArenaHitProbe.SourceCell, ship, hpBefore, targetId);
                         }
                     }
 
@@ -643,10 +640,7 @@ namespace AsteroidsGoneRogue
                     int damage = ArenaFuelCellRules.PlayerBlastDamage(Planar(origin, player.transform.position));
                     if (damage > 0)
                     {
-                        int hpBefore = health.Hull + health.Shield;
-                        int targetId = ArenaHitProbe.BodyId(health);
                         health.ApplyDamage(damage, DamageCause.FuelCell);
-                        ArenaHitProbe.AfterPlayer(ArenaHitProbe.SourceCell, health, hpBefore, targetId);
                     }
                 }
             }

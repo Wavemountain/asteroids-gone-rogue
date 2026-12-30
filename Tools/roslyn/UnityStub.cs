@@ -1408,3 +1408,30 @@ namespace UnityEngine.UI
 
     public class RectMask2D : MonoBehaviour { }
 }
+
+namespace UnityEngine.LowLevel
+{
+    public struct PlayerLoopSystem
+    {
+        public System.Type type;
+        public PlayerLoopSystem[] subSystemList;
+        public UpdateFunction updateDelegate;
+        public System.IntPtr updateFunction;
+        public System.IntPtr loopConditionFunction;
+        public delegate void UpdateFunction();
+    }
+
+    public static class PlayerLoop
+    {
+        public static PlayerLoopSystem GetCurrentPlayerLoop() { return default; }
+        public static void SetPlayerLoop(PlayerLoopSystem loop) { }
+    }
+}
+
+namespace UnityEngine.PlayerLoop
+{
+    public struct Update
+    {
+        public struct ScriptRunBehaviourUpdate { }
+    }
+}

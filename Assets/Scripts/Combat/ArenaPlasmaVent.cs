@@ -150,11 +150,8 @@ namespace AsteroidsGoneRogue
                     ShipHealth health = player.GetComponent<ShipHealth>();
                     if (health != null)
                     {
-                        int hpBefore = health.Hull + health.Shield;
-                        int targetId = ArenaHitProbe.BodyId(health);
                         CombatJuice.NoteHitDirection(transform.position - player.transform.position);
                         health.ApplyDamage(damage, DamageCause.PlasmaVent);
-                        ArenaHitProbe.AfterPlayer(ArenaHitProbe.SourceVent, health, hpBefore, targetId);
                         _cycleDealtPlayer += damage;
                         _playerImmuneUntil = Time.time + ArenaVentRules.PlayerImmunitySeconds;
                     }

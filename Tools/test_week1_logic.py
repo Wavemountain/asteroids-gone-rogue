@@ -22694,6 +22694,132 @@ def _assert_arena_counter_self_check() -> None:
     assert abs(open_seconds - 3.25) < 1e-6, open_seconds
 
 
+def _assert_arena_player_probe(root) -> None:
+    """Player probes record applied damage before synchronous death/respawn."""
+    import os
+    import subprocess
+    import tempfile
+    from pathlib import Path
+
+    from roslyn_core_check import find_dotnet
+
+    health = (root / "Assets/Scripts/Player/ShipHealth.cs").read_text(encoding="utf-8")
+    hook = "ArenaHitProbe.PlayerDamage(cause, this, hullBefore, shieldBefore, _hull, _shield);"
+    log = "LongRunTrace.Damage(true, cause, enemyKind, elite, modifier, hullBefore, shieldBefore, _hull, _shield, false);"
+    assert health.count(hook) == 1
+    at = health.index(hook)
+    assert health.index(log) < at < health.index("_game.NotifyPlayerDestroyed(cause, enemyKind);")
+    assert health.rfind("#if UNITY_EDITOR", 0, at) > health.rfind("#endif", 0, at)
+    assert health.index("#endif", at) < health.index("_game.NotifyPlayerDestroyed(cause, enemyKind);")
+    assert health.index("if (_dead || amount <= 0 || IsInvulnerable)") < at
+    for name in ("ArenaMechanicsDirector.cs", "ArenaPlasmaVent.cs"):
+        mechanic = (root / "Assets/Scripts/Combat" / name).read_text(encoding="utf-8")
+        assert "ArenaHitProbe.AfterPlayer" not in mechanic
+        assert "ArenaHitProbe.PlayerDamage" not in mechanic
+
+    arena = (root / "Assets/Editor/LongRun/LongRunArenaLog.cs").read_text(encoding="utf-8")
+    live = arena.split("static void OnArenaHit(")[1].split("static int NoteRing(")[0]
+    for mechanical in ("fuel", "vent"):
+        death = "_" + mechanical + "PlayerDeaths += 1;"
+        replay = arena.split("static void Absorb" + mechanical.capitalize() + "Hit(")[1].split("\n        static ")[0]
+        assert death in live and death in replay
+        assert "builder.Append(_" + mechanical + "PlayerDeaths.ToString(CultureInfo.InvariantCulture));" in arena
+        assert "_" + mechanical + "PlayerDeaths = 0;" in arena
+    assert arena.count('builder.Append("\\n- Player deaths: ");') == 2
+
+    proximity = (root / "Assets/Editor/LongRun/LongRunArenaDetonationLog.cs").read_text(encoding="utf-8")
+    for token in ("cellPosition", "enemiesWithin6_5m", "bossesWithin6_5m", "ProximityRadius = 6.5f",
+                  "BeforeUpdates", "AfterUpdates", "enemy.CurrentHp > 0"):
+        assert token in proximity, token
+    assert "ObserveDetonationHit(sample);" in live
+    assert "AbsorbDetonation(line);" in arena
+    assert "AppendDetonationSummary(builder);" in arena
+
+    dotnet = find_dotnet()
+    assert dotnet, "dotnet missing"
+    with tempfile.TemporaryDirectory() as folder:
+        work = Path(folder)
+        (work / "ArenaHitProbe.cs").write_text(
+            (root / "Assets/Scripts/Combat/ArenaHitProbe.cs").read_text(encoding="utf-8"), encoding="utf-8")
+        causes = (root / "Assets/Scripts/Core/DamageCause.cs").read_text(encoding="utf-8")
+        cause_enum = causes[causes.index("public enum DamageCause"):]
+        cause_enum = cause_enum[:cause_enum.index("}") + 1]
+        (work / "DamageCause.cs").write_text(
+            "namespace AsteroidsGoneRogue { " + cause_enum + " }", encoding="utf-8")
+        (work / "Program.cs").write_text(r"""
+using System;
+using System.Collections.Generic;
+using AsteroidsGoneRogue;
+
+class Program
+{
+    static void Check(bool ok, string why)
+    {
+        if (!ok) throw new Exception(why);
+    }
+
+    static int Main()
+    {
+        var samples = new List<ArenaHitProbe.Sample>();
+        var ship = new ShipHealth();
+        ArenaHitProbe.PlayerDamage(DamageCause.FuelCell, ship, 1, 0, 0, 0);
+        Check(samples.Count == 0, "disarmed");
+        ArenaHitProbe.Hit = samples.Add;
+
+        // Lethal hits followed by an immediate respawn, as in both recorded runs.
+        foreach (var cause in new[] { DamageCause.FuelCell, DamageCause.PlasmaVent })
+        {
+            ship.Hull = 0;
+            ArenaHitProbe.PlayerDamage(cause, ship, 1, 0, ship.Hull, 0);
+            ship.Hull = 4;
+            ship.Shield = 1;
+        }
+        Check(samples.Count == 2, "lethal hits");
+        Check(samples[0].Source == "cell" && samples[1].Source == "vent", "causes");
+        Check(samples[0].Killed && samples[1].Killed, "deaths");
+        Check(samples[0].Damage == 1 && samples[1].Damage == 1, "lethal damage");
+
+        ArenaHitProbe.PlayerDamage(DamageCause.FuelCell, ship, 3, 1, 3, 0);
+        ArenaHitProbe.PlayerDamage(DamageCause.PlasmaVent, ship, 3, 0, 2, 0);
+        ArenaHitProbe.PlayerDamage(DamageCause.EnemyContact, ship, 1, 0, 0, 0);
+        ArenaHitProbe.PlayerDamage(DamageCause.AsteroidCollision, ship, 1, 0, 0, 0);
+        Check(samples.Count == 4, "nonlethal and unrelated hits");
+        Check(!samples[2].Killed && !samples[3].Killed, "nonlethal");
+        Check(samples[2].Damage == 1 && samples[3].Damage == 1, "shield and hull");
+        Check(samples.TrueForAll(x => x.Target == "player"), "target");
+        ArenaHitProbe.Hit = null;
+        return 0;
+    }
+}
+
+namespace UnityEngine
+{
+    public class Object
+    {
+        public int GetEntityId() { return 1; }
+    }
+}
+
+namespace AsteroidsGoneRogue
+{
+    public class ShipHealth : UnityEngine.Object { public int Hull; public int Shield; }
+    public class EnemySeeker : UnityEngine.Object { public int CurrentHp; }
+    public class Asteroid : UnityEngine.Object { public int HitsRemaining; }
+}
+""", encoding="utf-8")
+        (work / "probe.csproj").write_text(
+            '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType>'
+            '<TargetFramework>net8.0</TargetFramework><ImplicitUsings>disable</ImplicitUsings>'
+            '</PropertyGroup></Project>\n', encoding="utf-8")
+        env = dict(os.environ)
+        env["DOTNET_ROOT"] = str(Path(dotnet).resolve().parent)
+        env["PATH"] = str(Path(dotnet).resolve().parent) + os.pathsep + env.get("PATH", "")
+        run = subprocess.run(
+            [dotnet, "run", "--project", str(work / "probe.csproj"), "-v", "q"],
+            cwd=work, env=env, capture_output=True, text=True)
+        assert run.returncode == 0, (run.stdout + run.stderr).strip()
+
+
 def test_longrun_arena_lift() -> None:
     """Arena Lift harness logs W1-W3 evidence and keeps the pilot on player inputs."""
     from pathlib import Path
@@ -22754,7 +22880,8 @@ def test_longrun_arena_lift() -> None:
     boss = (editor / "LongRunBossLog.cs").read_text(encoding="utf-8")
     assert "public static System.Action<Sample> Hit;" in probe
     assert "AfterEnemy" in director and "AfterEnemy" in plasma
-    assert "AfterAsteroid" in director and "AfterPlayer" in director and "AfterPlayer" in plasma
+    assert "AfterAsteroid" in director
+    _assert_arena_player_probe(root)
     assert "HitsRemaining" in rock
     assert "OnArenaHit" in arena and "ArenaHitProbe.Hit" in arena
     assert "CountEnemyDrops" not in arena.split("static int NoteFuel")[1].split("static int NoteVents")[0]
