@@ -64,7 +64,7 @@ namespace AsteroidsGoneRogue
             _metaHeader.color = UiTheme.Primary;
             _metaMissing = CreateText("MetaMissing", canvasGo.transform, body, 16, TextAnchor.MiddleRight, FontStyle.Bold);
             Stretch(_metaMissing.rectTransform, new Vector2(0.48f, 0.78f), new Vector2(0.78f, 0.86f));
-            _metaMissing.color = UiTheme.Danger;
+            _metaMissing.color = UiTheme.DangerInk;
             _metaHint = CreateText("MetaHint", canvasGo.transform, body, 14, TextAnchor.MiddleLeft, FontStyle.Normal);
             Stretch(_metaHint.rectTransform, new Vector2(0.22f, 0.14f), new Vector2(0.78f, 0.20f));
             _metaHint.color = UiTheme.FooterHint;
@@ -124,7 +124,7 @@ namespace AsteroidsGoneRogue
                     TextAnchor.MiddleCenter,
                     FontStyle.Bold);
                 Stretch(missing.rectTransform, new Vector2(0.06f, 0.46f), new Vector2(0.94f, 0.94f));
-                missing.color = UiTheme.Danger;
+                missing.color = UiTheme.DangerInk;
                 missing.raycastTarget = false;
                 missing.horizontalOverflow = HorizontalWrapMode.Wrap;
                 missing.verticalOverflow = VerticalWrapMode.Truncate;

@@ -15,7 +15,12 @@ namespace AsteroidsGoneRogue
         public const string PrimaryHex = "#D4A04A";
         public const string SecondaryHex = "#6AA8C8";
         public const string AccentHex = "#C8CED6";
-        public const string DangerHex = "#B85A28";
+        public const string DangerHex = "#C2453A";
+        /// <summary>
+        /// Carmine lifted toward white so Danger labels keep ≥4.5:1 on Surface
+        /// and Surface2. The token itself stays the style-guide hex.
+        /// </summary>
+        public const float DangerInkLift = 0.22f;
         public const string DisabledHex = "#3A4450";
         public const string FocusHex = "#E8C878";
 
@@ -80,6 +85,10 @@ namespace AsteroidsGoneRogue
         public static readonly Color Secondary = Parse(SecondaryHex);
         public static readonly Color Accent = Parse(AccentHex);
         public static readonly Color Danger = Parse(DangerHex);
+        public static Color DangerInk
+        {
+            get { return Brighten(Danger, DangerInkLift); }
+        }
         public static readonly Color DisabledRgb = Parse(DisabledHex);
         public static readonly Color Focus = Parse(FocusHex);
         public static readonly Color ShopLockedText = Parse(ShopLockedTextHex);

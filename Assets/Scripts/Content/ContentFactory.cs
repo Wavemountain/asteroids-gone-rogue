@@ -3365,15 +3365,25 @@ namespace AsteroidsGoneRogue
 
         public void TickWorldGuardianLook(Transform root, int phase)
         {
-            if (root == null || phase < 2)
+            if (root == null)
+            {
+                return;
+            }
+
+            if (phase >= 1)
+            {
+                LockGuardianLateHull(root, phase);
+            }
+
+            if (phase < 2)
             {
                 return;
             }
 
             float pulse = WorldArenaPalette.GuardianCorePulse(Time.unscaledTime, SettingsState.ReduceEffectsEnabled);
-            float coreR = ClampEmit((240f / 255f) * pulse, PostGrade.ClampFull);
-            float coreG = ClampEmit((90f / 255f) * pulse, PostGrade.ClampFull);
-            float coreB = ClampEmit((64f / 255f) * pulse, PostGrade.ClampFull);
+            float coreR = ClampEmit(WorldArenaPalette.GuardianCoreR * pulse, PostGrade.ClampFull);
+            float coreG = ClampEmit(WorldArenaPalette.GuardianCoreG * pulse, PostGrade.ClampFull);
+            float coreB = ClampEmit(WorldArenaPalette.GuardianCoreB * pulse, PostGrade.ClampFull);
             Color emit = new Color(coreR, coreG, coreB, 1f);
             Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < renderers.Length; i++)
@@ -3402,6 +3412,81 @@ namespace AsteroidsGoneRogue
                     {
                         material.SetColor("_EmissionColor", emit);
                     }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Phases 2-3 keep the dressed graphite hull. A leftover property-block
+        /// _Color from the phase stagger flash, or a later emission block, must
+        /// not replace that albedo. Flash itself is left alone while it plays.
+        /// Hull emission stays the dressed ×0.35 material value.
+        /// </summary>
+        private void LockGuardianLateHull(Transform root, int phase)
+        {
+            if (root == null || phase < 1)
+            {
+                return;
+            }
+
+            if (MeshHitFlash.IsFlashing(root))
+            {
+                return;
+            }
+
+            float hullR;
+            float hullG;
+            float hullB;
+            float hullMetallic;
+            float hullSmooth;
+            WorldArenaPalette.GuardianHullPaint(phase, out hullR, out hullG, out hullB, out hullMetallic, out hullSmooth);
+            Color graphite = new Color(hullR, hullG, hullB, 1f);
+
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (renderer == null || renderer.gameObject.name == "ContactBlob")
+                {
+                    continue;
+                }
+
+                Material[] slots = renderer.sharedMaterials;
+                if (slots == null)
+                {
+                    continue;
+                }
+
+                string part = renderer.gameObject.name;
+                bool hull = false;
+                for (int slot = 0; slot < slots.Length; slot++)
+                {
+                    Material material = slots[slot];
+                    if (material == null)
+                    {
+                        continue;
+                    }
+
+                    string slotName = material.name;
+                    if (GuardianCoreSlot(part, slotName) || GuardianTrimSlot(part, slotName))
+                    {
+                        continue;
+                    }
+
+                    hull = true;
+                    if (material.HasProperty("_Color"))
+                    {
+                        material.SetColor("_Color", graphite);
+                    }
+                    else
+                    {
+                        material.color = graphite;
+                    }
+                }
+
+                if (hull)
+                {
+                    renderer.SetPropertyBlock(null);
                 }
             }
         }
@@ -3440,9 +3525,9 @@ namespace AsteroidsGoneRogue
             if (phase >= 2)
             {
                 float pulse = WorldArenaPalette.GuardianCorePulse(Time.unscaledTime, SettingsState.ReduceEffectsEnabled);
-                coreEmitR = (240f / 255f) * pulse;
-                coreEmitG = (90f / 255f) * pulse;
-                coreEmitB = (64f / 255f) * pulse;
+                coreEmitR = WorldArenaPalette.GuardianCoreR * pulse;
+                coreEmitG = WorldArenaPalette.GuardianCoreG * pulse;
+                coreEmitB = WorldArenaPalette.GuardianCoreB * pulse;
             }
 
             float clamp = PostGrade.ClampFull;
@@ -3520,26 +3605,38 @@ namespace AsteroidsGoneRogue
             }
 
             Material material = new Material(shader);
+            float hullR;
+            float hullG;
+            float hullB;
+            float hullMetallic;
+            float hullSmooth;
+            float trimR;
+            float trimG;
+            float trimB;
+            float trimMetallic;
+            float trimSmooth;
+            WorldArenaPalette.GuardianHullPaint(phase, out hullR, out hullG, out hullB, out hullMetallic, out hullSmooth);
+            WorldArenaPalette.GuardianTrimPaint(phase, out trimR, out trimG, out trimB, out trimMetallic, out trimSmooth);
             if (coreSlot)
             {
                 material.name = "Mat_WG_Core";
-                material.color = new Color(WorldArenaPalette.GuardianTrimR, WorldArenaPalette.GuardianTrimG, WorldArenaPalette.GuardianTrimB, 1f);
-                material.SetFloat("_Metallic", WorldArenaPalette.GuardianTrimMetallic);
-                material.SetFloat("_Glossiness", WorldArenaPalette.GuardianTrimSmooth);
+                material.color = new Color(trimR, trimG, trimB, 1f);
+                material.SetFloat("_Metallic", trimMetallic);
+                material.SetFloat("_Glossiness", trimSmooth);
             }
             else if (trimSlot)
             {
                 material.name = "Mat_WG_Trim";
-                material.color = new Color(WorldArenaPalette.GuardianTrimR, WorldArenaPalette.GuardianTrimG, WorldArenaPalette.GuardianTrimB, 1f);
-                material.SetFloat("_Metallic", WorldArenaPalette.GuardianTrimMetallic);
-                material.SetFloat("_Glossiness", WorldArenaPalette.GuardianTrimSmooth);
+                material.color = new Color(trimR, trimG, trimB, 1f);
+                material.SetFloat("_Metallic", trimMetallic);
+                material.SetFloat("_Glossiness", trimSmooth);
             }
             else
             {
                 material.name = "Mat_WG_Hull";
-                material.color = new Color(WorldArenaPalette.GuardianHullR, WorldArenaPalette.GuardianHullG, WorldArenaPalette.GuardianHullB, 1f);
-                material.SetFloat("_Metallic", WorldArenaPalette.GuardianHullMetallic);
-                material.SetFloat("_Glossiness", WorldArenaPalette.GuardianHullSmooth);
+                material.color = new Color(hullR, hullG, hullB, 1f);
+                material.SetFloat("_Metallic", hullMetallic);
+                material.SetFloat("_Glossiness", hullSmooth);
             }
 
             if (material.HasProperty("_RimColor"))

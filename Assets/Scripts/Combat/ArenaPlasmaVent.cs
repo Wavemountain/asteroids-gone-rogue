@@ -119,7 +119,7 @@ namespace AsteroidsGoneRogue
 
             if (_telegraphRenderer != null && _telegraphMat != null)
             {
-                Color color = active ? ArenaMechanicsLook.Crimson : ArenaMechanicsLook.Amber;
+                Color color = active ? ArenaMechanicsLook.Crimson : ArenaMechanicsLook.VentWarn;
                 _telegraphMat.color = color;
                 _telegraphMat.SetColor("_EmissionColor", color * (active ? 0.70f : 0.55f));
             }

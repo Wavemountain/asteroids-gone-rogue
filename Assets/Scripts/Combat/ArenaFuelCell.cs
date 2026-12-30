@@ -110,7 +110,7 @@ namespace AsteroidsGoneRogue
                 return;
             }
 
-            Color emit = hit ? ArenaMechanicsLook.Amber : ArenaMechanicsLook.Crimson;
+            Color emit = hit ? ArenaMechanicsLook.WarmWhite : ArenaMechanicsLook.Crimson;
             for (int i = 0; i < _renderers.Length; i++)
             {
                 if (_renderers[i] == null)
