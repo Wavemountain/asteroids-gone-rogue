@@ -10163,6 +10163,7 @@ def main() -> int:
     test_medal_ticker_readable()
     test_hud_world_wave_label()
     test_play_world_flash_hud_band()
+    test_death_cause_on_screen()
     test_w2_floor_marks()
     test_wave_summary_and_hangar_hud()
     test_premium_050_look()
@@ -18367,6 +18368,214 @@ def test_play_world_flash_hud_band() -> None:
     hangar_place = ui.split("private void PlaceHangarWorldBadge()")[1].split("private void PlacePlayWorldBadge()")[0]
     assert "HangarWorldMin" in hangar_place and "HangarWorldMax" in hangar_place
     assert "PlacePlayWorldBadge()" in boss
+
+
+def test_death_cause_on_screen() -> None:
+    """Life loss shows KillerLine on a centred 28 px band, not the medal beat."""
+    import os
+    import re
+    import shutil
+    import subprocess
+    import textwrap
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    cause = (root / "Assets/Scripts/Core/DamageCause.cs").read_text(encoding="utf-8")
+    loc = (root / "Assets/Scripts/Core/Loc.cs").read_text(encoding="utf-8")
+    layout = (root / "Assets/Scripts/Core/PlayHudLayout.cs").read_text(encoding="utf-8")
+    hangar = (root / "Assets/Scripts/Core/HangarHudLayout.cs").read_text(encoding="utf-8")
+    manager = (root / "Assets/Scripts/Core/GameManager.cs").read_text(encoding="utf-8")
+
+    lost = ui.split("public void AnnounceLifeLost(int livesLeft, string deathCard)")[1].split("public void AnnounceAchievement(")[0]
+    assert "AnnounceMedalBeat" not in lost
+    assert "ShowDeathCause(deathCard)" in lost
+    assert "_deathCauseText" in ui
+    assert "PlayHudLayout.DeathCauseFont" in ui
+    assert "PlayHudLayout.DeathCauseSeconds" in ui
+    assert "Time.unscaledTime + PlayHudLayout.DeathCauseSeconds" in ui
+    assert "TickDeathCause()" in ui
+    show = ui.split("private void ShowDeathCause(string deathCard)")[1].split("private void HideDeathCause()")[0]
+    assert "TryKiller" in show or "KillerLine" in show
+    tick = ui.split("private void TickDeathCause()")[1].split("private void PlaceDeathCause()")[0]
+    assert "PingPong" not in tick
+    assert "PlayHudLayout.DeathCauseFont" in tick
+    place = ui.split("private void PlaceDeathCause()")[1].split("public void AnnounceAchievement(")[0]
+    assert "PlayHudLayout.DeathCauseMinX" in place
+    assert "PlayHudLayout.DeathCauseMaxX" in place
+    assert "PlayHudLayout.DeathCauseMinY" in place
+    assert "PlayHudLayout.DeathCauseMaxY" in place
+    assert "TextAnchor.MiddleCenter" in place
+    apply = ui.split("public void ApplyPlayHudLayout(int width, int height)")[1].split("public void RefitPlayHint()")[0]
+    assert "PlaceDeathCause()" in apply
+    assert 'CreateText("DeathCause"' in ui
+    built = ui.split('CreateText("DeathCause"')[1].split("_deathFlash")[0]
+    assert "PlayHudLayout.DeathCauseFont" in built
+    assert "SetActive(false)" in built
+
+    killer = cause.split("public string KillerLine()")[1].split("public string LastHitsLine()")[0]
+    assert "TryKiller" in killer
+    assert '"fail.killed"' in killer
+    assert "Killed by:" in killer
+    assert '{ "fail.killed", "Dödad av:' in loc
+    assert "Hits.CardText()" in manager
+    assert "AnnounceLifeLost(_session.Lives, _session.DeathCard)" in manager
+
+    def const(name: str, source: str = layout) -> float:
+        match = re.search(rf"public const float {name} = ([0-9.]+)f;", source)
+        assert match, name
+        return float(match.group(1))
+
+    assert "public const int DeathCauseFont = 28;" in layout
+    assert "public const float DeathCauseSeconds = 2.5f;" in layout
+    band = (
+        const("DeathCauseMinX"),
+        const("DeathCauseMinY"),
+        const("DeathCauseMaxX"),
+        const("DeathCauseMaxY"),
+    )
+    assert band[0] < 0.5 < band[2]
+    assert abs((band[0] + band[2]) * 0.5 - 0.5) < 1e-6
+    flash = (
+        const("WorldFlashMinX") if "public const float WorldFlashMinX = Left;" not in layout else const("Left"),
+        const("WorldFlashMinY"),
+        const("WorldFlashMaxX"),
+        const("WorldFlashMaxY"),
+    )
+    medal = (0.490, 0.950, 0.738, 0.998)
+    assert "MedalRow = new ScreenBand(0.490f" in hangar
+    health = (const("Left"), const("HealthMinY"), const("NarrowCap"), const("HealthMaxY"))
+    doctrine = (const("DoctrineMinX"), const("DoctrineMinY"), const("DoctrineMaxX"), const("DoctrineMaxY"))
+    hint = (const("PlayHintMinX"), const("PlayHintMinY"), const("PlayHintMaxX"), const("PlayHintMaxY"))
+    utility = (const("UtilityMinX"), const("UtilityMinY"), const("UtilityMaxX"), const("UtilityMaxY"))
+    abort = (const("AbortMinX"), const("AbortMinY"), const("AbortMaxX"), const("AbortMaxY"))
+    boss = (0.27, const("BossMinY"), 0.73, const("BossMaxY"))
+    for name, other in (
+        ("flash", flash),
+        ("medal", medal),
+        ("health", health),
+        ("doctrine", doctrine),
+        ("hint", hint),
+        ("utility", utility),
+        ("abort", abort),
+        ("boss", boss),
+    ):
+        assert not _rects_overlap(band, other), name
+    assert band[1] > const("DoctrineMaxY")
+    assert band[3] < const("WorldFlashMinY")
+    assert "DeathCauseClearsHud()" in layout
+    assert "if (!DeathCauseClearsHud())" in layout
+    assert "DeathCauseGlyphFits(1080f)" in layout
+    assert "DeathCauseGlyphFits(1440f)" in layout
+
+    for width, height in ((1920, 1080), (3440, 1440)):
+        scale = _canvas_scale(width, height)
+        canvas_w = width / scale
+        canvas_h = height / scale
+        band_w = (band[2] - band[0]) * canvas_w
+        band_h = (band[3] - band[1]) * canvas_h
+        assert 2.0 * 28.0 * 1.2 <= band_h + 2.0, (width, height, band_h)
+        killer_sv = "Dödad av: Bossväktarens bult (våg 35, värld 7) — skrov 3"
+        killer_en = "Killed by: Boss Guardian bolt (wave 35, world 7) — hull 3"
+        hits_sv = "Senaste träffar: Bossväktarens bult 3  ·  Brute-rusning 2  ·  Plasmaventil 1"
+        hits_en = "Last hits: Boss Guardian bolt 3  ·  Brute charge 2  ·  Plasma vent 1"
+        for line in (killer_sv, killer_en, hits_sv, hits_en):
+            assert _kenney_future_width(line, 28) <= band_w + 0.5, (width, height, line, band_w)
+
+    from roslyn_core_check import find_dotnet
+
+    dotnet = find_dotnet()
+    assert dotnet, "death-cause tests need dotnet"
+    work = Path(os.environ.get("TMPDIR", "/tmp")) / "agr-death-cause"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    shutil.copyfile(root / "Tools/roslyn/UnityStub.cs", work / "UnityStub.cs")
+    shutil.copyfile(root / "Assets/Scripts/Core/Loc.cs", work / "Loc.cs")
+    shutil.copyfile(root / "Assets/Scripts/Core/DamageCause.cs", work / "DamageCause.cs")
+    shutil.copyfile(root / "Assets/Scripts/Player/FireMode.cs", work / "FireMode.cs")
+    shutil.copyfile(root / "Assets/Scripts/Core/PlayHudLayout.cs", work / "PlayHudLayout.cs")
+    shutil.copyfile(root / "Assets/Scripts/Core/HangarHudLayout.cs", work / "HangarHudLayout.cs")
+    shutil.copyfile(root / "Assets/Scripts/Core/GamePhase.cs", work / "GamePhase.cs")
+    program = textwrap.dedent(
+        r'''
+        using System;
+        using AsteroidsGoneRogue;
+
+        namespace AsteroidsGoneRogue
+        {
+            public enum EnemyKind
+            {
+                Mid01,
+                Scout,
+                Gunner,
+                Drone,
+                Bomber,
+                Sniper,
+                SwarmPod,
+                Brute,
+                Swarm,
+                Swarmling
+            }
+        }
+
+        class Program
+        {
+            static void Main()
+            {
+                DamageCauseLog log = new DamageCauseLog();
+                log.Record(DamageCause.EnemyBolt, EnemyKind.Gunner, 1, 1, 15, 2, false, false, "");
+                DamageHit killer;
+                if (!log.TryKiller(out killer)) throw new Exception("killer");
+                Loc.SetLanguage(GameLanguage.English);
+                string english = log.KillerLine();
+                if (english.IndexOf("Killed by:") != 0) throw new Exception(english);
+                Loc.SetLanguage(GameLanguage.Swedish);
+                string swedish = log.KillerLine();
+                if (swedish.IndexOf("Dödad av:") != 0) throw new Exception(swedish);
+                if (!PlayHudLayout.DeathCauseClearsHud()) throw new Exception("band");
+                if (!PlayHudLayout.SelfCheck()) throw new Exception("hud");
+                Console.WriteLine("death-cause-ok");
+            }
+        }
+        '''
+    )
+    (work / "Program.cs").write_text(program, encoding="utf-8")
+    (work / "deathcause.csproj").write_text(
+        "\n".join(
+            (
+                '<Project Sdk="Microsoft.NET.Sdk">',
+                "  <PropertyGroup>",
+                "    <OutputType>Exe</OutputType>",
+                "    <TargetFramework>net8.0</TargetFramework>",
+                "    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>",
+                "    <Nullable>disable</Nullable>",
+                "    <ImplicitUsings>disable</ImplicitUsings>",
+                "  </PropertyGroup>",
+                "  <ItemGroup>",
+                '    <Compile Include="UnityStub.cs" />',
+                '    <Compile Include="Loc.cs" />',
+                '    <Compile Include="DamageCause.cs" />',
+                '    <Compile Include="FireMode.cs" />',
+                '    <Compile Include="PlayHudLayout.cs" />',
+                '    <Compile Include="HangarHudLayout.cs" />',
+                '    <Compile Include="GamePhase.cs" />',
+                '    <Compile Include="Program.cs" />',
+                "  </ItemGroup>",
+                "</Project>",
+                "",
+            )
+        ),
+        encoding="utf-8",
+    )
+    built = subprocess.run(
+        [dotnet, "run", "--project", str(work / "deathcause.csproj"), "-nologo"],
+        cwd=work,
+        capture_output=True,
+        text=True,
+    )
+    assert built.returncode == 0, built.stdout + built.stderr
+    assert "death-cause-ok" in built.stdout
 
 
 def test_w2_floor_marks() -> None:
