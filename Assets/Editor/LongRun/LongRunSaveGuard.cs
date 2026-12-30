@@ -27,6 +27,11 @@ namespace AsteroidsGoneRogue.EditorTools
             "meta_save.json.tmp",
         };
 
+        public static bool ProfileNameOk(string name)
+        {
+            return LongRunArgs.ProfileNameOk(name);
+        }
+
         public static bool ProfileIsIsolated(string liveDir, string profileDir)
         {
             if (string.IsNullOrEmpty(liveDir) || string.IsNullOrEmpty(profileDir))

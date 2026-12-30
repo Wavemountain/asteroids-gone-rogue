@@ -130,6 +130,79 @@ namespace AsteroidsGoneRogue.EditorTools
 
         public static void Capture(string backupJson)
         {
+            CaptureEntries(backupJson);
+            WriteDurable(MarkerPath(), Path.GetFullPath(backupJson) + "\n");
+        }
+
+        /// <summary>
+        /// Snapshot the watched keys without touching the unrestored marker.
+        /// Used to persist an isolated test profile after the live backup.
+        /// </summary>
+        public static void CaptureSnapshot(string snapshotJson)
+        {
+            CaptureEntries(snapshotJson);
+        }
+
+        /// <summary>
+        /// Apply a previously captured snapshot. Does not clear the live
+        /// unrestored marker. Fail closed: a rejected file writes nothing.
+        /// </summary>
+        public static bool ApplySnapshot(string snapshotPath, out string detail)
+        {
+            detail = string.Empty;
+            if (!File.Exists(snapshotPath))
+            {
+                detail = "snapshot missing";
+                return false;
+            }
+
+            List<PrefEntry> saved;
+            string rejected = RejectReason(File.ReadAllText(snapshotPath), out saved);
+            if (rejected.Length > 0)
+            {
+                detail = rejected;
+                return false;
+            }
+
+            for (int index = 0; index < saved.Count; index++)
+            {
+                Apply(saved[index]);
+            }
+
+            PlayerPrefs.Save();
+            for (int index = 0; index < saved.Count; index++)
+            {
+                PrefEntry prior = saved[index];
+                PrefEntry now = ReadKey(prior.Name);
+                string status = Verify(prior.Exists, prior.Type, prior.Value, now.Exists, now.Type, now.Value);
+                if (status != "MATCH")
+                {
+                    detail = prior.Name + " " + status;
+                    return false;
+                }
+            }
+
+            detail = "MATCH";
+            return true;
+        }
+
+        /// <summary>
+        /// Delete every watched key so a fresh test profile starts empty.
+        /// Live keys must already be backed up.
+        /// </summary>
+        public static void ClearWatched()
+        {
+            string[] names = KeyNames();
+            for (int index = 0; index < names.Length; index++)
+            {
+                PlayerPrefs.DeleteKey(names[index]);
+            }
+
+            PlayerPrefs.Save();
+        }
+
+        static void CaptureEntries(string backupJson)
+        {
             string[] names = KeyNames();
             PrefEntry[] entries = new PrefEntry[names.Length];
             for (int index = 0; index < names.Length; index++)
@@ -147,8 +220,6 @@ namespace AsteroidsGoneRogue.EditorTools
             {
                 throw new IOException("prefs backup reread mismatch");
             }
-
-            WriteDurable(MarkerPath(), Path.GetFullPath(backupJson) + "\n");
         }
 
         public static bool RestoreAndVerify(string backupPath, out string reportPath)
