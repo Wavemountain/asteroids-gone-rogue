@@ -588,6 +588,7 @@ namespace AsteroidsGoneRogue
             { "ui.retry_wave", "Retry Wave" },
             { "ui.credits_line", "Credits: {0}" },
             { "ui.hud_fire", "\nFire {0}" },
+            { "ui.life_lost", "LIFE LOST  ·  {0} left" },
             { "ui.slot_primary", "PRIMARY" },
             { "ui.unmute", "Unmute" },
             { "ui.locked", "LOCKED" },

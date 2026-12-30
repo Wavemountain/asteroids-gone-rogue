@@ -81,6 +81,21 @@ namespace AsteroidsGoneRogue
         public const float WorldWaveGap = 0.008f;
         public const float WorldWaveHeight = 0.032f;
         public const float MedalRowMinX = 0.490f;
+        // Centred death-cause line. Under the ship, above the lower HUD
+        // (doctrine 0.255, tutorial banner 0.30) and below wave-clear 0.64.
+        // Wide enough for fail.killed and fail.last_hits at 28 px.
+        public const float DeathCauseMinX = 0.08f;
+        public const float DeathCauseMaxX = 0.92f;
+        public const float DeathCauseMinY = 0.318f;
+        public const float DeathCauseMaxY = 0.410f;
+        public const int DeathCauseFont = 28;
+        public const float DeathCauseSeconds = 2.5f;
+        public const float DeathCauseLines = 2f;
+        public const float TutorialBannerMinX = 0.16f;
+        public const float TutorialBannerMinY = 0.18f;
+        public const float TutorialBannerMaxX = 0.62f;
+        public const float TutorialBannerMaxY = 0.30f;
+        public const float WaveClearScoreMinY = 0.64f;
 
         public static float ColumnMaxX(float screenWidth)
         {
@@ -175,6 +190,16 @@ namespace AsteroidsGoneRogue
             }
 
             if (!WorldFlashClearsHud())
+            {
+                return false;
+            }
+
+            if (!DeathCauseGlyphFits(800f) || !DeathCauseGlyphFits(1080f) || !DeathCauseGlyphFits(1440f))
+            {
+                return false;
+            }
+
+            if (!DeathCauseClearsHud())
             {
                 return false;
             }
@@ -462,6 +487,138 @@ namespace AsteroidsGoneRogue
                 {
                     return false;
                 }
+            }
+
+            return true;
+        }
+
+        public static bool DeathCauseGlyphFits(float screenHeight)
+        {
+            float band = (DeathCauseMaxY - DeathCauseMinY) * screenHeight;
+            float preferred = DeathCauseLines * DeathCauseFont * HangarHudLayout.TextLineFactor;
+            return preferred <= band + HangarHudLayout.TextSlopPx;
+        }
+
+        public static bool DeathCauseClearsHud()
+        {
+            if (!InsideUnit(DeathCauseMinX, DeathCauseMinY, DeathCauseMaxX, DeathCauseMaxY))
+            {
+                return false;
+            }
+
+            if (!Stacked(DoctrineMaxY, DeathCauseMinY) || !Stacked(TutorialBannerMaxY, DeathCauseMinY))
+            {
+                return false;
+            }
+
+            if (!Stacked(DeathCauseMaxY, WaveClearScoreMinY) || !Stacked(DeathCauseMaxY, WorldFlashMinY))
+            {
+                return false;
+            }
+
+            if (!Stacked(BossMaxY, DeathCauseMinY) || !Stacked(HealthMaxY, DeathCauseMinY))
+            {
+                return false;
+            }
+
+            if (Overlaps(DeathCauseMinX, DeathCauseMinY, DeathCauseMaxX, DeathCauseMaxY, WorldFlashMinX, WorldFlashMinY, WorldFlashMaxX, WorldFlashMaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(DeathCauseMinX, DeathCauseMinY, DeathCauseMaxX, DeathCauseMaxY, MedalRowMinX, HangarHudLayout.MedalRow.MinY, HangarHudLayout.MedalRow.MaxX, HangarHudLayout.MedalRow.MaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(DeathCauseMinX, DeathCauseMinY, DeathCauseMaxX, DeathCauseMaxY, HangarHudLayout.MedalRow.MinX, HangarHudLayout.MedalRow.MinY, HangarHudLayout.MedalRow.MaxX, HangarHudLayout.MedalRow.MaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(DeathCauseMinX, DeathCauseMinY, DeathCauseMaxX, DeathCauseMaxY, Left, CaptionMinY, NarrowCap, CaptionMaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(DeathCauseMinX, DeathCauseMinY, DeathCauseMaxX, DeathCauseMaxY, Left, ScoreMinY, NarrowCap, ScoreMaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(DeathCauseMinX, DeathCauseMinY, DeathCauseMaxX, DeathCauseMaxY, PlayHintMinX, PlayHintMinY, PlayHintMaxX, PlayHintMaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(DeathCauseMinX, DeathCauseMinY, DeathCauseMaxX, DeathCauseMaxY, UtilityMinX, UtilityMinY, UtilityMaxX, UtilityMaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(DeathCauseMinX, DeathCauseMinY, DeathCauseMaxX, DeathCauseMaxY, DoctrineMinX, DoctrineMinY, DoctrineMaxX, DoctrineMaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(DeathCauseMinX, DeathCauseMinY, DeathCauseMaxX, DeathCauseMaxY, AbortMinX, AbortMinY, AbortMaxX, AbortMaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(DeathCauseMinX, DeathCauseMinY, DeathCauseMaxX, DeathCauseMaxY, TutorialBannerMinX, TutorialBannerMinY, TutorialBannerMaxX, TutorialBannerMaxY))
+            {
+                return false;
+            }
+
+            float worldWaveBottom = WorldWaveBottomY();
+            if (Overlaps(DeathCauseMinX, DeathCauseMinY, DeathCauseMaxX, DeathCauseMaxY, Left, worldWaveBottom, HangarHudLayout.WorldWaveMaxX, CaptionMinY - WorldWaveGap))
+            {
+                return false;
+            }
+
+            float[] widths = { 1280f, 1920f, 2560f, 3440f };
+            float[] heights = { 800f, 1080f, 1440f };
+            for (int widthIndex = 0; widthIndex < widths.Length; widthIndex++)
+            {
+                float barMin;
+                float barMax;
+                BarX(widths[widthIndex], out barMin, out barMax);
+                if (Overlaps(DeathCauseMinX, DeathCauseMinY, DeathCauseMaxX, DeathCauseMaxY, barMin, HealthMinY, barMax, HealthMaxY))
+                {
+                    return false;
+                }
+
+                if (Overlaps(DeathCauseMinX, DeathCauseMinY, DeathCauseMaxX, DeathCauseMaxY, barMin, BossMinY, barMax, BossMaxY))
+                {
+                    return false;
+                }
+
+                float column = ColumnMaxX(widths[widthIndex]);
+                if (Overlaps(DeathCauseMinX, DeathCauseMinY, DeathCauseMaxX, DeathCauseMaxY, Left, HealthMinY, column, HealthMaxY))
+                {
+                    return false;
+                }
+            }
+
+            for (int heightIndex = 0; heightIndex < heights.Length; heightIndex++)
+            {
+                if (!DeathCauseGlyphFits(heights[heightIndex]))
+                {
+                    return false;
+                }
+
+                float gapAboveHud = (DeathCauseMinY - DoctrineMaxY) * heights[heightIndex];
+                float gapBelowWave = (WaveClearScoreMinY - DeathCauseMaxY) * heights[heightIndex];
+                if (gapAboveHud < 4f || gapBelowWave < 4f)
+                {
+                    return false;
+                }
+            }
+
+            if (!DeathCauseGlyphFits(1080f) || !DeathCauseGlyphFits(1440f))
+            {
+                return false;
             }
 
             return true;
