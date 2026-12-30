@@ -6436,6 +6436,11 @@ namespace AsteroidsGoneRogue
                 return ButtonIfActive(_creditsButton);
             }
 
+            if (slot == HangarPadNav.QuitSlot)
+            {
+                return ButtonIfActive(_quitButton);
+            }
+
             if (slot == HangarPadNav.EasySlot)
             {
                 return BezelButton(_easyBezel);
@@ -6619,6 +6624,11 @@ namespace AsteroidsGoneRogue
             if (_creditsButton != null && go == _creditsButton.gameObject)
             {
                 return HangarPadNav.CreditsSlot;
+            }
+
+            if (_quitButton != null && go == _quitButton.gameObject)
+            {
+                return HangarPadNav.QuitSlot;
             }
 
             if (_easyBezel != null && go == _easyBezel.gameObject)

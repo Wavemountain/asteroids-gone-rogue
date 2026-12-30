@@ -94,7 +94,7 @@ namespace AsteroidsGoneRogue
             }
 
             MeshHitFlash flash = target.GetComponent<MeshHitFlash>();
-            return flash != null && flash._until > Time.time;
+            return flash != null && flash._until > Time.unscaledTime;
         }
 
         public static void SyncLook(Transform target)
