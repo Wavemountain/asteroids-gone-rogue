@@ -170,7 +170,7 @@ namespace AsteroidsGoneRogue
                 CombatJuice.ThreatDamaged(transform, false);
                 if (AudioCues.Instance != null)
                 {
-                    AudioCues.Instance.PlayHit();
+                    AudioCues.Instance.PlayHitLayered(EnemyKind.Mid01, true);
                 }
 
                 return;
@@ -230,7 +230,7 @@ namespace AsteroidsGoneRogue
                 }
                 else
                 {
-                    AudioCues.Instance.PlayHit();
+                    AudioCues.Instance.PlayKillLayered(0);
                 }
             }
 

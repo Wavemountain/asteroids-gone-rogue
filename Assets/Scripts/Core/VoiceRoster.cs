@@ -18,8 +18,8 @@ namespace AsteroidsGoneRogue
         public const int CatPickup = 7;
         public const int CatEnemyShot = 8;
         public const int CategoryCount = 9;
-        public const int RealVoiceLimit = 32;
-        public const int SlotSpan = 30;
+        public const int RealVoiceLimit = 48;
+        public const int SlotSpan = 44;
 
         public static int Cap(int category)
         {
@@ -30,12 +30,12 @@ namespace AsteroidsGoneRogue
 
             if (category == CatTell)
             {
-                return 2;
+                return 8;
             }
 
             if (category == CatPlayer)
             {
-                return 2;
+                return 4;
             }
 
             if (category == CatUi)
@@ -45,17 +45,17 @@ namespace AsteroidsGoneRogue
 
             if (category == CatWeapon)
             {
-                return 6;
+                return 12;
             }
 
             if (category == CatDeath)
             {
-                return 6;
+                return 4;
             }
 
             if (category == CatHit)
             {
-                return 4;
+                return 6;
             }
 
             if (category == CatPickup)
@@ -221,22 +221,22 @@ namespace AsteroidsGoneRogue
 
         public static bool SelfCheck()
         {
-            if (CategorySum() != SlotSpan || SlotSpan > RealVoiceLimit || RealVoiceLimit != 32)
+            if (CategorySum() != SlotSpan || SlotSpan > RealVoiceLimit || RealVoiceLimit != 48)
             {
                 return false;
             }
 
-            if (Cap(CatMusic) + Cap(CatTell) + Cap(CatPlayer) + Cap(CatUi) != 9)
+            if (Cap(CatMusic) + Cap(CatTell) + Cap(CatPlayer) + Cap(CatUi) != 17)
             {
                 return false;
             }
 
-            if (Cap(CatWeapon) != 6 || Cap(CatDeath) != 6 || Cap(CatHit) != 4)
+            if (Cap(CatWeapon) != 12 || Cap(CatDeath) != 4 || Cap(CatHit) != 6)
             {
                 return false;
             }
 
-            if (Cap(CatPickup) != 2 || Cap(CatEnemyShot) != 3 || Cap(CatTell) != 2 || Cap(CatPlayer) != 2)
+            if (Cap(CatPickup) != 2 || Cap(CatEnemyShot) != 3 || Cap(CatTell) != 8 || Cap(CatPlayer) != 4)
             {
                 return false;
             }
@@ -275,7 +275,7 @@ namespace AsteroidsGoneRogue
 
             float[] started = new float[SlotSpan];
             float[] until = new float[SlotSpan];
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 6; i++)
             {
                 if (!Admit(CatHit, 1f, 1f, false, started, until))
                 {
@@ -293,7 +293,7 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < 4; i++)
             {
                 if (!Admit(CatDeath, 5f, 2f, true, started, until))
                 {
@@ -326,14 +326,12 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
-            if (!Admit(CatPlayer, 0f, 3f, false, started, until))
+            for (int i = 0; i < 4; i++)
             {
-                return false;
-            }
-
-            if (!Admit(CatPlayer, 0f, 3f, false, started, until))
-            {
-                return false;
+                if (!Admit(CatPlayer, 0f, 3f, false, started, until))
+                {
+                    return false;
+                }
             }
 
             if (Admit(CatPlayer, 0.1f, 1f, false, started, until))
@@ -341,7 +339,7 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < 12; i++)
             {
                 if (!Admit(CatWeapon, 8f, 1f, false, started, until))
                 {

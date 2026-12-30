@@ -13,7 +13,7 @@ namespace AsteroidsGoneRogue
     /// Weapons stay on the 0.43 Kenney pools. Rail charge is phaserUp3,
     /// release is laserLarge_002 plus lowFrequency_explosion_001, doctrine pick is jingles_NES03.
     /// </summary>
-    public sealed class AudioCues : MonoBehaviour
+    public sealed partial class AudioCues : MonoBehaviour
     {
         public const string MuteKey = "agr.audio.mute";
         public const string SfxKey = "agr.audio.sfx";
@@ -333,28 +333,22 @@ namespace AsteroidsGoneRogue
 
         public void PlayShoot()
         {
-            UseVoice(VoiceRoster.CatWeapon, false);
-            AudioClip clip = PickClip(_boltShots);
-            PlayShipShot(
-                clip != null ? clip : _shoot,
-                1f,
-                1f + Random.Range(-BoltPitchJitter, BoltPitchJitter));
+            PlayLayeredShot(FireMode.Bolt, false);
         }
 
         public void PlayShootSpread()
         {
-            UseVoice(VoiceRoster.CatWeapon, false);
-            AudioClip clip = PickClip(_spreadShots);
-            PlayShipShot(
-                clip != null ? clip : (_shootSpread != null ? _shootSpread : _shoot),
-                SpreadShotScale,
-                1f);
+            PlayLayeredShot(FireMode.Spread, false);
         }
 
         public void PlayShootPierce()
         {
-            UseVoice(VoiceRoster.CatWeapon, false);
-            PlayShipShot(_shootPierce != null ? _shootPierce : _shoot, PierceShotScale, 1f);
+            PlayLayeredShot(FireMode.Pierce, false);
+        }
+
+        public void PlayShootLance()
+        {
+            PlayLayeredShot(FireMode.Pierce, true);
         }
 
         public void PlayShootRail()
@@ -445,14 +439,8 @@ namespace AsteroidsGoneRogue
 
         public void PlayRailRelease()
         {
-            AudioClip shot = _railShot != null ? _railShot : _shootPierce;
-            float pitch = ClampShotPitch((RailShotPitch + Random.Range(-RailShotPitchJitter, RailShotPitchJitter)) * ShipPitchMul());
-            UseVoice(VoiceRoster.CatWeapon, true);
-            PlayPitched(shot, ShipShotGain(RailShotScale), pitch);
-            AudioClip thump = _railThump != null ? _railThump : _bruteDeathLayer;
-            UseVoice(VoiceRoster.CatWeapon, true);
-            Play(thump, RailThumpLayerScale);
-            DuckMusic(RailDuckSeconds, RailDuckScale);
+            StopRailCharge();
+            PlayLayeredShot(FireMode.Rail, false);
         }
 
         public void PlayDoctrinePick()
@@ -464,25 +452,17 @@ namespace AsteroidsGoneRogue
 
         public void PlayShootSeeker()
         {
-            UseVoice(VoiceRoster.CatWeapon, false);
-            PlayShipShot(_shootSeeker != null ? _shootSeeker : _shootPierce, SeekerShotScale, 1f);
+            PlayLayeredShot(FireMode.Seeker, false);
         }
 
         public void PlayShootTwin()
         {
-            UseVoice(VoiceRoster.CatWeapon, false);
-            PlayShipShot(_shootEnemy != null ? _shootEnemy : _shoot, 1f, 1f);
-            UseVoice(VoiceRoster.CatWeapon, false);
-            PlayShipShot(_shootTwin != null ? _shootTwin : _shoot, TwinLayerScale, 1f);
+            PlayLayeredShot(FireMode.Twin, false);
         }
 
         public void PlayShootRicochet()
         {
-            UseVoice(VoiceRoster.CatWeapon, false);
-            PlayShipShot(
-                _shootRicochet != null ? _shootRicochet : _shootSpread,
-                RicochetShotScale,
-                1f + Random.Range(-RicochetPitchJitter, RicochetPitchJitter));
+            PlayLayeredShot(FireMode.Ricochet, false);
         }
 
         public void PlayEnemyShoot()
@@ -493,12 +473,7 @@ namespace AsteroidsGoneRogue
 
         public void PlayHit()
         {
-            if (!ClaimHitGap())
-            {
-                return;
-            }
-
-            PlayHitNow();
+            PlayHitLayered(EnemyKind.Mid01, true);
         }
 
         private void PlayHitNow()
@@ -524,6 +499,17 @@ namespace AsteroidsGoneRogue
         }
 
         public void PlayHit(EnemyKind kind)
+        {
+            if (kind == EnemyKind.Brute || kind == EnemyKind.Swarm)
+            {
+                PlayArmorHit();
+                return;
+            }
+
+            PlayHitLayered(kind, false);
+        }
+
+        private void PlayHitLegacy(EnemyKind kind)
         {
             if (!ClaimHitGap())
             {
@@ -561,22 +547,20 @@ namespace AsteroidsGoneRogue
 
         public void PlayAsteroidSplit()
         {
-            UseVoice(VoiceRoster.CatDeath, true);
-            Play(_asteroidSplit);
+            PlayAsteroidSplitLayered();
         }
 
         public void PlayEnemyDeath()
         {
-            UseVoice(VoiceRoster.CatDeath, true);
-            Play(_enemyDeath);
-            if (_enemyDeathPunch != null)
-            {
-                UseVoice(VoiceRoster.CatDeath, true);
-                Play(_enemyDeathPunch, EnemyDeathPunchScale);
-            }
+            PlayKillLayered(1);
         }
 
         public void PlayEnemyDeath(EnemyKind kind)
+        {
+            PlayKillLayered(LookPolish.TierFor((int)kind, false));
+        }
+
+        private void PlayEnemyDeathLegacy(EnemyKind kind)
         {
             if (UsesLightThreatSfx(kind))
             {
@@ -696,8 +680,8 @@ namespace AsteroidsGoneRogue
             }
 
             _armorT = Time.unscaledTime;
-            UseVoice(VoiceRoster.CatPlayer, false);
-            Play(_armorHit, ArmorHitScale);
+            EnsureFeelAudio();
+            PlayLayer(_armorHit, 1.00f, 0.20f, 0f, 0.10f, VoiceRoster.CatHit);
         }
 
         public void PlayPickup(Pickup.Kind kind)
@@ -1543,6 +1527,7 @@ namespace AsteroidsGoneRogue
             }
 
             TickThrust();
+            TickFeelLayers();
             HoldMusicForPause();
             if (_crossfading && !_musicHeld)
             {

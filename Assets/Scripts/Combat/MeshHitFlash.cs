@@ -19,12 +19,21 @@ namespace AsteroidsGoneRogue
         private static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
         private static readonly Color FlashColor = new Color(1f, 0.96f, 0.92f, 1f);
         private static readonly Color FlashEmission = new Color(1.15f, 1.1f, 1.02f, 1f);
+        private static int _activeEnemyFlashes;
 
         private float _until;
+        private float _started;
+        private float _seconds;
+        private float _lastStart = -999f;
+        private bool _counted;
         private Renderer[] _renderers;
         private MaterialPropertyBlock[] _saved;
+        private Color[] _baseColor;
+        private Color[] _baseEmission;
         private Color _tint = FlashColor;
         private Color _emission = FlashEmission;
+        private float _blend = 0.65f;
+        private float _boost = 0.80f;
         private MaterialPropertyBlock _flashBlock;
         private Vector3 _baseScale;
         private bool _scaleCaptured;
@@ -114,6 +123,24 @@ namespace AsteroidsGoneRogue
         public void Begin(Color tint, float seconds)
         {
             RestoreIfExpired();
+            float now = Time.unscaledTime;
+            bool flashing = _until > now;
+            if (flashing)
+            {
+                return;
+            }
+
+            if (now - _lastStart < FeelScale.FlashObjectGap)
+            {
+                return;
+            }
+
+            bool playerOrBoss = IsPlayerOrBoss();
+            if (!playerOrBoss && _activeEnemyFlashes >= FeelScale.FlashObjectCap)
+            {
+                return;
+            }
+
             Renderer[] next = GetComponentsInChildren<Renderer>(true);
             bool reduce = SettingsState.ReduceEffectsEnabled;
             float flashScale = FeelScale.FlashScale(SettingsState.FlashLevelValue);
@@ -123,11 +150,17 @@ namespace AsteroidsGoneRogue
             }
 
             seconds = EffectScale.MeshSeconds(reduce, seconds);
-            bool flashing = _until > Time.time;
             bool listChanged = !SameRenderers(_renderers, next);
             _tint = tint;
             _tint.a *= flashScale;
             _emission = tint * EffectScale.MeshEmission(reduce) * flashScale;
+            _blend = 0.65f * flashScale;
+            _boost = 0.80f * flashScale;
+            if (tint.r > 0.7f && tint.g > 0.75f && tint.b > 0.8f && tint.r < 0.85f)
+            {
+                _blend = 0.50f * flashScale;
+                _boost = 0.60f * flashScale;
+            }
 
             if (flashing && listChanged)
             {
@@ -145,10 +178,19 @@ namespace AsteroidsGoneRogue
                 _renderers = next;
             }
 
-            float until = Time.time + seconds;
+            float until = now + seconds;
             if (until > _until)
             {
                 _until = until;
+            }
+
+            _started = now;
+            _seconds = seconds;
+            _lastStart = now;
+            if (!playerOrBoss && !_counted)
+            {
+                _activeEnemyFlashes++;
+                _counted = true;
             }
 
             Apply(true);
@@ -156,7 +198,7 @@ namespace AsteroidsGoneRogue
 
         public void RebindAfterLookChange()
         {
-            bool flashing = _until > Time.time;
+            bool flashing = _until > Time.unscaledTime;
             if (flashing)
             {
                 Apply(false);
@@ -177,10 +219,15 @@ namespace AsteroidsGoneRogue
 
         private void LateUpdate()
         {
-            if (_until > 0f && Time.time >= _until)
+            if (_until > 0f && Time.unscaledTime >= _until)
             {
                 Apply(false);
                 _until = 0f;
+                ReleaseCount();
+            }
+            else if (_until > Time.unscaledTime)
+            {
+                Apply(true);
             }
 
             TickPop();
@@ -222,6 +269,7 @@ namespace AsteroidsGoneRogue
         {
             Apply(false);
             _until = 0f;
+            ReleaseCount();
             if (_popping && _scaleCaptured)
             {
                 transform.localScale = _baseScale;
@@ -232,10 +280,11 @@ namespace AsteroidsGoneRogue
 
         private void RestoreIfExpired()
         {
-            if (_until > 0f && Time.time >= _until)
+            if (_until > 0f && Time.unscaledTime >= _until)
             {
                 Apply(false);
                 _until = 0f;
+                ReleaseCount();
             }
         }
 
@@ -247,15 +296,34 @@ namespace AsteroidsGoneRogue
             }
 
             _saved = new MaterialPropertyBlock[_renderers.Length];
+            _baseColor = new Color[_renderers.Length];
+            _baseEmission = new Color[_renderers.Length];
             for (int i = 0; i < _renderers.Length; i++)
             {
                 MaterialPropertyBlock saved = new MaterialPropertyBlock();
+                Color albedo = Color.white;
+                Color emit = Color.black;
                 if (_renderers[i] != null)
                 {
                     _renderers[i].GetPropertyBlock(saved);
+                    Material shared = _renderers[i].sharedMaterial;
+                    if (shared != null)
+                    {
+                        if (shared.HasProperty(ColorId))
+                        {
+                            albedo = shared.GetColor(ColorId);
+                        }
+
+                        if (shared.HasProperty(EmissionId))
+                        {
+                            emit = shared.GetColor(EmissionId);
+                        }
+                    }
                 }
 
                 _saved[i] = saved;
+                _baseColor[i] = albedo;
+                _baseEmission[i] = emit;
             }
         }
 
@@ -271,6 +339,23 @@ namespace AsteroidsGoneRogue
                 _flashBlock = new MaterialPropertyBlock();
             }
 
+            float envelope = 1f;
+            if (flashing && _seconds > 0.0001f)
+            {
+                float u = (Time.unscaledTime - _started) / _seconds;
+                if (u < 0f)
+                {
+                    u = 0f;
+                }
+
+                if (u > 1f)
+                {
+                    u = 1f;
+                }
+
+                envelope = u <= 0f ? 1f : (1f - u) * (1f - u);
+            }
+
             for (int i = 0; i < _renderers.Length; i++)
             {
                 if (_renderers[i] == null)
@@ -280,9 +365,28 @@ namespace AsteroidsGoneRogue
 
                 if (flashing)
                 {
+                    Color baseAlbedo = Color.white;
+                    Color baseEmit = Color.black;
+                    if (_baseColor != null && i < _baseColor.Length)
+                    {
+                        baseAlbedo = _baseColor[i];
+                    }
+
+                    if (_baseEmission != null && i < _baseEmission.Length)
+                    {
+                        baseEmit = _baseEmission[i];
+                    }
+
+                    Color albedo = Color.Lerp(baseAlbedo, _tint, _blend * envelope);
+                    Color emit = AddColor(baseEmit, ScaleColor(_emission, _boost * envelope));
                     _flashBlock.Clear();
-                    _flashBlock.SetColor(ColorId, _tint);
-                    _flashBlock.SetColor(EmissionId, _emission);
+                    if (_saved != null && i < _saved.Length && _saved[i] != null)
+                    {
+                        _renderers[i].GetPropertyBlock(_flashBlock);
+                    }
+
+                    _flashBlock.SetColor(ColorId, albedo);
+                    _flashBlock.SetColor(EmissionId, emit);
                     _renderers[i].SetPropertyBlock(_flashBlock);
                 }
                 else if (BossHull())
@@ -301,10 +405,44 @@ namespace AsteroidsGoneRogue
             }
         }
 
+        private static Color ScaleColor(Color color, float scale)
+        {
+            return new Color(color.r * scale, color.g * scale, color.b * scale, color.a);
+        }
+
+        private static Color AddColor(Color left, Color right)
+        {
+            return new Color(left.r + right.r, left.g + right.g, left.b + right.b, left.a);
+        }
+
         private bool BossHull()
         {
             EnemySeeker seeker = GetComponent<EnemySeeker>();
             return seeker != null && seeker.IsBoss;
+        }
+
+        private bool IsPlayerOrBoss()
+        {
+            if (GetComponent<ShipHealth>() != null)
+            {
+                return true;
+            }
+
+            return BossHull();
+        }
+
+        private void ReleaseCount()
+        {
+            if (!_counted)
+            {
+                return;
+            }
+
+            _counted = false;
+            if (_activeEnemyFlashes > 0)
+            {
+                _activeEnemyFlashes--;
+            }
         }
 
         private static bool SameRenderers(Renderer[] left, Renderer[] right)
