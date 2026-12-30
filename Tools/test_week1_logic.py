@@ -10186,6 +10186,7 @@ def main() -> int:
     test_atmosbot_audio_pass()
     test_boss_name_band_and_hud_glyphs()
     test_hangar_top_right_controls_clear()
+    test_hangar_quit_pad_nav()
     test_arena_lift_stage1()
     test_arena_lift_stage2()
     test_arena_polish_2()
@@ -16369,7 +16370,7 @@ def test_p4_tutorial_prompt_cards() -> None:
     assert "public const int Overlay = 150" in order_src
     order = rows.split("Order =")[1].split(";")[0]
     assert order.index("ChangeControls") < order.index("ResetTutorial") < order.index("SettingsRowId.Controls")
-    assert "get { return FirstSettingsSlot + 1; }" in pad
+    assert "get { return QuitSlot + 1; }" in pad
     assert "RunRng" not in ui
     assert "sortingOrder = CanvasOrder.Overlay" in ui
     assert "blocksRaycasts = false" in ui
@@ -22220,6 +22221,162 @@ def test_kinematic_velocity_writes_are_guarded() -> None:
             if "isKinematic" not in window:
                 unguarded.append(f"{path.relative_to(root)}:{index + 1}:{stripped}")
     assert not unguarded, unguarded
+
+
+def test_hangar_quit_pad_nav() -> None:
+    """Hangar Quit is reachable with the D-pad: Right from Credits, Left back."""
+    import os
+    import subprocess
+    import sys
+    import tempfile
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    tools = str(root / "Tools")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from roslyn_core_check import find_dotnet
+
+    pad = (root / "Assets/Scripts/Core/HangarPadNav.cs").read_text(encoding="utf-8")
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    assert "public static int QuitSlot" in pad
+    from_slot = ui.split("private Button ButtonFromSlot(int slot)")[1].split("private static Button BezelButton")[0]
+    assert "slot == HangarPadNav.QuitSlot" in from_slot and "ButtonIfActive(_quitButton)" in from_slot
+    selected = ui.split("private int SlotFromSelected(GameObject go)")[1].split("private void SyncHangarPadSelection")[0]
+    assert "go == _quitButton.gameObject" in selected and "return HangarPadNav.QuitSlot;" in selected
+    # Quit keeps its existing click behaviour; no confirmation is added or removed.
+    quit_click = ui.split("private void OnHangarQuit()")[1].split("}")[0]
+    assert "Application.Quit();" in quit_click
+
+    program = r"""
+using System;
+using AsteroidsGoneRogue;
+
+public static class QuitNavProbe
+{
+    static void Need(bool ok, string why)
+    {
+        if (!ok) throw new Exception(why);
+    }
+
+    static bool[] AllLive()
+    {
+        bool[] mask = new bool[HangarPadNav.SlotCount];
+        for (int i = 0; i < mask.Length; i++) mask[i] = true;
+        mask[HangarPadNav.GotItSlot] = false;
+        mask[HangarPadNav.DoctrineHintSlot] = false;
+        return mask;
+    }
+
+    public static void Main()
+    {
+        try
+        {
+            int quit = HangarPadNav.QuitSlot;
+            int credits = HangarPadNav.CreditsSlot;
+            Need(quit == HangarPadNav.SlotCount - 1, "quit is the last slot");
+            Need(HangarPadNav.Step(credits, 1, 0) == quit, "right from credits reaches quit");
+            Need(HangarPadNav.Step(quit, -1, 0) == credits, "left from quit returns to credits");
+            Need(HangarPadNav.Step(credits, -1, 0) != quit, "left from credits unchanged");
+            Need(HangarPadNav.Step(credits, 0, 1) == HangarPadNav.MetaEntrySlot, "credits down still meta");
+            Need(HangarPadNav.Step(credits, 0, -1) != quit, "credits up unchanged");
+
+            bool[] live = AllLive();
+            Need(HangarPadNav.StepSelectable(credits, 1, 0, live) == quit, "selectable right reaches quit");
+            Need(HangarPadNav.StepSelectable(quit, -1, 0, live) == credits, "selectable left returns");
+            int[][] dirs = { new[] { 1, 0 }, new[] { 0, 1 }, new[] { 0, -1 } };
+            foreach (int[] d in dirs)
+            {
+                Need(HangarPadNav.StepSelectable(quit, d[0], d[1], live) == quit, "quit stays on other directions");
+            }
+
+            // Hidden quit (playing, or end credits open): credits keeps its old right neighbour.
+            bool[] hidden = AllLive();
+            hidden[quit] = false;
+            int oldRight = HangarPadNav.StepSelectable(credits, 1, 0, hidden);
+            Need(oldRight != quit && oldRight != credits, "hidden quit is skipped");
+            Need(HangarPadNav.ResolveFallback(quit, hidden) == HangarPadNav.PrimarySlot, "hidden quit falls back");
+
+            // No other hangar control lands on quit through the grid search.
+            for (int slot = 0; slot < HangarPadNav.SlotCount; slot++)
+            {
+                if (slot == quit || slot == credits) continue;
+                foreach (int[] d in new[] { new[] { 1, 0 }, new[] { -1, 0 }, new[] { 0, 1 }, new[] { 0, -1 } })
+                {
+                    Need(HangarPadNav.Step(slot, d[0], d[1]) != quit, "unexpected path to quit from " + slot);
+                }
+            }
+
+            // Reachable from Next Wave by walking the graph.
+            bool[] seen = new bool[HangarPadNav.SlotCount];
+            var queue = new System.Collections.Generic.Queue<int>();
+            queue.Enqueue(HangarPadNav.PrimarySlot);
+            seen[HangarPadNav.PrimarySlot] = true;
+            while (queue.Count > 0)
+            {
+                int cur = queue.Dequeue();
+                foreach (int[] d in new[] { new[] { 1, 0 }, new[] { -1, 0 }, new[] { 0, 1 }, new[] { 0, -1 } })
+                {
+                    int next = HangarPadNav.StepSelectable(cur, d[0], d[1], live);
+                    if (!seen[next]) { seen[next] = true; queue.Enqueue(next); }
+                }
+            }
+            Need(seen[quit], "quit reachable from primary");
+            Need(HangarPadNav.LayoutSelfCheck(), "layout self check");
+            Console.WriteLine("quit-nav-ok");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            Environment.ExitCode = 1;
+        }
+    }
+}
+"""
+    dotnet = find_dotnet()
+    assert dotnet, "quit nav test needs dotnet"
+    with tempfile.TemporaryDirectory(prefix="agr-quit-nav-") as tmp:
+        work = Path(tmp)
+        (work / "Program.cs").write_text(program, encoding="utf-8")
+        core = root / "Assets/Scripts/Core"
+        (work / "Stubs.cs").write_text(
+            "namespace AsteroidsGoneRogue { "
+            "public static class Loc { public static string T(string key, string fallback) { return fallback; } } "
+            "public static class PromptText { public static string Flatten(string text, object scheme) { return text; } } "
+            "public static class InputSchemeDriver { public static object Current { get { return null; } } } "
+            "}\n",
+            encoding="utf-8",
+        )
+        (work / "quit.csproj").write_text(
+            "\n".join((
+                '<Project Sdk="Microsoft.NET.Sdk">',
+                "  <PropertyGroup>",
+                "    <OutputType>Exe</OutputType>",
+                "    <TargetFramework>net8.0</TargetFramework>",
+                "    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>",
+                "    <Nullable>disable</Nullable>",
+                "    <ImplicitUsings>disable</ImplicitUsings>",
+                "  </PropertyGroup>",
+                "  <ItemGroup>",
+                '    <Compile Include="Program.cs" />',
+                f'    <Compile Include="{core / "HangarPadNav.cs"}" />',
+                f'    <Compile Include="{core / "ShopCatalog.cs"}" />',
+                f'    <Compile Include="{core / "UpgradeId.cs"}" />',
+                '    <Compile Include="Stubs.cs" />',
+                "  </ItemGroup>",
+                "</Project>",
+            )),
+            encoding="utf-8",
+        )
+        env = dict(os.environ)
+        env["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
+        env["DOTNET_NOLOGO"] = "1"
+        run = subprocess.run(
+            [dotnet, "run", "--project", str(work / "quit.csproj"), "-v", "q"],
+            cwd=work, capture_output=True, text=True, check=False, env=env,
+        )
+        assert run.returncode == 0, run.stdout + "\n" + run.stderr
+        assert "quit-nav-ok" in run.stdout
 
 
 if __name__ == "__main__":

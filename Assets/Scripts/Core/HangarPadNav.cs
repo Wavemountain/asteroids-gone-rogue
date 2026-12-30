@@ -70,9 +70,12 @@ namespace AsteroidsGoneRogue
         /// <summary>First-run Settings. Lives on the chooser card with the language toggle.</summary>
         public static int FirstSettingsSlot { get { return FirstLangSlot + 1; } }
 
+        /// <summary>Hangar Quit, bottom right. Reached with Right from Credits.</summary>
+        public static int QuitSlot { get { return FirstSettingsSlot + 1; } }
+
         public static int SlotCount
         {
-            get { return FirstSettingsSlot + 1; }
+            get { return QuitSlot + 1; }
         }
 
         public const int MetaCellCount = 13;
@@ -129,6 +132,23 @@ namespace AsteroidsGoneRogue
             if (from == MetaEntrySlot)
             {
                 if (dx == 0 && dy < 0 && Accepts(CreditsSlot, selectable))
+                {
+                    return CreditsSlot;
+                }
+
+                return from;
+            }
+
+            // Quit shares the bottom row with Credits, on the opposite side.
+            // Right from Credits enters it; Left returns. Other directions stay.
+            if (from == CreditsSlot && dx > 0 && dy == 0 && Accepts(QuitSlot, selectable))
+            {
+                return QuitSlot;
+            }
+
+            if (from == QuitSlot)
+            {
+                if (dx < 0 && dy == 0 && Accepts(CreditsSlot, selectable))
                 {
                     return CreditsSlot;
                 }
@@ -507,6 +527,8 @@ namespace AsteroidsGoneRogue
                 && SinkSlotFollowsFirstSkip()
                 && Step(CreditsSlot, 0, 1) == MetaEntrySlot
                 && Step(MetaEntrySlot, 0, -1) == CreditsSlot
+                && Step(CreditsSlot, 1, 0) == QuitSlot
+                && Step(QuitSlot, -1, 0) == CreditsSlot
                 && MetaShipSelfCheck();
         }
 
@@ -863,6 +885,14 @@ namespace AsteroidsGoneRogue
                 return;
             }
 
+            if (slot == QuitSlot)
+            {
+                // Bottom-right corner, same row as Credits (0, 8).
+                x = 8;
+                y = 8;
+                return;
+            }
+
             int hull = 0;
             int weapon = 0;
             int defense = 0;
@@ -919,7 +949,7 @@ namespace AsteroidsGoneRogue
         {
             for (int slot = 0; slot < SlotCount; slot++)
             {
-                if (slot == MetaEntrySlot || !Accepts(slot, selectable))
+                if (slot == MetaEntrySlot || slot == QuitSlot || !Accepts(slot, selectable))
                 {
                     continue;
                 }
@@ -942,7 +972,7 @@ namespace AsteroidsGoneRogue
             int bestScore = int.MaxValue;
             for (int slot = 0; slot < SlotCount; slot++)
             {
-                if (slot == from || slot == MetaEntrySlot || !Accepts(slot, selectable))
+                if (slot == from || slot == MetaEntrySlot || slot == QuitSlot || !Accepts(slot, selectable))
                 {
                     continue;
                 }
