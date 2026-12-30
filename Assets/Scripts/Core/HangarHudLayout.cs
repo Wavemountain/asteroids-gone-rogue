@@ -1,3 +1,5 @@
+using System;
+
 namespace AsteroidsGoneRogue
 {
     /// <summary>
@@ -52,17 +54,28 @@ namespace AsteroidsGoneRogue
         public static readonly ScreenBand TopBar = new ScreenBand(0.012f, 0.905f, 0.988f, 0.995f);
         public static readonly ScreenBand Title = new ScreenBand(0.012f, 0.905f, 0.340f, 0.995f);
         public static readonly ScreenBand WorldRow = new ScreenBand(0.490f, 0.906f, 0.735f, 0.948f);
-        public static readonly ScreenBand MedalRow = new ScreenBand(0.490f, 0.954f, 0.742f, 0.998f);
+        // Top-centre medal ticker. Left of the 0.74 right-hand column, right of
+        // WorldWave (0.47) and the score plate. MinY 0.950 sits 0.002 above
+        // WorldRow so two readable Kenney Future lines fit at 16:9 and 21:9.
+        public static readonly ScreenBand MedalRow = new ScreenBand(0.490f, 0.950f, 0.738f, 0.998f);
         // Top-right hangar chrome. Difficulty keeps the full top-bar height.
         // Settings sits on the upper half of the far-right slot; Unlocks sits
         // under it so SVÅRIGHET, UPPLÅSNINGAR, and INSTÄLLNINGAR never share pixels.
         public static readonly ScreenBand Difficulty = new ScreenBand(0.748f, 0.905f, 0.888f, 0.995f);
         public static readonly ScreenBand SettingsGear = new ScreenBand(0.900f, 0.951f, 0.988f, 0.995f);
         public static readonly ScreenBand MetaEntry = new ScreenBand(0.900f, 0.905f, 0.988f, 0.947f);
-        public const float BadgeFont = 14f;
+        public const float BadgeFont = 16f;
+        public const float BadgeFontNarrow = 18f;
+        public const float BadgeFontMax = 18f;
         public const float BadgeLines = 2f;
+        public const float BadgeLineSpacing = 1.0f;
         public const float TextLineFactor = 1.2f;
         public const float TextSlopPx = 2f;
+        public const float WorldWaveMaxX = 0.47f;
+        public const float RightColumnMinX = 0.74f;
+        public const float CanvasRefWidth = 1920f;
+        public const float CanvasRefHeight = 1080f;
+        public const string BadgeLadderSplit = "  ·  ";
         public static readonly ScreenBand HangarPanel = new ScreenBand(0.014f, 0.080f, 0.55f, 0.888f);
         // Hangar-only Quit sits under the preview, right of the hangar hint,
         // and mirrors Credits on the left. Wave abort uses a different slot
@@ -309,11 +322,181 @@ namespace AsteroidsGoneRogue
             return LegacyPerkMaxY + 0.004f <= HangarInnerMinY;
         }
 
+        public static float CanvasScale(float screenWidth, float screenHeight)
+        {
+            float safeW = screenWidth < 1f ? CanvasRefWidth : screenWidth;
+            float safeH = screenHeight < 1f ? CanvasRefHeight : screenHeight;
+            double logW = Math.Log(safeW / CanvasRefWidth, 2.0);
+            double logH = Math.Log(safeH / CanvasRefHeight, 2.0);
+            return (float)Math.Pow(2.0, (logW + logH) * 0.5);
+        }
+
+        public static float CanvasWidth(float screenWidth, float screenHeight)
+        {
+            return screenWidth / CanvasScale(screenWidth, screenHeight);
+        }
+
+        public static float CanvasHeight(float screenWidth, float screenHeight)
+        {
+            return screenHeight / CanvasScale(screenWidth, screenHeight);
+        }
+
+        public static float BadgeBandHeight(float screenWidth, float screenHeight)
+        {
+            return (MedalRow.MaxY - MedalRow.MinY) * CanvasHeight(screenWidth, screenHeight);
+        }
+
+        public static float BadgeBandWidth(float screenWidth, float screenHeight)
+        {
+            return (MedalRow.MaxX - MedalRow.MinX) * CanvasWidth(screenWidth, screenHeight);
+        }
+
+        public static int BadgeFontFloor(float screenWidth)
+        {
+            if (screenWidth <= 1280f)
+            {
+                return (int)BadgeFontNarrow;
+            }
+
+            return (int)BadgeFont;
+        }
+
+        /// <summary>
+        /// Canvas font size for the medal ticker. Floor matches the HUD hint
+        /// (16, or 18 at width &lt;= 1280) and never exceeds the two-line band.
+        /// </summary>
+        public static int BadgeSize(float screenWidth, float screenHeight)
+        {
+            float band = BadgeBandHeight(screenWidth, screenHeight);
+            int fit = (int)((band + TextSlopPx) / (BadgeLines * TextLineFactor));
+            int floor = BadgeFontFloor(screenWidth);
+            int size = fit;
+            if (size > (int)BadgeFontMax)
+            {
+                size = (int)BadgeFontMax;
+            }
+
+            if (size < floor)
+            {
+                size = floor;
+            }
+
+            float preferred = BadgeLines * size * TextLineFactor;
+            if (preferred > band + TextSlopPx)
+            {
+                size = fit;
+            }
+
+            if (size < 12)
+            {
+                size = 12;
+            }
+
+            return size;
+        }
+
         public static bool BadgeTextFits(float screenHeight)
         {
-            float band = (MedalRow.MaxY - MedalRow.MinY) * screenHeight;
-            float preferred = BadgeLines * BadgeFont * TextLineFactor;
-            return preferred <= band + TextSlopPx;
+            float width = screenHeight * (CanvasRefWidth / CanvasRefHeight);
+            return BadgeTextFits(width, screenHeight);
+        }
+
+        public static bool BadgeTextFits(float screenWidth, float screenHeight)
+        {
+            int size = BadgeSize(screenWidth, screenHeight);
+            float band = BadgeBandHeight(screenWidth, screenHeight);
+            float preferred = BadgeLines * size * TextLineFactor;
+            return size >= BadgeFontFloor(screenWidth) && preferred <= band + TextSlopPx;
+        }
+
+        /// <summary>
+        /// Two-line ticker: prefix + first medal, then the remaining rungs.
+        /// LadderLine data stays unchanged; this only inserts a display break
+        /// so Kenney Future glyphs stay on one readable line each.
+        /// </summary>
+        public static string BadgeTickerText(string prefix, string ladder)
+        {
+            string head = prefix == null ? string.Empty : prefix;
+            if (string.IsNullOrEmpty(ladder))
+            {
+                return head;
+            }
+
+            int split = ladder.IndexOf(BadgeLadderSplit, StringComparison.Ordinal);
+            if (split <= 0)
+            {
+                return head + "  " + ladder;
+            }
+
+            string first = ladder.Substring(0, split);
+            string rest = ladder.Substring(split + BadgeLadderSplit.Length);
+            if (string.IsNullOrEmpty(rest))
+            {
+                return head + "  " + first;
+            }
+
+            return head + "  " + first + "\n" + rest;
+        }
+
+        public static bool MedalRowClearsHud()
+        {
+            if (!(MedalRow.MinX > WorldWaveMaxX) || !(MedalRow.MaxX < RightColumnMinX))
+            {
+                return false;
+            }
+
+            if (!(MedalRow.MinX > Title.MaxX) || !(MedalRow.MinY > WorldRow.MaxY))
+            {
+                return false;
+            }
+
+            if (!Separated(MedalRow, Title) || !Separated(MedalRow, WorldRow))
+            {
+                return false;
+            }
+
+            if (!Separated(MedalRow, Difficulty) || !Separated(MedalRow, SettingsGear) || !Separated(MedalRow, MetaEntry))
+            {
+                return false;
+            }
+
+            if (!Separated(MedalRow, Hud) || !Separated(MedalRow, Doctrine) || !Separated(MedalRow, HangarPanel))
+            {
+                return false;
+            }
+
+            if (MedalRow.MaxY > 1f || MedalRow.MinY < 0.94f)
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        public static bool SelfCheck()
+        {
+            if (!HudClearsNeighbours() || !TopRightControlsClear() || !MedalRowClearsHud())
+            {
+                return false;
+            }
+
+            if (!BadgeTextFits(1280f, 800f) || !BadgeTextFits(1920f, 1080f) || !BadgeTextFits(3440f, 1440f))
+            {
+                return false;
+            }
+
+            if (BadgeSize(1920f, 1080f) < (int)BadgeFont || BadgeSize(3440f, 1440f) < (int)BadgeFont)
+            {
+                return false;
+            }
+
+            string sample = BadgeTickerText("MEDALS", "+ Scout Wing  ·  + Deep Orbit  ·  + Far Drift");
+            if (sample.IndexOf('\n') < 0)
+            {
+                return false;
+            }
+
+            return true;
         }
 
         public static float ShopRowStep

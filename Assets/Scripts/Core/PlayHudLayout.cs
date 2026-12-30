@@ -399,6 +399,16 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
+            if (!Stacked(HangarHudLayout.MedalRow.MaxX, HangarHudLayout.RightColumnMinX))
+            {
+                return false;
+            }
+
+            if (!Stacked(WorldFlashMaxY, HangarHudLayout.MedalRow.MinY))
+            {
+                return false;
+            }
+
             if (Overlaps(WorldFlashMinX, WorldFlashMinY, WorldFlashMaxX, WorldFlashMaxY, Left, CaptionMinY, NarrowCap, CaptionMaxY))
             {
                 return false;
