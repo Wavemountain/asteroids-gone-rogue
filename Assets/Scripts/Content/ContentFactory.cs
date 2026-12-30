@@ -1809,10 +1809,15 @@ namespace AsteroidsGoneRogue
 
         public void SpawnTelegraphRing(Vector3 position, Color color, float seconds, TelegraphShape shape, Vector3 forward)
         {
+            SpawnTelegraphRing(position, color, seconds, shape, forward, false);
+        }
+
+        public void SpawnTelegraphRing(Vector3 position, Color color, float seconds, TelegraphShape shape, Vector3 forward, bool rise)
+        {
             GameObject root = new GameObject("TelegraphRing");
             root.transform.position = new Vector3(position.x, 0.04f, position.z);
             TelegraphRing ring = root.AddComponent<TelegraphRing>();
-            ring.Play(color, seconds, shape, forward);
+            ring.Play(color, seconds, shape, forward, rise);
         }
 
         public void SpawnTelegraphLaser(Vector3 from, Vector3 to, Color color, float alpha, float seconds)

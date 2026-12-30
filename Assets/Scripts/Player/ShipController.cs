@@ -17,6 +17,8 @@ namespace AsteroidsGoneRogue
         private bool _padAim;
         private bool _boostInside;
         private float _boostExitAt = -999f;
+        private float _turnRate;
+        private float _turnRateVel;
 
         public ShipHealth Health { get; private set; }
         public ShipShooter Shooter { get; private set; }
@@ -47,6 +49,9 @@ namespace AsteroidsGoneRogue
                 {
                     _shooter.CancelCharge();
                 }
+
+                _turnRate = 0f;
+                _turnRateVel = 0f;
             }
         }
 
@@ -71,6 +76,8 @@ namespace AsteroidsGoneRogue
 
             _boostInside = false;
             _boostExitAt = -999f;
+            _turnRate = 0f;
+            _turnRateVel = 0f;
             if (_body != null && !_body.isKinematic)
             {
                 _body.linearVelocity = Vector3.zero;
@@ -210,7 +217,7 @@ namespace AsteroidsGoneRogue
         private void Aim()
         {
             Vector2 padAim = GamepadInput.AimStick();
-            if (padAim.sqrMagnitude > 0.01f)
+            if (StickFeel.AimActive(GamepadInput.AimRawMagnitude()) && padAim.sqrMagnitude > 0.01f)
             {
                 _padAim = true;
                 AimDirection(new Vector3(padAim.x, 0f, padAim.y));
@@ -218,10 +225,12 @@ namespace AsteroidsGoneRogue
             }
 
             Vector2 padMove = GamepadInput.PadMoveStick();
-            if (padMove.sqrMagnitude > 0.01f)
+            Vector2 padAimMove = GamepadInput.PadAimStick();
+            if (StickFeel.AimActive(GamepadInput.PadMoveRawMagnitude())
+                && (padAimMove.sqrMagnitude > 0.01f || padMove.sqrMagnitude > 0.01f))
             {
                 _padAim = true;
-                AimDirection(new Vector3(padMove.x, 0f, padMove.y));
+                AimDirection(new Vector3(padAimMove.x, 0f, padAimMove.y));
                 return;
             }
 
@@ -245,11 +254,7 @@ namespace AsteroidsGoneRogue
             }
 
             Quaternion target = Quaternion.LookRotation(dir.normalized, Vector3.up);
-            float turnScale = SettingsState.TurnSpeedScale;
-            transform.rotation = Quaternion.RotateTowards(
-                transform.rotation,
-                target,
-                TurnDegreesPerSecond * turnScale * Time.deltaTime);
+            TurnToward(target);
         }
 
         private void AimAtMouse()
@@ -276,11 +281,25 @@ namespace AsteroidsGoneRogue
             }
 
             Quaternion target = Quaternion.LookRotation(dir.normalized, Vector3.up);
+            TurnToward(target);
+        }
+
+        private void TurnToward(Quaternion target)
+        {
             float turnScale = SettingsState.TurnSpeedScale;
+            float maxRate = TurnDegreesPerSecond * turnScale;
+            _turnRate = StickFeel.ApproachTurnRate(_turnRate, maxRate, Time.deltaTime, ref _turnRateVel);
+            _turnRate = StickFeel.ClampTurnRate(_turnRate, maxRate);
+            float step = _turnRate * Time.deltaTime;
+            if (step < 0f)
+            {
+                step = 0f;
+            }
+
             transform.rotation = Quaternion.RotateTowards(
                 transform.rotation,
                 target,
-                TurnDegreesPerSecond * turnScale * Time.deltaTime);
+                step);
         }
 
         private void ClampToArena()

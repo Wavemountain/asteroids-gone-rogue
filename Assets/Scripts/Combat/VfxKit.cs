@@ -210,27 +210,33 @@ namespace AsteroidsGoneRogue
             int smokes = LookPolish.ExplosionSmokes(tier, reduce);
             float chunkLife = LookPolish.ExplosionChunkLife(tier);
             float smokeLife = LookPolish.ExplosionSmokeLife(tier);
-            float chunkSize = 0.12f;
-            if (tier == LookPolish.TierLarge)
+            float chunkSize = VfxBudget.DebrisScale(tier);
+
+            chunkSize = VfxBudget.DebrisScale(tier);
+            int room = VfxBudget.RemainingDebris(LiveDebris(), DetailDebrisFx.LivePieces());
+            if (meshChunks > room)
             {
-                chunkSize = 0.18f;
+                meshChunks = room;
             }
 
             int piece = 0;
             while (piece < meshChunks)
             {
-                VfxSlot slot = Take(_debris);
+                VfxSlot slot = TakeFree(_debris);
                 if (slot == null)
                 {
                     break;
                 }
 
+                BindDebrisMesh(slot, tier, piece);
                 float angle = piece * 2.399963f;
                 Vector3 drift = new Vector3(Mathf.Cos(angle), 0.15f, Mathf.Sin(angle));
                 float speed = tier == LookPolish.TierLarge ? 8f : 6f;
-                Activate(slot, position, chunkLife > 0.02f ? chunkLife : 0.2f, chunkSize, chunkSize * 0.4f, drift, speed, 0);
+                Activate(slot, position, chunkLife > 0.02f ? chunkLife : 0.35f, chunkSize, chunkSize * 0.4f, drift, speed, 0);
                 piece++;
             }
+
+            PulseExplosionLight(position, tier, reduce);
 
             Color hot = new Color(VfxBudget.HotR, VfxBudget.HotG, VfxBudget.HotB, 1f);
             Color smoke = new Color(VfxBudget.SmokeR, VfxBudget.SmokeG, VfxBudget.SmokeB, 0.30f);
@@ -508,6 +514,122 @@ namespace AsteroidsGoneRogue
             slot.Tint.SetColor("_EmissionColor", faded);
         }
 
+        public static int LivePieces()
+        {
+            if (_live == null)
+            {
+                return 0;
+            }
+
+            return _live.LiveDebris();
+        }
+
+        private int LiveDebris()
+        {
+            if (_debris == null)
+            {
+                return 0;
+            }
+
+            int live = 0;
+            int index = 0;
+            while (index < _debris.Length)
+            {
+                if (_debris[index] != null && _debris[index].Live != 0)
+                {
+                    live++;
+                }
+
+                index++;
+            }
+
+            return live;
+        }
+
+        private void PulseExplosionLight(Vector3 position, int tier, bool reduce)
+        {
+            if (tier == LookPolish.TierSmall)
+            {
+                return;
+            }
+
+            if (!ProjectileLightBudget.AllowsExplosionLight(reduce, SettingsState.FlashLevelValue))
+            {
+                return;
+            }
+
+            int kind = tier == LookPolish.TierLarge
+                ? ProjectileLightBudget.KindKill
+                : ProjectileLightBudget.KindExplodeMid;
+            Vector3 at = position;
+            at.y += ProjectileLightBudget.ExplosionLightHeight;
+            ProjectileLightPool.Pulse(at, kind, EmissionTargets.Danger, null);
+        }
+
+        private void BindDebrisMesh(VfxSlot slot, int tier, int piece)
+        {
+            if (slot == null || slot.Root == null)
+            {
+                return;
+            }
+
+            string meshName = VfxBudget.DebrisName(tier, piece);
+            if (slot.MeshName == meshName)
+            {
+                return;
+            }
+
+            Transform host = slot.Root.transform;
+            int child = host.childCount - 1;
+            while (child >= 0)
+            {
+                Transform existing = host.GetChild(child);
+                if (existing != null)
+                {
+                    Destroy(existing.gameObject);
+                }
+
+                child--;
+            }
+
+            GameObject visual;
+            if (!ArtImport.TryInstantiate(meshName, host, null, slot.Tint, out visual))
+            {
+                visual = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                visual.name = meshName;
+                visual.transform.SetParent(host, false);
+                Collider collider = visual.GetComponent<Collider>();
+                if (collider != null)
+                {
+                    Destroy(collider);
+                }
+            }
+
+            slot.MeshName = meshName;
+        }
+
+        private VfxSlot TakeFree(VfxSlot[] pool)
+        {
+            if (pool == null)
+            {
+                return null;
+            }
+
+            int index = 0;
+            while (index < pool.Length)
+            {
+                VfxSlot slot = pool[index];
+                if (slot != null && slot.Live == 0)
+                {
+                    return slot;
+                }
+
+                index++;
+            }
+
+            return null;
+        }
+
         private VfxSlot Take(VfxSlot[] pool)
         {
             if (pool == null || pool.Length == 0)
@@ -552,6 +674,7 @@ namespace AsteroidsGoneRogue
                 {
                     shared = _debrisShared;
                     meshName = VfxBudget.DebrisName(index);
+                    slot.MeshName = meshName;
                 }
                 else if (label == "Shock")
                 {
@@ -715,6 +838,7 @@ namespace AsteroidsGoneRogue
             public float EndScale;
             public int Live;
             public int Billboard;
+            public string MeshName;
         }
     }
 }
