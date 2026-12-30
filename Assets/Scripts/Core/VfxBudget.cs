@@ -19,6 +19,7 @@ namespace AsteroidsGoneRogue
         public const int DebrisCap = 36;
         public const int ShockCap = 8;
         public const int MuzzleCap = 12;
+        public const int ExplosionLightCap = 2;
 
         public const int ChunkSmall = 6;
         public const int ChunkMid = 16;
@@ -254,6 +255,57 @@ namespace AsteroidsGoneRogue
             return count;
         }
 
+        public static int RemainingDebris(int liveKit, int liveDetail)
+        {
+            int live = liveKit + liveDetail;
+            if (live < 0)
+            {
+                live = 0;
+            }
+
+            int room = DebrisCap - live;
+            if (room < 0)
+            {
+                return 0;
+            }
+
+            return room;
+        }
+
+        public static float DebrisScale(int tier)
+        {
+            if (tier == Large)
+            {
+                return 0.18f;
+            }
+
+            if (tier == Small)
+            {
+                return 0.08f;
+            }
+
+            return 0.12f;
+        }
+
+        public static string DebrisName(int tier, int index)
+        {
+            int slot = index;
+            if (tier == Small)
+            {
+                slot = index % 2;
+            }
+            else if (tier == Large)
+            {
+                slot = 2 + (index % 2);
+            }
+            else
+            {
+                slot = index % 4;
+            }
+
+            return DebrisName(slot);
+        }
+
         public static string DebrisName(int index)
         {
             int slot = index % 4;
@@ -287,7 +339,7 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
-            if (Bad(DebrisCap < ChunkLarge || ShockCap < 1 || MuzzleCap < 2))
+            if (Bad(DebrisCap < ChunkLarge || ShockCap < 1 || MuzzleCap < 2 || ExplosionLightCap != 2))
             {
                 return false;
             }
@@ -338,6 +390,16 @@ namespace AsteroidsGoneRogue
             }
 
             if (DebrisName(0) != Debris01 || DebrisName(3) != Debris04 || DebrisName(4) != Debris01)
+            {
+                return false;
+            }
+
+            if (DebrisName(Small, 0) != Debris01 || DebrisName(Large, 0) != Debris03 || DebrisScale(Small) >= DebrisScale(Large))
+            {
+                return false;
+            }
+
+            if (RemainingDebris(30, 6) != 0 || RemainingDebris(10, 4) != 22)
             {
                 return false;
             }

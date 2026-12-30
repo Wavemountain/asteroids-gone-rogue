@@ -10186,6 +10186,7 @@ def main() -> int:
     test_standalone_win64_build_entry()
     test_kinematic_velocity_writes_are_guarded()
     test_pr_b_hit_feel()
+    test_pr_c_explosions_steering_telegraphs()
     print("Week 1 logic tests passed (Hangar → Play → Clear/Fail + shop persist)")
     return 0
 
@@ -16999,8 +17000,10 @@ def test_p7_post_and_light() -> None:
     pool = (root / "Assets/Scripts/Content/ProjectileLightPool.cs").read_text(encoding="utf-8")
     juice = (root / "Assets/Scripts/Combat/CombatJuice.cs").read_text(encoding="utf-8")
     assert "RunRng" not in pool
-    assert "ProjectileLightPool.Pulse" in juice
-    assert "KindKill" in juice
+    kit = (root / "Assets/Scripts/Combat/VfxKit.cs").read_text(encoding="utf-8")
+    assert "ProjectileLightPool.Pulse" in kit
+    assert "KindKill" in kit
+    assert "KindExplodeMid" in kit
     assert "? Shader.Find" not in stack
     assert "PostStack.Attach" in bootstrap
     assert "allowHDR = true" in bootstrap
@@ -17034,6 +17037,7 @@ def test_p7_post_and_light() -> None:
     shutil.copyfile(root / "Assets/Scripts/Core/EffectScale.cs", work / "EffectScale.cs")
     shutil.copyfile(root / "Assets/Scripts/Core/ProjectileLightBudget.cs", work / "ProjectileLightBudget.cs")
     shutil.copyfile(root / "Assets/Scripts/Core/EmissionTargets.cs", work / "EmissionTargets.cs")
+    shutil.copyfile(root / "Assets/Scripts/Core/FeelScale.cs", work / "FeelScale.cs")
     program = """
 using System;
 namespace AsteroidsGoneRogue
@@ -17084,6 +17088,7 @@ class Program
                 '    <Compile Include="EffectScale.cs" />',
                 '    <Compile Include="ProjectileLightBudget.cs" />',
                 '    <Compile Include="EmissionTargets.cs" />',
+                '    <Compile Include="FeelScale.cs" />',
                 '    <Compile Include="Program.cs" />',
                 "  </ItemGroup>",
                 "</Project>",
@@ -24367,6 +24372,196 @@ class Program
     )
     assert result.returncode == 0, result.stdout
     assert "pr-b-ok" in result.stdout
+
+def test_pr_c_explosions_steering_telegraphs() -> None:
+    """PR C: radial stick curve, S/M/L explosions, telegraph lead times."""
+    import os
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    stick = (root / "Assets/Scripts/Core/StickFeel.cs").read_text(encoding="utf-8")
+    pad = (root / "Assets/Scripts/Core/GamepadInput.cs").read_text(encoding="utf-8")
+    ship = (root / "Assets/Scripts/Player/ShipController.cs").read_text(encoding="utf-8")
+    look = (root / "Assets/Scripts/Core/LookPolish.cs").read_text(encoding="utf-8")
+    budget = (root / "Assets/Scripts/Core/VfxBudget.cs").read_text(encoding="utf-8")
+    lights = (root / "Assets/Scripts/Core/ProjectileLightBudget.cs").read_text(encoding="utf-8")
+    kit = (root / "Assets/Scripts/Combat/VfxKit.cs").read_text(encoding="utf-8")
+    telegraph = (root / "Assets/Scripts/Core/TelegraphLook.cs").read_text(encoding="utf-8")
+    seeker = (root / "Assets/Scripts/Combat/EnemySeeker.cs").read_text(encoding="utf-8")
+    vent = (root / "Assets/Scripts/Combat/ArenaPlasmaVent.cs").read_text(encoding="utf-8")
+    cell = (root / "Assets/Scripts/Combat/ArenaFuelCell.cs").read_text(encoding="utf-8")
+    catalog = (root / "Assets/Scripts/Combat/EnemyKind.cs").read_text(encoding="utf-8")
+    twist = (root / "Assets/Scripts/Core/BossWorldTwist.cs").read_text(encoding="utf-8")
+    vents = (root / "Assets/Scripts/Core/ArenaVentRules.cs").read_text(encoding="utf-8")
+    cells = (root / "Assets/Scripts/Core/ArenaFuelCellRules.cs").read_text(encoding="utf-8")
+
+    assert "InnerDead = 0.22f" in stick
+    assert "OuterDead = 0.95f" in stick
+    assert "MoveExponent = 1.3f" in stick
+    assert "TurnRampSeconds = 0.05f" in stick
+    assert "StickFeel.ShapeMove" in pad
+    assert "StickFeel.ShapeAim" in pad
+    assert "AimRawMagnitude" in ship
+    assert "TurnDegreesPerSecond = 480f" in ship
+    assert "MaxSpeed = 16f" in ship
+    assert "Thrust = 28f" in ship
+    assert "return 0.35f;" in look
+    assert "count = 3;" in look
+    assert "ExplosionLightCap = 2" in budget
+    assert "DebrisCap = 36" in budget
+    assert "MaxParticles = 600" in budget
+    assert "ExplodeMidIntensity = 1.4f" in lights
+    assert "KillIntensity = 2.5f" in lights
+    assert "TakeFree" in kit
+    assert "AllowsExplosionLight" in kit
+    assert "BoltWindupSeconds = 0.25f" in catalog
+    assert "BruteWindupSeconds = 0.45f" in catalog
+    assert "return 400;" in twist and "return 500;" in twist
+    assert "return 800;" in twist and "return 1000;" in twist
+    assert "TelegraphSeconds = 1.2f" in vents
+    assert "TelegraphEasySeconds = 1.5f" in vents
+    assert "ChainDelaySeconds = 0.20f" in cells
+    assert "ShrinkRing" in seeker
+    assert "TelegraphHatch" in vent
+    assert "TelegraphFuelTick" in cell
+    assert "LaserBrightStart = 0.40f" in telegraph
+    factory = (root / "Assets/Scripts/Content/ContentFactory.cs").read_text(encoding="utf-8")
+    assert "body.linearDamping = 1.4f" in factory
+
+    tools = Path(__file__).resolve().parent
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    from roslyn_core_check import find_dotnet
+
+    dotnet = find_dotnet()
+    assert dotnet, "PR C tests need dotnet"
+    work = Path(os.environ.get("TMPDIR", "/tmp")) / "agr-pr-c-feel"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    for name in (
+        "StickFeel.cs",
+        "TelegraphLook.cs",
+        "LookPolish.cs",
+        "VfxBudget.cs",
+        "EffectScale.cs",
+        "ProjectileLightBudget.cs",
+        "EmissionTargets.cs",
+        "FeelScale.cs",
+    ):
+        shutil.copyfile(root / "Assets/Scripts/Core" / name, work / name)
+    program = """
+using System;
+namespace AsteroidsGoneRogue
+{
+    public static class HitFlashLimiter
+    {
+        public const float MinGapSeconds = 0.333f;
+        public const float MaxAlpha = 0.20f;
+    }
+}
+class Program
+{
+    static void Main()
+    {
+        if (!AsteroidsGoneRogue.StickFeel.SelfCheck()) throw new Exception("stick");
+        if (AsteroidsGoneRogue.StickFeel.MoveMagnitude(0.22f) != 0f) throw new Exception("inner");
+        if (AsteroidsGoneRogue.StickFeel.MoveMagnitude(0.10f) != 0f) throw new Exception("inner-low");
+        if (AsteroidsGoneRogue.StickFeel.MoveMagnitude(0.95f) < 0.999f) throw new Exception("outer");
+        if (AsteroidsGoneRogue.StickFeel.MoveMagnitude(1.0f) < 0.999f) throw new Exception("outer-full");
+
+        float dx, dy, ax, ay;
+        AsteroidsGoneRogue.StickFeel.ShapeMove(0.7f, 0.7f, out dx, out dy);
+        float mag = AsteroidsGoneRogue.StickFeel.Magnitude(0.7f, 0.7f);
+        AsteroidsGoneRogue.StickFeel.ShapeMove(mag, 0f, out ax, out ay);
+        float diag = AsteroidsGoneRogue.StickFeel.Magnitude(dx, dy);
+        float axis = AsteroidsGoneRogue.StickFeel.Magnitude(ax, ay);
+        if (Math.Abs(diag - axis) > 0.0001f) throw new Exception("radial");
+
+        float prev = -1f;
+        for (int i = 0; i <= 40; i++)
+        {
+            float moved = AsteroidsGoneRogue.StickFeel.MoveMagnitude(i / 40f);
+            if (moved + 0.00001f < prev) throw new Exception("mono");
+            prev = moved;
+        }
+
+        float aimX, aimY, moveX, moveY;
+        AsteroidsGoneRogue.StickFeel.ShapeAim(0.3f, 0.4f, out aimX, out aimY);
+        AsteroidsGoneRogue.StickFeel.ShapeMove(0.3f, 0.4f, out moveX, out moveY);
+        float raw = AsteroidsGoneRogue.StickFeel.Magnitude(0.3f, 0.4f);
+        if (Math.Abs(aimX - 0.3f / raw) > 0.0001f || Math.Abs(aimY - 0.4f / raw) > 0.0001f) throw new Exception("aim-dir");
+        if (AsteroidsGoneRogue.StickFeel.AimActive(0.22f)) throw new Exception("aim-raw-off");
+        if (!AsteroidsGoneRogue.StickFeel.AimActive(0.23f)) throw new Exception("aim-raw-on");
+        float curved = AsteroidsGoneRogue.StickFeel.Magnitude(moveX, moveY);
+        float aimed = AsteroidsGoneRogue.StickFeel.Magnitude(aimX, aimY);
+        if (Math.Abs(aimed - 1f) > 0.0001f || curved >= aimed) throw new Exception("aim-curve");
+
+        if (!AsteroidsGoneRogue.TelegraphLook.SelfCheck()) throw new Exception("telegraph");
+        if (!AsteroidsGoneRogue.TelegraphLook.LeadTimesUnchanged()) throw new Exception("leads");
+        if (!AsteroidsGoneRogue.LookPolish.SelfCheck()) throw new Exception("look");
+        if (AsteroidsGoneRogue.LookPolish.ExplosionChunks(0, false) != 3) throw new Exception("s-bits");
+        if (AsteroidsGoneRogue.LookPolish.ExplosionChunks(1, false) != 16) throw new Exception("m-bits");
+        if (AsteroidsGoneRogue.LookPolish.ExplosionChunks(2, false) != 32) throw new Exception("l-bits");
+        if (AsteroidsGoneRogue.LookPolish.ExplosionChunks(2, true) != 16) throw new Exception("reduce-bits");
+        if (AsteroidsGoneRogue.LookPolish.ExplosionSparks(1, true) != 2) throw new Exception("reduce-sparks");
+        if (AsteroidsGoneRogue.LookPolish.ExplosionSmokes(1, true) != 0) throw new Exception("reduce-smoke");
+        if (AsteroidsGoneRogue.VfxBudget.DebrisCap != 36 || AsteroidsGoneRogue.VfxBudget.MaxParticles != 600) throw new Exception("caps");
+        if (AsteroidsGoneRogue.VfxBudget.ExplosionLightCap != 2) throw new Exception("light-cap");
+        if (AsteroidsGoneRogue.VfxBudget.RemainingDebris(36, 0) != 0) throw new Exception("debris-full");
+        if (!AsteroidsGoneRogue.ProjectileLightBudget.SelfCheck()) throw new Exception("lights");
+        if (AsteroidsGoneRogue.ProjectileLightBudget.AllowsExplosionLight(true, 0)) throw new Exception("reduce-light");
+        Console.WriteLine("pr-c-ok");
+    }
+}
+"""
+    (work / "Program.cs").write_text(program, encoding="utf-8")
+    (work / "prc.csproj").write_text(
+        "\n".join(
+            (
+                '<Project Sdk="Microsoft.NET.Sdk">',
+                "  <PropertyGroup>",
+                "    <OutputType>Exe</OutputType>",
+                "    <TargetFramework>net8.0</TargetFramework>",
+                "    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>",
+                "    <Nullable>disable</Nullable>",
+                "    <ImplicitUsings>disable</ImplicitUsings>",
+                "  </PropertyGroup>",
+                "  <ItemGroup>",
+                '    <Compile Include="StickFeel.cs" />',
+                '    <Compile Include="TelegraphLook.cs" />',
+                '    <Compile Include="LookPolish.cs" />',
+                '    <Compile Include="VfxBudget.cs" />',
+                '    <Compile Include="EffectScale.cs" />',
+                '    <Compile Include="ProjectileLightBudget.cs" />',
+                '    <Compile Include="EmissionTargets.cs" />',
+                '    <Compile Include="FeelScale.cs" />',
+                '    <Compile Include="Program.cs" />',
+                "  </ItemGroup>",
+                "</Project>",
+                "",
+            )
+        ),
+        encoding="utf-8",
+    )
+    env = os.environ.copy()
+    env["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
+    env["DOTNET_NOLOGO"] = "1"
+    env["DOTNET_ROOT"] = str(Path(dotnet).resolve().parent)
+    env["PATH"] = str(Path(dotnet).resolve().parent) + os.pathsep + env.get("PATH", "")
+    result = subprocess.run(
+        [dotnet, "run", "--project", str(work / "prc.csproj"), "-v", "q"],
+        cwd=work,
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout
+    assert "pr-c-ok" in result.stdout
 
 
 if __name__ == "__main__":

@@ -69,6 +69,16 @@ namespace AsteroidsGoneRogue
             _live.RetireAll();
         }
 
+        public static int LivePieces()
+        {
+            if (_live == null)
+            {
+                return 0;
+            }
+
+            return _live.LiveCount();
+        }
+
         private static DetailDebrisFx Ensure()
         {
             if (_live != null)

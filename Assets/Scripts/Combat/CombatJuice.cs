@@ -114,9 +114,8 @@ namespace AsteroidsGoneRogue
 
         public static void HeavyKill(Vector3 position, float shake, bool flash)
         {
-            ProjectileLightPool.Pulse(position, ProjectileLightBudget.KindKill, EmissionTargets.Danger, null);
             JuiceBurst.KillBloom(position, true);
-            VfxKit.Explode(position, VfxBudget.Large, SettingsState.ReduceEffectsEnabled);
+            VfxKit.Explode(position, VfxBudget.Large, SettingsState.ReduceEffectsEnabled, false);
             ShakeWorld(shake, position);
             RequestKillStop(HitstopBudget.HeavySeconds, HitstopBudget.PriorityKillLarge, ref _lastKillLarge, FeelScale.KillLargeCooldown);
             if (flash)

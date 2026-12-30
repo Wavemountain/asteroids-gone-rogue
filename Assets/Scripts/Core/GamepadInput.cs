@@ -40,7 +40,10 @@ namespace AsteroidsGoneRogue
         public static Vector2 MoveStick()
         {
             BindVec2 raw = BoundInput.MoveVector(Live);
-            return Deadzone(new Vector2(raw.X, raw.Y));
+            float outX;
+            float outY;
+            StickFeel.ShapeMove(raw.X, raw.Y, out outX, out outY);
+            return new Vector2(outX, outY);
         }
 
         public static Vector2 PadMoveStick()
@@ -50,7 +53,28 @@ namespace AsteroidsGoneRogue
 
         public static Vector2 AimStick()
         {
-            return Deadzone(new Vector2(Axis(AimX), Axis(AimY)));
+            float outX;
+            float outY;
+            StickFeel.ShapeAim(Axis(AimX), Axis(AimY), out outX, out outY);
+            return new Vector2(outX, outY);
+        }
+
+        public static float AimRawMagnitude()
+        {
+            return StickFeel.Magnitude(Axis(AimX), Axis(AimY));
+        }
+
+        public static Vector2 PadAimStick()
+        {
+            float outX;
+            float outY;
+            StickFeel.ShapeAim(Axis(PadMoveX), Axis(PadMoveY), out outX, out outY);
+            return new Vector2(outX, outY);
+        }
+
+        public static float PadMoveRawMagnitude()
+        {
+            return StickFeel.Magnitude(Axis(PadMoveX), Axis(PadMoveY));
         }
 
         public static bool FireHeld()

@@ -698,8 +698,9 @@ namespace AsteroidsGoneRogue
                         transform.position,
                         UiTheme.Danger,
                         EnemyCatalog.BruteWindupSeconds,
-                        TelegraphShape.Ring,
-                        transform.forward);
+                        TelegraphShape.ShrinkRing,
+                        transform.forward,
+                        true);
                 }
 
                 if (AudioCues.Instance != null)
@@ -1166,7 +1167,8 @@ namespace AsteroidsGoneRogue
                 UiTheme.Focus,
                 wind,
                 TelegraphShape.Wedge,
-                _aimedDir);
+                _aimedDir,
+                true);
             if (BossWorldTwist.ShowsTrenchLaser(_layoutWorld))
             {
                 Vector3 from = transform.position;
@@ -1203,7 +1205,8 @@ namespace AsteroidsGoneRogue
                     UiTheme.Danger,
                     lead,
                     TelegraphShape.DoubleRing,
-                    spokeAim);
+                    spokeAim,
+                    true);
             }
             else
             {
@@ -1211,8 +1214,16 @@ namespace AsteroidsGoneRogue
                     transform.position,
                     UiTheme.Danger,
                     lead,
+                    TelegraphShape.DoubleRing,
+                    step == BossWorldTwist.StepRadial ? transform.forward : spokeAim,
+                    true);
+                _factory.SpawnTelegraphRing(
+                    transform.position,
+                    UiTheme.Danger,
+                    lead,
                     TelegraphShape.Spokes,
-                    step == BossWorldTwist.StepRadial ? transform.forward : spokeAim);
+                    step == BossWorldTwist.StepRadial ? transform.forward : spokeAim,
+                    true);
             }
             if (AudioCues.Instance != null)
             {
