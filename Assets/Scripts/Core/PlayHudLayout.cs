@@ -81,6 +81,13 @@ namespace AsteroidsGoneRogue
         public const float WorldWaveGap = 0.008f;
         public const float WorldWaveHeight = 0.032f;
         public const float MedalRowMinX = 0.490f;
+        // First-run play prompt card (Pause with …). The old 0.02–0.14 plate
+        // sat on the health rack. This band stays above the boss bar and the
+        // tutorial banner, and below the in-play world flash.
+        public const float PauseHintMinX = 0.28f;
+        public const float PauseHintMinY = 0.418f;
+        public const float PauseHintMaxX = 0.72f;
+        public const float PauseHintMaxY = 0.538f;
 
         public static float ColumnMaxX(float screenWidth)
         {
@@ -175,6 +182,11 @@ namespace AsteroidsGoneRogue
             }
 
             if (!WorldFlashClearsHud())
+            {
+                return false;
+            }
+
+            if (!PauseHintClearsHud())
             {
                 return false;
             }
@@ -459,6 +471,125 @@ namespace AsteroidsGoneRogue
 
                 float column = ColumnMaxX(widths[widthIndex]);
                 if (Overlaps(WorldFlashMinX, WorldFlashMinY, WorldFlashMaxX, WorldFlashMaxY, Left, HealthMinY, column, HealthMaxY))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        public static bool PauseHintClearsHud()
+        {
+            if (!InsideUnit(PauseHintMinX, PauseHintMinY, PauseHintMaxX, PauseHintMaxY))
+            {
+                return false;
+            }
+
+            if (!Stacked(HealthMaxY, PauseHintMinY) || !Stacked(BossMaxY, PauseHintMinY))
+            {
+                return false;
+            }
+
+            if (!Stacked(PlayHintMaxY, PauseHintMinY) || !Stacked(AbortMaxY, PauseHintMinY))
+            {
+                return false;
+            }
+
+            // GameUi tutorial banner is 0.16–0.62 × 0.18–0.30.
+            if (!Stacked(0.30f, PauseHintMinY) || !Stacked(PauseHintMaxY, WorldFlashMinY))
+            {
+                return false;
+            }
+
+            if (!Stacked(PauseHintMaxX, AbortMinX) || !Stacked(PauseHintMaxX, UtilityMinX))
+            {
+                return false;
+            }
+
+            if (Overlaps(PauseHintMinX, PauseHintMinY, PauseHintMaxX, PauseHintMaxY, PlayHintMinX, PlayHintMinY, PlayHintMaxX, PlayHintMaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(PauseHintMinX, PauseHintMinY, PauseHintMaxX, PauseHintMaxY, UtilityMinX, UtilityMinY, UtilityMaxX, UtilityMaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(PauseHintMinX, PauseHintMinY, PauseHintMaxX, PauseHintMaxY, DoctrineMinX, DoctrineMinY, DoctrineMaxX, DoctrineMaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(PauseHintMinX, PauseHintMinY, PauseHintMaxX, PauseHintMaxY, AbortMinX, AbortMinY, AbortMaxX, AbortMaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(PauseHintMinX, PauseHintMinY, PauseHintMaxX, PauseHintMaxY, WorldFlashMinX, WorldFlashMinY, WorldFlashMaxX, WorldFlashMaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(PauseHintMinX, PauseHintMinY, PauseHintMaxX, PauseHintMaxY, 0.16f, 0.18f, 0.62f, 0.30f))
+            {
+                return false;
+            }
+
+            if (Overlaps(PauseHintMinX, PauseHintMinY, PauseHintMaxX, PauseHintMaxY, Left, CaptionMinY, NarrowCap, CaptionMaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(PauseHintMinX, PauseHintMinY, PauseHintMaxX, PauseHintMaxY, Left, ScoreMinY, NarrowCap, ScoreMaxY))
+            {
+                return false;
+            }
+
+            if (Overlaps(PauseHintMinX, PauseHintMinY, PauseHintMaxX, PauseHintMaxY, MedalRowMinX, HangarHudLayout.MedalRow.MinY, HangarHudLayout.MedalRow.MaxX, HangarHudLayout.MedalRow.MaxY))
+            {
+                return false;
+            }
+
+            float worldWaveBottom = WorldWaveBottomY();
+            if (Overlaps(PauseHintMinX, PauseHintMinY, PauseHintMaxX, PauseHintMaxY, Left, worldWaveBottom, HangarHudLayout.WorldWaveMaxX, CaptionMinY - WorldWaveGap))
+            {
+                return false;
+            }
+
+            // 16:9 and 21:9 are the coverage shots. 1280 and 2560 keep the
+            // same normalised band honest on the other HUD-gate widths.
+            float[] widths = { 1280f, 1920f, 2560f, 3440f };
+            float[] heights = { 1080f, 1440f };
+            for (int widthIndex = 0; widthIndex < widths.Length; widthIndex++)
+            {
+                float barMin;
+                float barMax;
+                BarX(widths[widthIndex], out barMin, out barMax);
+                if (Overlaps(PauseHintMinX, PauseHintMinY, PauseHintMaxX, PauseHintMaxY, barMin, HealthMinY, barMax, HealthMaxY))
+                {
+                    return false;
+                }
+
+                if (Overlaps(PauseHintMinX, PauseHintMinY, PauseHintMaxX, PauseHintMaxY, barMin, BossMinY, barMax, BossMaxY))
+                {
+                    return false;
+                }
+
+                float column = ColumnMaxX(widths[widthIndex]);
+                if (Overlaps(PauseHintMinX, PauseHintMinY, PauseHintMaxX, PauseHintMaxY, Left, HealthMinY, column, HealthMaxY))
+                {
+                    return false;
+                }
+            }
+
+            for (int heightIndex = 0; heightIndex < heights.Length; heightIndex++)
+            {
+                float gapAboveBoss = (PauseHintMinY - BossMaxY) * heights[heightIndex];
+                float gapAboveHealth = (PauseHintMinY - HealthMaxY) * heights[heightIndex];
+                float gapBelowFlash = (WorldFlashMinY - PauseHintMaxY) * heights[heightIndex];
+                if (gapAboveBoss < 4f || gapAboveHealth < 4f || gapBelowFlash < 4f)
                 {
                     return false;
                 }

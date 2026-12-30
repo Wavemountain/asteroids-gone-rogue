@@ -10174,6 +10174,8 @@ def main() -> int:
     test_feel_scale()
     test_boss_phases()
     test_contact_blob_physics_path_has_no_immediate_destroy()
+    test_gameplay_refresh_defers_prompt_destroy()
+    test_pause_hint_clears_health_rack()
     test_contact_blob_is_one_soft_disc()
     test_meta_unlocks()
     test_meta_ship_tiles()
@@ -20054,6 +20056,114 @@ def test_contact_blob_physics_path_has_no_immediate_destroy() -> None:
     assert "DestroyImmediate" not in shadow
     assert "ContactBlob.Attach" in shadow
     assert "DestroyImmediate" not in create
+
+
+def test_gameplay_refresh_defers_prompt_destroy() -> None:
+    """Threat kills refresh the HUD from physics callbacks. PromptLineView.Clear still uses DestroyImmediate, so gameplay must mark the UI dirty and repaint in LateUpdate."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    manager = (root / "Assets/Scripts/Core/GameManager.cs").read_text(encoding="utf-8")
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    prompt = (root / "Assets/Scripts/UI/PromptLineView.cs").read_text(encoding="utf-8")
+    ui_dir = root / "Assets/Scripts/UI"
+
+    raise_state = manager.split("private void RaiseStateChanged()")[1].split("private ")[0]
+    assert "_ui.RequestRefresh()" in raise_state
+    assert "_ui.Refresh()" not in raise_state
+    refresh_hud = manager.split("public void RefreshHud()")[1].split("private void CompleteWave")[0]
+    assert "_ui.RequestRefresh()" in refresh_hud
+    assert "_ui.Refresh()" not in refresh_hud
+    assert "_ui.Refresh()" not in manager
+
+    assert "public void RequestRefresh()" in ui
+    request = ui.split("public void RequestRefresh()")[1].split("public void Refresh()")[0]
+    assert "_refreshDirty = true" in request
+    refresh = ui.split("public void Refresh()")[1].split("private void")[0]
+    assert "_refreshDirty = false" in refresh
+    late = ui.split("private void LateUpdate()")[1].split("private void")[0]
+    assert "_refreshDirty" in late
+    assert "Refresh()" in late
+
+    clear = prompt.split("private static void Clear(Transform host)")[1].split("private static void RememberSegment")[0]
+    assert "DestroyImmediate" in clear
+    ui_scripts = sorted(ui_dir.glob("*.cs"))
+    assert ui_scripts, "ui scripts"
+    for path in ui_scripts:
+        text = path.read_text(encoding="utf-8")
+        if path.name == "PromptLineView.cs":
+            continue
+        assert "DestroyImmediate" not in text, path.name
+
+
+def test_pause_hint_clears_health_rack() -> None:
+    """Play pause/prompt card stays off the health rack at 16:9 and 21:9."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    layout = (root / "Assets/Scripts/Core/PlayHudLayout.cs").read_text(encoding="utf-8")
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+    hangar = (root / "Assets/Scripts/Core/HangarHudLayout.cs").read_text(encoding="utf-8")
+
+    def const(name: str, source: str = layout) -> float:
+        match = re.search(rf"public const float {name} = ([0-9.]+)f;", source)
+        assert match, name
+        return float(match.group(1))
+
+    assert "PauseHintClearsHud()" in layout
+    assert "if (!PauseHintClearsHud())" in layout
+    hint = (
+        const("PauseHintMinX"),
+        const("PauseHintMinY"),
+        const("PauseHintMaxX"),
+        const("PauseHintMaxY"),
+    )
+    assert hint[1] > const("HealthMaxY")
+    assert hint[1] > const("BossMaxY")
+    assert hint[3] < const("WorldFlashMinY")
+    assert abs((hint[3] - hint[1]) - 0.12) < 1e-9
+    left = const("Left")
+    flash_min_x = left if "public const float WorldFlashMinX = Left;" in layout else const("WorldFlashMinX")
+    bands = {
+        "hint": (const("PlayHintMinX"), const("PlayHintMinY"), const("PlayHintMaxX"), const("PlayHintMaxY")),
+        "utility": (const("UtilityMinX"), const("UtilityMinY"), const("UtilityMaxX"), const("UtilityMaxY")),
+        "doctrine": (const("DoctrineMinX"), const("DoctrineMinY"), const("DoctrineMaxX"), const("DoctrineMaxY")),
+        "abort": (const("AbortMinX"), const("AbortMinY"), const("AbortMaxX"), const("AbortMaxY")),
+        "flash": (flash_min_x, const("WorldFlashMinY"), const("WorldFlashMaxX"), const("WorldFlashMaxY")),
+        "banner": (0.16, 0.18, 0.62, 0.30),
+        "caption": (left, const("CaptionMinY"), const("NarrowCap"), const("CaptionMaxY")),
+        "score": (left, const("ScoreMinY"), const("NarrowCap"), const("ScoreMaxY")),
+        "medal": (0.490, 0.950, 0.738, 0.998),
+    }
+    assert "MedalRow = new ScreenBand(0.490f" in hangar
+    for name, band in bands.items():
+        assert not _rects_overlap(hint, band), name
+
+    def bar_x(screen_width: float) -> tuple[float, float]:
+        span = 280.0 / screen_width
+        if span > 0.46:
+            span = 0.46
+        return 0.5 - span * 0.5, 0.5 + span * 0.5
+
+    for width, height in ((1920.0, 1080.0), (3440.0, 1440.0)):
+        bar_min, bar_max = bar_x(width)
+        health = (bar_min, const("HealthMinY"), bar_max, const("HealthMaxY"))
+        boss = (bar_min, const("BossMinY"), bar_max, const("BossMaxY"))
+        assert not _rects_overlap(hint, health), (width, height, "health")
+        assert not _rects_overlap(hint, boss), (width, height, "boss")
+        assert (hint[1] - const("HealthMaxY")) * height >= 4.0
+        assert (hint[1] - const("BossMaxY")) * height >= 4.0
+
+    place = ui.split("private void PlacePromptCard()")[1].split("private void TickPromptCards()")[0]
+    assert "PlayHudLayout.PauseHintMinX" in place
+    assert "PlayHudLayout.PauseHintMinY" in place
+    assert "PlayHudLayout.PauseHintMaxX" in place
+    assert "PlayHudLayout.PauseHintMaxY" in place
+    assert "TutorialPrompt.AnchorMinY" in place
+    apply = ui.split("public void ApplyPlayHudLayout(int width, int height)")[1].split("public void RefitPlayHint()")[0]
+    assert "PlacePromptCard()" in apply
+    assert 'Loc.T("prompt.pause", "Pause with {pause}.")' in ui
 
 
 def test_contact_blob_is_one_soft_disc() -> None:

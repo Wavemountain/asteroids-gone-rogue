@@ -2137,7 +2137,7 @@ namespace AsteroidsGoneRogue
         {
             if (_ui != null)
             {
-                _ui.Refresh();
+                _ui.RequestRefresh();
             }
         }
 
@@ -3039,7 +3039,7 @@ namespace AsteroidsGoneRogue
                     _ui.BeginHangarReturn();
                 }
 
-                _ui.Refresh();
+                _ui.RequestRefresh();
             }
 
             ApplyShieldDuration();
