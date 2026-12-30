@@ -87,6 +87,21 @@ namespace AsteroidsGoneRogue
         public const float HazardTelegraphG = 236f / 255f;
         public const float HazardTelegraphB = 230f / 255f;
         public const float HazardTelegraphEmit = 0.90f;
+        public const float VentWarnR = 230f / 255f;
+        public const float VentWarnG = 222f / 255f;
+        public const float VentWarnB = 134f / 255f;
+        public const float HazardCarmineR = 194f / 255f;
+        public const float HazardCarmineG = 69f / 255f;
+        public const float HazardCarmineB = 58f / 255f;
+        public const float PropAccentW1R = 106f / 255f;
+        public const float PropAccentW1G = 168f / 255f;
+        public const float PropAccentW1B = 200f / 255f;
+        public const float PropAccentW2R = 168f / 255f;
+        public const float PropAccentW2G = 178f / 255f;
+        public const float PropAccentW2B = 184f / 255f;
+        public const float PropAccentW3R = 118f / 255f;
+        public const float PropAccentW3G = 158f / 255f;
+        public const float PropAccentW3B = 196f / 255f;
         public const float GuardianHullR = 37f / 255f;
         public const float GuardianHullG = 42f / 255f;
         public const float GuardianHullB = 50f / 255f;
@@ -97,9 +112,25 @@ namespace AsteroidsGoneRogue
         public const float GuardianHullSmooth = 0.42f;
         public const float GuardianTrimMetallic = 0.62f;
         public const float GuardianTrimSmooth = 0.48f;
+        public const float GuardianHullLateR = 30f / 255f;
+        public const float GuardianHullLateG = 33f / 255f;
+        public const float GuardianHullLateB = 38f / 255f;
+        public const float GuardianTrimLateR = 48f / 255f;
+        public const float GuardianTrimLateG = 52f / 255f;
+        public const float GuardianTrimLateB = 59f / 255f;
+        public const float GuardianHullLateMetallic = 0.25f;
+        public const float GuardianHullLateSmooth = 0.30f;
+        public const float GuardianTrimLateMetallic = 0.25f;
+        public const float GuardianTrimLateSmooth = 0.30f;
+        public const float GuardianCoreR = 194f / 255f;
+        public const float GuardianCoreG = 69f / 255f;
+        public const float GuardianCoreB = 58f / 255f;
+        public const float GuardianCorePhase2Mul = 1.40f;
+        public const float GuardianCorePhase3Mul = 2.00f;
+        public const float GuardianHullEmitScale = 0.35f;
         public const float GuardianCorePulseHz = 6f;
-        public const float GuardianCorePulseAmp = 0.15f;
-        public const float GuardianCoreReduce = 2.40f;
+        public const float GuardianCorePulseAmp = 0.10f;
+        public const float GuardianCoreReduce = 2.00f;
         public const float ShipBlobMul = 1.85f;
         public const float BossBlobMul = 2.15f;
         public const float ShipBlobMin = 0.95f;
@@ -227,6 +258,30 @@ namespace AsteroidsGoneRogue
                 && materialName.IndexOf("Accent", System.StringComparison.Ordinal) >= 0;
         }
 
+        public static void PropAccentRgb(int world, out float red, out float green, out float blue)
+        {
+            int source = SourceWorld(world);
+            if (source == 2)
+            {
+                red = PropAccentW2R;
+                green = PropAccentW2G;
+                blue = PropAccentW2B;
+                return;
+            }
+
+            if (source == 3)
+            {
+                red = PropAccentW3R;
+                green = PropAccentW3G;
+                blue = PropAccentW3B;
+                return;
+            }
+
+            red = PropAccentW1R;
+            green = PropAccentW1G;
+            blue = PropAccentW1B;
+        }
+
         public static void PropRgb(
             int world,
             string assetName,
@@ -331,30 +386,80 @@ namespace AsteroidsGoneRogue
                 rimR = 194f / 255f;
                 rimG = 69f / 255f;
                 rimB = 58f / 255f;
-                rimPower = 2.6f;
-                rimStrength = 2.2f;
-                // Hull emission stays at the phase-1 level so the gunmetal base
-                // stays dark. Phase read comes from the rim and the pods.
-                hullEmitR = (194f / 255f) * 0.35f;
-                hullEmitG = (69f / 255f) * 0.35f;
-                hullEmitB = (58f / 255f) * 0.35f;
-                coreEmitR = (194f / 255f) * 1.80f;
-                coreEmitG = (69f / 255f) * 1.80f;
-                coreEmitB = (58f / 255f) * 1.80f;
+                rimPower = 3.4f;
+                rimStrength = 1.4f;
+                // Hull emission stays ×0.35 with the previous phase-2 colour.
+                hullEmitR = (194f / 255f) * GuardianHullEmitScale;
+                hullEmitG = (69f / 255f) * GuardianHullEmitScale;
+                hullEmitB = (58f / 255f) * GuardianHullEmitScale;
+                coreEmitR = GuardianCoreR * GuardianCorePhase2Mul;
+                coreEmitG = GuardianCoreG * GuardianCorePhase2Mul;
+                coreEmitB = GuardianCoreB * GuardianCorePhase2Mul;
                 return;
             }
 
-            rimR = 224f / 255f;
-            rimG = 82f / 255f;
-            rimB = 62f / 255f;
-            rimPower = 2.1f;
-            rimStrength = 3.0f;
-            hullEmitR = (224f / 255f) * 0.35f;
-            hullEmitG = (82f / 255f) * 0.35f;
-            hullEmitB = (62f / 255f) * 0.35f;
-            coreEmitR = (240f / 255f) * 2.60f;
-            coreEmitG = (90f / 255f) * 2.60f;
-            coreEmitB = (64f / 255f) * 2.60f;
+            rimR = 217f / 255f;
+            rimG = 58f / 255f;
+            rimB = 50f / 255f;
+            rimPower = 3.0f;
+            rimStrength = 2.0f;
+            // Hull emission stays ×0.35 with the previous phase-3 colour.
+            hullEmitR = (224f / 255f) * GuardianHullEmitScale;
+            hullEmitG = (82f / 255f) * GuardianHullEmitScale;
+            hullEmitB = (62f / 255f) * GuardianHullEmitScale;
+            coreEmitR = GuardianCoreR * GuardianCorePhase3Mul;
+            coreEmitG = GuardianCoreG * GuardianCorePhase3Mul;
+            coreEmitB = GuardianCoreB * GuardianCorePhase3Mul;
+        }
+
+        public static void GuardianHullPaint(
+            int phase,
+            out float red,
+            out float green,
+            out float blue,
+            out float metallic,
+            out float smoothness)
+        {
+            if (phase >= 1)
+            {
+                red = GuardianHullLateR;
+                green = GuardianHullLateG;
+                blue = GuardianHullLateB;
+                metallic = GuardianHullLateMetallic;
+                smoothness = GuardianHullLateSmooth;
+                return;
+            }
+
+            red = GuardianHullR;
+            green = GuardianHullG;
+            blue = GuardianHullB;
+            metallic = GuardianHullMetallic;
+            smoothness = GuardianHullSmooth;
+        }
+
+        public static void GuardianTrimPaint(
+            int phase,
+            out float red,
+            out float green,
+            out float blue,
+            out float metallic,
+            out float smoothness)
+        {
+            if (phase >= 1)
+            {
+                red = GuardianTrimLateR;
+                green = GuardianTrimLateG;
+                blue = GuardianTrimLateB;
+                metallic = GuardianTrimLateMetallic;
+                smoothness = GuardianTrimLateSmooth;
+                return;
+            }
+
+            red = GuardianTrimR;
+            green = GuardianTrimG;
+            blue = GuardianTrimB;
+            metallic = GuardianTrimMetallic;
+            smoothness = GuardianTrimSmooth;
         }
 
         public static float GuardianCorePulse(float time, bool reduce)
@@ -365,7 +470,7 @@ namespace AsteroidsGoneRogue
             }
 
             float wave = (float)System.Math.Sin(time * GuardianCorePulseHz);
-            return 2.60f * (1f + (GuardianCorePulseAmp * wave));
+            return GuardianCorePhase3Mul * (1f + (GuardianCorePulseAmp * wave));
         }
 
         public static float MidParallaxScale(bool reduce)
@@ -471,8 +576,21 @@ namespace AsteroidsGoneRogue
                 return false;
             }
 
+            GuardianPhase(1, out rimR, out rimG, out rimB, out rimPower, out rimStrength, out hullR, out hullG, out hullB, out coreR, out coreG, out coreB);
+            float phase2Power = rimPower;
+            float phase2Strength = rimStrength;
+            if (!Near(rimPower, 3.4f) || !Near(rimStrength, 1.4f) || !Near(hullR, (194f / 255f) * GuardianHullEmitScale))
+            {
+                return false;
+            }
+
             GuardianPhase(2, out rimR, out rimG, out rimB, out rimPower, out rimStrength, out hullR, out hullG, out hullB, out coreR, out coreG, out coreB);
-            if (!Near(rimStrength, 3.0f) || coreR <= 2.4f || coreR >= 8f)
+            if (!Near(rimStrength, 2.0f) || !(rimStrength > phase2Strength) || !(rimPower < phase2Power) || coreR <= 1.4f || coreR >= 8f)
+            {
+                return false;
+            }
+
+            if (!Near(hullR, (224f / 255f) * GuardianHullEmitScale) || !Near(GuardianHullLateR, 30f / 255f))
             {
                 return false;
             }

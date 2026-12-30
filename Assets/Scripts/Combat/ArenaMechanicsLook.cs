@@ -3,15 +3,26 @@ using UnityEngine;
 namespace AsteroidsGoneRogue
 {
     /// <summary>
-    /// Stage 2 hazard paint. Amber player cue, crimson hazard, steel accent.
-    /// Lit Standard so floor marks stay readable without neon bloom.
+    /// Stage 2 hazard paint. Lemon vent warning, carmine hazard, cold or
+    /// neutral prop accents. Lit Standard so floor marks stay readable
+    /// without neon bloom.
     /// </summary>
     public static class ArenaMechanicsLook
     {
-        public static readonly Color Amber = new Color(0xD4 / 255f, 0xA0 / 255f, 0x4A / 255f, 1f);
-        public static readonly Color Crimson = new Color(0xC2 / 255f, 0x45 / 255f, 0x3A / 255f, 1f);
-        public static readonly Color Steel = new Color(0x6A / 255f, 0xA8 / 255f, 0xC8 / 255f, 1f);
+        public static readonly Color VentWarn = new Color(WorldArenaPalette.VentWarnR, WorldArenaPalette.VentWarnG, WorldArenaPalette.VentWarnB, 1f);
+        public static readonly Color Crimson = new Color(WorldArenaPalette.HazardCarmineR, WorldArenaPalette.HazardCarmineG, WorldArenaPalette.HazardCarmineB, 1f);
+        public static readonly Color Steel = new Color(WorldArenaPalette.PropAccentW1R, WorldArenaPalette.PropAccentW1G, WorldArenaPalette.PropAccentW1B, 1f);
         public static readonly Color Body = new Color(74f / 255f, 84f / 255f, 99f / 255f, 1f);
+        public static readonly Color WarmWhite = new Color(WorldArenaPalette.HazardTelegraphR, WorldArenaPalette.HazardTelegraphG, WorldArenaPalette.HazardTelegraphB, 1f);
+
+        public static Color PropAccent(int world)
+        {
+            float red;
+            float green;
+            float blue;
+            WorldArenaPalette.PropAccentRgb(world, out red, out green, out blue);
+            return new Color(red, green, blue, 1f);
+        }
 
         public const float FloorRingAlpha = 0.72f;
         public const float FloorFillAlpha = 0.15f;

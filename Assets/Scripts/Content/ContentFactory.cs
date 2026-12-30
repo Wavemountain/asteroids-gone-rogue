@@ -3371,9 +3371,9 @@ namespace AsteroidsGoneRogue
             }
 
             float pulse = WorldArenaPalette.GuardianCorePulse(Time.unscaledTime, SettingsState.ReduceEffectsEnabled);
-            float coreR = ClampEmit((240f / 255f) * pulse, PostGrade.ClampFull);
-            float coreG = ClampEmit((90f / 255f) * pulse, PostGrade.ClampFull);
-            float coreB = ClampEmit((64f / 255f) * pulse, PostGrade.ClampFull);
+            float coreR = ClampEmit(WorldArenaPalette.GuardianCoreR * pulse, PostGrade.ClampFull);
+            float coreG = ClampEmit(WorldArenaPalette.GuardianCoreG * pulse, PostGrade.ClampFull);
+            float coreB = ClampEmit(WorldArenaPalette.GuardianCoreB * pulse, PostGrade.ClampFull);
             Color emit = new Color(coreR, coreG, coreB, 1f);
             Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < renderers.Length; i++)
@@ -3440,9 +3440,9 @@ namespace AsteroidsGoneRogue
             if (phase >= 2)
             {
                 float pulse = WorldArenaPalette.GuardianCorePulse(Time.unscaledTime, SettingsState.ReduceEffectsEnabled);
-                coreEmitR = (240f / 255f) * pulse;
-                coreEmitG = (90f / 255f) * pulse;
-                coreEmitB = (64f / 255f) * pulse;
+                coreEmitR = WorldArenaPalette.GuardianCoreR * pulse;
+                coreEmitG = WorldArenaPalette.GuardianCoreG * pulse;
+                coreEmitB = WorldArenaPalette.GuardianCoreB * pulse;
             }
 
             float clamp = PostGrade.ClampFull;
@@ -3520,26 +3520,38 @@ namespace AsteroidsGoneRogue
             }
 
             Material material = new Material(shader);
+            float hullR;
+            float hullG;
+            float hullB;
+            float hullMetallic;
+            float hullSmooth;
+            float trimR;
+            float trimG;
+            float trimB;
+            float trimMetallic;
+            float trimSmooth;
+            WorldArenaPalette.GuardianHullPaint(phase, out hullR, out hullG, out hullB, out hullMetallic, out hullSmooth);
+            WorldArenaPalette.GuardianTrimPaint(phase, out trimR, out trimG, out trimB, out trimMetallic, out trimSmooth);
             if (coreSlot)
             {
                 material.name = "Mat_WG_Core";
-                material.color = new Color(WorldArenaPalette.GuardianTrimR, WorldArenaPalette.GuardianTrimG, WorldArenaPalette.GuardianTrimB, 1f);
-                material.SetFloat("_Metallic", WorldArenaPalette.GuardianTrimMetallic);
-                material.SetFloat("_Glossiness", WorldArenaPalette.GuardianTrimSmooth);
+                material.color = new Color(trimR, trimG, trimB, 1f);
+                material.SetFloat("_Metallic", trimMetallic);
+                material.SetFloat("_Glossiness", trimSmooth);
             }
             else if (trimSlot)
             {
                 material.name = "Mat_WG_Trim";
-                material.color = new Color(WorldArenaPalette.GuardianTrimR, WorldArenaPalette.GuardianTrimG, WorldArenaPalette.GuardianTrimB, 1f);
-                material.SetFloat("_Metallic", WorldArenaPalette.GuardianTrimMetallic);
-                material.SetFloat("_Glossiness", WorldArenaPalette.GuardianTrimSmooth);
+                material.color = new Color(trimR, trimG, trimB, 1f);
+                material.SetFloat("_Metallic", trimMetallic);
+                material.SetFloat("_Glossiness", trimSmooth);
             }
             else
             {
                 material.name = "Mat_WG_Hull";
-                material.color = new Color(WorldArenaPalette.GuardianHullR, WorldArenaPalette.GuardianHullG, WorldArenaPalette.GuardianHullB, 1f);
-                material.SetFloat("_Metallic", WorldArenaPalette.GuardianHullMetallic);
-                material.SetFloat("_Glossiness", WorldArenaPalette.GuardianHullSmooth);
+                material.color = new Color(hullR, hullG, hullB, 1f);
+                material.SetFloat("_Metallic", hullMetallic);
+                material.SetFloat("_Glossiness", hullSmooth);
             }
 
             if (material.HasProperty("_RimColor"))

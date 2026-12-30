@@ -4265,7 +4265,7 @@ def test_ui_theme_pad_menus_044() -> None:
     assert 'PrimaryHex = "#D4A04A"' in theme
     assert 'SecondaryHex = "#6AA8C8"' in theme
     assert 'AccentHex = "#C8CED6"' in theme
-    assert 'DangerHex = "#B85A28"' in theme
+    assert 'DangerHex = "#C2453A"' in theme
     assert 'DisabledHex = "#3A4450"' in theme
     assert 'FocusHex = "#E8C878"' in theme
     assert "SurfaceAlpha = 0.72f" in theme
@@ -10187,6 +10187,7 @@ def main() -> int:
     test_arena_lift_stage1()
     test_arena_lift_stage2()
     test_arena_polish_2()
+    test_style_colour_rules()
     test_standalone_win64_build_entry()
     test_kinematic_velocity_writes_are_guarded()
     print("Week 1 logic tests passed (Hangar → Play → Clear/Fail + shop persist)")
@@ -21272,7 +21273,8 @@ def test_arena_lift_stage1() -> None:
     assert "1 << DecorCameraStack.LayerIndex()" in env
     assert "AGR/RimLit" in env and "AGR/RimLit" in factory
     assert "DressWorldGuardianLook" in factory
-    assert "GuardianHullR" in factory and "GuardianTrimR" in factory
+    assert "GuardianHullPaint" in factory and "GuardianTrimPaint" in factory
+    assert "GuardianHullR" in palette and "GuardianHullLateR" in palette
     assert "sharedMaterials" in factory.split("private void DressWorldGuardianLook")[1].split("private static Material PaintGuardianSlot")[0]
     assert "PaintGuardianSlot" in factory
     assert "Mat_WG_Hull" in factory and "Mat_WG_Trim" in factory and "Mat_WG_Core" in factory
@@ -21354,12 +21356,15 @@ class Program
         if (rimR < 0.61f || rimR > 0.63f || rimStrength < 1.39f || rimStrength > 1.41f) throw new Exception("p1 rim");
         if (hullR > 0.25f || hullG > 0.12f) throw new Exception("p1 hull emit");
         AsteroidsGoneRogue.WorldArenaPalette.GuardianPhase(1, out rimR, out rimG, out rimB, out rimPower, out rimStrength, out hullR, out hullG, out hullB, out coreR, out coreG, out coreB);
-        if (rimR < 0.75f || rimR > 0.77f || rimStrength < 2.19f || rimStrength > 2.21f) throw new Exception("p2 rim");
-        if (hullR > 0.50f || coreR < 1.30f || coreR > 1.45f) throw new Exception("p2 emit");
+        if (rimR < 0.75f || rimR > 0.77f || rimStrength < 1.39f || rimStrength > 1.41f || rimPower < 3.39f || rimPower > 3.41f) throw new Exception("p2 rim");
+        if (hullR > 0.50f || coreR < 1.05f || coreR > 1.08f) throw new Exception("p2 emit");
+        float p2Strength = rimStrength;
+        float p2Power = rimPower;
         AsteroidsGoneRogue.WorldArenaPalette.GuardianPhase(2, out rimR, out rimG, out rimB, out rimPower, out rimStrength, out hullR, out hullG, out hullB, out coreR, out coreG, out coreB);
         if (!(rimStrength > p1) || coreR >= 8f) throw new Exception("phase");
-        if (rimR < 0.87f || rimR > 0.89f || rimStrength < 2.99f || rimStrength > 3.01f) throw new Exception("p3 rim");
-        if (hullR > 0.75f || coreR < 2.40f || coreR > 2.50f) throw new Exception("p3 emit");
+        if (!(rimStrength > p2Strength) || !(rimPower < p2Power)) throw new Exception("rim grow");
+        if (rimR < 0.84f || rimR > 0.86f || rimStrength < 1.99f || rimStrength > 2.01f) throw new Exception("p3 rim");
+        if (hullR > 0.75f || coreR < 1.51f || coreR > 1.54f) throw new Exception("p3 emit");
         if (coreR >= 8f || hullR >= 1f) throw new Exception("blowout");
         if (AsteroidsGoneRogue.WorldArenaPalette.MidParallaxScale(false) != 0.25f) throw new Exception("parallax");
         if (AsteroidsGoneRogue.WorldArenaPalette.MidParallaxScale(true) != 0.12f) throw new Exception("reduce");
@@ -22060,6 +22065,200 @@ def test_first_run_language_settings() -> None:
     assert state["modal_visible"] and state["chooser"] and not state["difficulty_chosen"]
     blocked = _first_run_settings_flow({**state, "settings": True, "modal_visible": False}, "escape_chooser")
     assert blocked["settings"] is False and blocked["chooser"] and not blocked["difficulty_chosen"]
+
+
+def test_style_colour_rules() -> None:
+    """PR D: boss graphite, lemon vents, cold props, carmine Danger."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    palette = (root / "Assets/Scripts/Core/WorldArenaPalette.cs").read_text(encoding="utf-8")
+    theme = (root / "Assets/Scripts/UI/UiTheme.cs").read_text(encoding="utf-8")
+    look = (root / "Assets/Scripts/Combat/ArenaMechanicsLook.cs").read_text(encoding="utf-8")
+    director = (root / "Assets/Scripts/Combat/ArenaMechanicsDirector.cs").read_text(encoding="utf-8")
+    plasma = (root / "Assets/Scripts/Combat/ArenaPlasmaVent.cs").read_text(encoding="utf-8")
+    cell = (root / "Assets/Scripts/Combat/ArenaFuelCell.cs").read_text(encoding="utf-8")
+    reactor = (root / "Assets/Scripts/Combat/ArenaReactorPillar.cs").read_text(encoding="utf-8")
+    factory = (root / "Assets/Scripts/Content/ContentFactory.cs").read_text(encoding="utf-8")
+    juice = (root / "Assets/Scripts/Combat/CombatJuice.cs").read_text(encoding="utf-8")
+    flash = (root / "Assets/Scripts/Combat/MeshHitFlash.cs").read_text(encoding="utf-8")
+    ui = (root / "Assets/Scripts/UI/GameUi.cs").read_text(encoding="utf-8")
+
+    assert "GuardianHullLateR = 30f / 255f" in palette
+    assert "GuardianHullLateG = 33f / 255f" in palette
+    assert "GuardianHullLateB = 38f / 255f" in palette
+    assert "GuardianCoreR = 194f / 255f" in palette
+    assert "GuardianCoreG = 69f / 255f" in palette
+    assert "GuardianCoreB = 58f / 255f" in palette
+    assert "VentWarnR = 230f / 255f" in palette
+    assert "VentWarnG = 222f / 255f" in palette
+    assert "VentWarnB = 134f / 255f" in palette
+    assert 'DangerHex = "#C2453A"' in theme
+    assert "GuardianHullEmitScale = 0.35f" in palette
+    assert "hullEmitR = (194f / 255f) * GuardianHullEmitScale" in palette
+    assert "hullEmitR = (224f / 255f) * GuardianHullEmitScale" in palette
+    assert "rimPower = 3.4f" in palette and "rimStrength = 1.4f" in palette
+    assert "rimPower = 3.0f" in palette and "rimStrength = 2.0f" in palette
+    assert "GuardianHullPaint" in factory and "GuardianTrimPaint" in factory
+    assert "WorldArenaPalette.GuardianCoreR * pulse" in factory
+    assert "240f / 255f" not in factory
+
+    amber_tokens = (
+        "ArenaMechanicsLook.Amber",
+        "#D4A04A",
+        "0xD4",
+        "212f / 255f",
+        "PrimaryHex",
+        "UiTheme.Primary",
+    )
+    for blob, name in (
+        (look, "look"),
+        (director, "director"),
+        (plasma, "plasma"),
+        (cell, "cell"),
+        (reactor, "reactor"),
+    ):
+        for token in amber_tokens:
+            assert token not in blob, (name, token)
+    assert "ArenaMechanicsLook.VentWarn" in director
+    assert "ArenaMechanicsLook.VentWarn" in plasma
+    assert "PropAccent(1)" in director and "PropAccent(3)" in director
+    assert "ArenaMechanicsLook.WarmWhite" in cell
+
+    threat = juice.split("public static void ThreatDamaged(Transform target, bool exploded, bool heavy)")[1]
+    threat = threat.split("public static void")[0]
+    assert "flashBoss.IsBoss" in threat
+    assert "MeshHitFlash.Play(target, UiTheme.Accent, 0.07f)" in threat
+    assert "SetPropertyBlock(null)" in flash
+    assert "BossHull()" in flash
+    assert "UiTheme.DangerInk" in ui
+
+    def channel(hex_color: str) -> tuple[float, float, float]:
+        value = hex_color.lstrip("#")
+        return tuple(int(value[i : i + 2], 16) / 255 for i in (0, 2, 4))
+
+    def lin(sample: float) -> float:
+        if sample <= 0.04045:
+            return sample / 12.92
+        return ((sample + 0.055) / 1.055) ** 2.4
+
+    def luminance(rgb: tuple[float, float, float]) -> float:
+        red, green, blue = (lin(part) for part in rgb)
+        return (0.2126 * red) + (0.7152 * green) + (0.0722 * blue)
+
+    def contrast(a: tuple[float, float, float], b: tuple[float, float, float]) -> float:
+        lighter = max(luminance(a), luminance(b))
+        darker = min(luminance(a), luminance(b))
+        return (lighter + 0.05) / (darker + 0.05)
+
+    def brighten(rgb: tuple[float, float, float], amount: float) -> tuple[float, float, float]:
+        return tuple(part + ((1 - part) * amount) for part in rgb)
+
+    danger = channel("#C2453A")
+    ink = brighten(danger, 0.22)
+    surface = channel("#0E1520")
+    surface2 = channel("#141C28")
+    assert contrast(ink, surface) >= 4.5
+    assert contrast(ink, surface2) >= 4.5
+    assert contrast(danger, surface) >= 3.5
+    lemon = channel("#E6DE86")
+    assert contrast(lemon, channel("#221A12")) >= 3.5
+    assert contrast(channel("#6AA8C8"), channel("#17232C")) >= 3.5
+    assert contrast(channel("#769EC4"), channel("#20182C")) >= 3.5
+
+    import os
+    import shutil
+    import subprocess
+    import sys
+
+    tools = Path(__file__).resolve().parent
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    from roslyn_core_check import find_dotnet
+
+    dotnet = find_dotnet()
+    assert dotnet, "style colour tests need dotnet"
+    work = Path(os.environ.get("TMPDIR", "/tmp")) / "agr-style-colour"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    shutil.copyfile(root / "Assets/Scripts/Core/WorldArenaPalette.cs", work / "WorldArenaPalette.cs")
+    (work / "Program.cs").write_text(
+        """
+using System;
+class Program
+{
+    static void Main()
+    {
+        if (AsteroidsGoneRogue.WorldArenaPalette.GuardianHullLateR < 0.116f || AsteroidsGoneRogue.WorldArenaPalette.GuardianHullLateR > 0.119f) throw new Exception("hull late r");
+        if (AsteroidsGoneRogue.WorldArenaPalette.GuardianHullLateG < 0.128f || AsteroidsGoneRogue.WorldArenaPalette.GuardianHullLateG > 0.131f) throw new Exception("hull late g");
+        if (AsteroidsGoneRogue.WorldArenaPalette.GuardianHullLateB < 0.148f || AsteroidsGoneRogue.WorldArenaPalette.GuardianHullLateB > 0.150f) throw new Exception("hull late b");
+        if (AsteroidsGoneRogue.WorldArenaPalette.GuardianCoreR < 0.759f || AsteroidsGoneRogue.WorldArenaPalette.GuardianCoreR > 0.762f) throw new Exception("core r");
+        if (AsteroidsGoneRogue.WorldArenaPalette.VentWarnR < 0.900f || AsteroidsGoneRogue.WorldArenaPalette.VentWarnG < 0.869f || AsteroidsGoneRogue.WorldArenaPalette.VentWarnB < 0.524f) throw new Exception("vent warn");
+        if (AsteroidsGoneRogue.WorldArenaPalette.VentWarnB > 0.527f) throw new Exception("vent warn b");
+        float rimR, rimG, rimB, rimPower, rimStrength, hullR, hullG, hullB, coreR, coreG, coreB;
+        AsteroidsGoneRogue.WorldArenaPalette.GuardianPhase(0, out rimR, out rimG, out rimB, out rimPower, out rimStrength, out hullR, out hullG, out hullB, out coreR, out coreG, out coreB);
+        if (rimPower < 3.19f || rimPower > 3.21f || rimStrength < 1.39f || rimStrength > 1.41f) throw new Exception("p1 rim");
+        AsteroidsGoneRogue.WorldArenaPalette.GuardianPhase(1, out rimR, out rimG, out rimB, out rimPower, out rimStrength, out hullR, out hullG, out hullB, out coreR, out coreG, out coreB);
+        float p2Power = rimPower;
+        float p2Strength = rimStrength;
+        float expectHull2 = (194f / 255f) * 0.35f;
+        if (Math.Abs(hullR - expectHull2) > 0.002f) throw new Exception("p2 hull emit");
+        if (Math.Abs(coreR - ((194f / 255f) * 1.40f)) > 0.002f) throw new Exception("p2 core");
+        if (p2Power < 3.39f || p2Power > 3.41f || p2Strength < 1.39f || p2Strength > 1.41f) throw new Exception("p2 rim");
+        AsteroidsGoneRogue.WorldArenaPalette.GuardianPhase(2, out rimR, out rimG, out rimB, out rimPower, out rimStrength, out hullR, out hullG, out hullB, out coreR, out coreG, out coreB);
+        float expectHull3 = (224f / 255f) * 0.35f;
+        if (Math.Abs(hullR - expectHull3) > 0.002f) throw new Exception("p3 hull emit");
+        if (Math.Abs(coreR - ((194f / 255f) * 2.00f)) > 0.002f) throw new Exception("p3 core");
+        if (!(rimStrength > p2Strength) || !(rimPower < p2Power)) throw new Exception("rim grow");
+        float hullPaintR, hullPaintG, hullPaintB, metallic, smoothness;
+        AsteroidsGoneRogue.WorldArenaPalette.GuardianHullPaint(0, out hullPaintR, out hullPaintG, out hullPaintB, out metallic, out smoothness);
+        if (Math.Abs(hullPaintR - (37f / 255f)) > 0.002f) throw new Exception("p1 hull");
+        AsteroidsGoneRogue.WorldArenaPalette.GuardianHullPaint(1, out hullPaintR, out hullPaintG, out hullPaintB, out metallic, out smoothness);
+        if (Math.Abs(hullPaintR - (30f / 255f)) > 0.002f || metallic > 0.26f || smoothness > 0.31f) throw new Exception("p2 hull paint");
+        if (!AsteroidsGoneRogue.WorldArenaPalette.SelfCheck()) throw new Exception("palette");
+        Console.WriteLine("style-colour-ok");
+    }
+}
+""",
+        encoding="utf-8",
+    )
+    (work / "colour.csproj").write_text(
+        "\n".join(
+            (
+                '<Project Sdk="Microsoft.NET.Sdk">',
+                "  <PropertyGroup>",
+                "    <OutputType>Exe</OutputType>",
+                "    <TargetFramework>net8.0</TargetFramework>",
+                "    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>",
+                "    <Nullable>disable</Nullable>",
+                "    <ImplicitUsings>disable</ImplicitUsings>",
+                "  </PropertyGroup>",
+                "  <ItemGroup>",
+                '    <Compile Include="WorldArenaPalette.cs" />',
+                '    <Compile Include="Program.cs" />',
+                "  </ItemGroup>",
+                "</Project>",
+                "",
+            )
+        ),
+        encoding="utf-8",
+    )
+    env_vars = os.environ.copy()
+    env_vars["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
+    env_vars["DOTNET_NOLOGO"] = "1"
+    env_vars["DOTNET_ROOT"] = str(Path(dotnet).resolve().parent)
+    env_vars["PATH"] = str(Path(dotnet).resolve().parent) + os.pathsep + env_vars.get("PATH", "")
+    result = subprocess.run(
+        [dotnet, "run", "--project", str(work / "colour.csproj"), "-v", "q"],
+        cwd=work,
+        env=env_vars,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "style-colour-ok" in result.stdout
 
 
 def test_standalone_win64_build_entry() -> None:
